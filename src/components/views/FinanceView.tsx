@@ -279,15 +279,15 @@ export default function FinanceView() {
       {/* ======================================================== */}
       {/* 1. TOP HEADER & WEATHER CARD                             */}
       {/* ======================================================== */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4 pb-1">
         {/* Left Title & Badges */}
-        <div className="flex items-start space-x-3.5">
-          <div className="w-12 h-12 rounded-2xl bg-[#E0F2FE] text-[#078FE0] flex items-center justify-center shadow-sm flex-shrink-0 mt-0.5">
+        <div className="flex items-center gap-3.5 sm:gap-4">
+          <div className="w-12 h-12 rounded-2xl bg-[#E0F2FE] text-[#078FE0] flex items-center justify-center shadow-sm flex-shrink-0">
             <Coins className="w-6 h-6" />
           </div>
           <div>
             <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-2xl sm:text-3xl font-extrabold text-[#0B1B55] tracking-tight">
+              <h1 className="text-2xl sm:text-[28px] font-extrabold text-[#061651] tracking-tight leading-tight">
                 Sổ quỹ & Kiểm toán giao dịch
               </h1>
               <span className="inline-flex items-center space-x-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-sky-100 text-[#078FE0] border border-sky-200">
@@ -299,7 +299,7 @@ export default function FinanceView() {
                 <span>DỮ LIỆU MÔ PHỎNG</span>
               </span>
             </div>
-            <p className="text-xs sm:text-sm text-slate-500 mt-1">
+            <p className="text-xs sm:text-[13px] text-[#64748B] mt-1 font-normal">
               Quản lý thu – chi nội bộ, xác nhận SePay và lưu vết bất biến.
             </p>
           </div>
