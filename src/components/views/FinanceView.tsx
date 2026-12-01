@@ -286,7 +286,7 @@ export default function FinanceView() {
             Sổ quỹ & Kiểm toán giao dịch
           </h1>
           <p className="text-xs sm:text-[13px] text-[#64748B] mt-1 font-normal">
-            Quản lý thu – chi nội bộ, xác nhận SePay và lưu vết bất biến.
+            Quản lý thu, chi nội bộ.
           </p>
         </div>
 
