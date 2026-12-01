@@ -166,7 +166,9 @@ export default function MemberPaymentPortalClient({
 
     const checkStatus = async () => {
       try {
-        const res = await fetch(`/api/finance/payment-status?code=${paymentData.paymentCode}`)
+        const res = await fetch(`/api/finance/payment-status?code=${paymentData.paymentCode}`, {
+          cache: 'no-store',
+        })
         const json = await res.json()
         if (res.ok && json.success && isSubscribed) {
           const updated = json.data as PaymentStatusData
@@ -202,7 +204,9 @@ export default function MemberPaymentPortalClient({
     if (!paymentData?.paymentCode) return
     setIsCheckingStatus(true)
     try {
-      const res = await fetch(`/api/finance/payment-status?code=${paymentData.paymentCode}`)
+      const res = await fetch(`/api/finance/payment-status?code=${paymentData.paymentCode}`, {
+        cache: 'no-store',
+      })
       const json = await res.json()
       if (res.ok && json.success) {
         const updated = json.data as PaymentStatusData

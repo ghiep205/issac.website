@@ -27,10 +27,14 @@ export async function POST(request: Request) {
     }
 
     // 2. Read headers
+    const authHeader = request.headers.get('authorization') || ''
+    const apiKeyFromHeader = authHeader.toLowerCase().startsWith('apikey ')
+      ? authHeader.slice(7).trim()
+      : null
+
     const signature =
       request.headers.get('x-sepay-signature') ||
       request.headers.get('X-SePay-Signature') ||
-      request.headers.get('authorization')?.replace('Apikey ', '') ||
       null
 
     const timestamp =
@@ -40,8 +44,15 @@ export async function POST(request: Request) {
 
     const config = getSePayConfig()
 
-    // 3. Signature verification (if secret configured or in production mode)
-    if (config.webhookSecret && config.webhookSecret !== 'issac_sepay_webhook_secret_2026') {
+    // 3. Authentication / Signature verification
+    if (apiKeyFromHeader && config.apiKey && config.apiKey !== 'demo_sepay_api_key') {
+      if (apiKeyFromHeader !== config.apiKey) {
+        return NextResponse.json(
+          { success: false, error: 'Invalid SePay API Key' },
+          { status: 401 }
+        )
+      }
+    } else if (config.webhookSecret && config.webhookSecret !== 'issac_sepay_webhook_secret_2026') {
       const sigCheck = verifySePayWebhookSignature({
         rawBody,
         signature,

@@ -295,20 +295,20 @@ if (!global.__ISSAC_FINANCE_STORE__) {
 const store = global.__ISSAC_FINANCE_STORE__
 
 const FINANCE_SETTINGS_KEY = 'issac_finance_store_v1'
-let financeHydratedFromCloud = false
 
 function canUseFinanceSupabase(): boolean {
   if (typeof process === 'undefined') return false
   if (process.env.VITEST || process.env.NODE_ENV === 'test') return false
   return Boolean(
-    process.env.NEXT_PUBLIC_SUPABASE_URL &&
-      (process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY)
+    (process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL) &&
+      (process.env.SUPABASE_SERVICE_ROLE_KEY ||
+        process.env.SUPABASE_SECRET_KEY ||
+        process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY)
   )
 }
 
 async function ensureFinanceStoreLoaded(): Promise<void> {
-  if (financeHydratedFromCloud || !canUseFinanceSupabase()) return
-  financeHydratedFromCloud = true
+  if (!canUseFinanceSupabase()) return
   try {
     const supabase = createAdminClient()
     const { data, error } = await supabase
@@ -317,7 +317,12 @@ async function ensureFinanceStoreLoaded(): Promise<void> {
       .eq('key', FINANCE_SETTINGS_KEY)
       .maybeSingle()
 
-    if (!error && data?.value) {
+    if (error) {
+      console.error('Finance cloud load error:', error.message)
+      return
+    }
+
+    if (data?.value) {
       const parsed = JSON.parse(data.value) as Partial<FinanceStoreState>
       if (Array.isArray(parsed.campaigns)) store.campaigns = parsed.campaigns
       if (Array.isArray(parsed.intents)) store.intents = parsed.intents
@@ -327,7 +332,6 @@ async function ensureFinanceStoreLoaded(): Promise<void> {
       if (Array.isArray(parsed.auditLogs)) store.auditLogs = parsed.auditLogs
     }
   } catch (err) {
-    financeHydratedFromCloud = false
     console.warn('Finance cloud load notice:', err)
   }
 }
@@ -336,7 +340,7 @@ async function persistFinanceStore(): Promise<void> {
   if (!canUseFinanceSupabase()) return
   try {
     const supabase = createAdminClient()
-    await supabase.from('settings').upsert(
+    const { error } = await supabase.from('settings').upsert(
       {
         key: FINANCE_SETTINGS_KEY,
         value: JSON.stringify(store),
@@ -345,6 +349,9 @@ async function persistFinanceStore(): Promise<void> {
       },
       { onConflict: 'key' }
     )
+    if (error) {
+      console.error('Finance cloud persist error:', error.message)
+    }
   } catch (err) {
     console.warn('Finance cloud persist notice:', err)
   }
