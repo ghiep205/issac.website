@@ -1137,7 +1137,7 @@ export default function FinanceView() {
             </h3>
             <p className="text-xs text-[#64748B] mt-0.5">
               {selectedTrackingCampaign
-                ? `Chiến dịch "${selectedTrackingCampaign.title}" (${selectedTrackingCampaign.defaultAmount.toLocaleString('vi-VN')}đ) • Đối chiếu real-time với ${trackingSummary.totalRosterCount} thành viên CLB.`
+                ? `Chiến dịch "${selectedTrackingCampaign.title}" mức thu ${selectedTrackingCampaign.defaultAmount.toLocaleString('vi-VN')}đ`
                 : `Cập nhật real-time khi SePay xác nhận tiền vào và tự động đối chiếu ${trackingSummary.totalRosterCount} thành viên CLB chưa hoàn thành.`}
             </p>
           </div>
