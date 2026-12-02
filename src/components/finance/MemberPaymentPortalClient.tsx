@@ -440,7 +440,7 @@ export default function MemberPaymentPortalClient({
       {/* Main Container matching Checkin & MembersView */}
       <main className="max-w-7xl mx-auto px-3 sm:px-6 md:px-10 pt-5 sm:pt-6 space-y-5">
         {/* Hero Info Banner matching Checkin Portal with Campaign Amount Box */}
-        <div className="relative rounded-3xl bg-gradient-to-r from-[#061651] via-[#0B2559] to-[#0284C7] p-6 sm:p-7 text-white shadow-xl shadow-[#0284C7]/10 border border-white/10">
+        <div className="relative rounded-3xl overflow-hidden bg-gradient-to-r from-[#061651] via-[#0B2559] to-[#0284C7] p-6 sm:p-7 text-white shadow-xl shadow-[#0284C7]/10 border border-white/10">
           {/* Ambient background glow decoration */}
           <div className="absolute inset-0 overflow-hidden rounded-3xl pointer-events-none">
             <div className="absolute -right-16 -top-16 w-64 h-64 rounded-full bg-sky-400/20 blur-3xl" />
@@ -448,7 +448,7 @@ export default function MemberPaymentPortalClient({
           </div>
 
           <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
-            <div className="space-y-2 max-w-2xl">
+            <div className="space-y-2 max-w-xl">
               <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 text-xs font-bold text-sky-100 backdrop-blur-md border border-white/20">
                 <Sparkles className="w-3.5 h-3.5 text-emerald-300" />
                 <span>
@@ -495,15 +495,17 @@ export default function MemberPaymentPortalClient({
                   }`}
                 />
 
+                {/* Speech bubble stays strictly inside the blue banner (shifted left of mascot on desktop/tablet) */}
                 <div
-                  className={`absolute bottom-full mb-3 -left-6 w-max max-w-[260px] sm:max-w-[290px] px-4 py-2 rounded-2xl bg-white text-[#061651] text-xs font-bold shadow-xl z-40 transition-all duration-200 border border-slate-100 ${
+                  className={`absolute top-1/2 -translate-y-1/2 left-full ml-3 md:left-auto md:ml-0 md:right-full md:mr-3.5 w-[205px] sm:w-[235px] px-3.5 py-2 rounded-2xl bg-white text-[#061651] text-xs font-bold shadow-lg z-40 transition-all duration-200 border border-slate-100 ${
                     isMascotCheering || showMascotBubble
                       ? 'opacity-100 scale-100 pointer-events-auto'
                       : 'opacity-0 scale-95 pointer-events-none group-hover:opacity-100 group-hover:scale-100'
                   }`}
                 >
-                  <div className="absolute -bottom-1.5 left-10 w-3 h-3 bg-white rotate-45 border-r border-b border-slate-100" />
-                  <span className="block leading-tight text-center">
+                  <div className="md:hidden absolute -left-1.5 top-1/2 -translate-y-1/2 w-3 h-3 bg-white rotate-45 border-l border-b border-slate-100" />
+                  <div className="hidden md:block absolute -right-1.5 top-1/2 -translate-y-1/2 w-3 h-3 bg-white rotate-45 border-r border-t border-slate-100" />
+                  <span className="block leading-snug text-center">
                     {paymentMascotQuotes[mascotQuoteIdx]}
                   </span>
                 </div>
