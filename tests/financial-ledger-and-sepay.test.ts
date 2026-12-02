@@ -805,3 +805,112 @@ describe('10. High-Concurrency Real-Time Confirmation, Batching & Zero Drop Merg
   })
 })
 
+describe('11. Auto-Expiry & Safe Deletion of Unpaid Intents', () => {
+  it('auto-expires stale pending intents without disturbing fresh active ones', async () => {
+    const expiredCode = 'ISSACEXP9901'
+    const freshCode = 'ISSACACT9902'
+
+    await FinancialStore.savePaymentIntent({
+      id: 'PI-EXP-9901',
+      campaignId: 'camp-nov-2026',
+      campaignSlug: 'quy-thang-11-2026',
+      campaignTitle: 'Quỹ sinh hoạt tháng 11/2026',
+      memberCode: 'TV-005',
+      fullName: 'Vũ Đình Hải',
+      studentId: '25070407',
+      email: 'hai@vnuis.edu.vn',
+      phone: '0911111111',
+      amount: 2000,
+      paymentCode: expiredCode,
+      qrUrl: 'https://vietqr.app/exp',
+      status: 'pending',
+      expiresAt: '2026-12-01T10:00:00Z',
+      createdAt: '2026-12-01T09:45:00Z',
+      updatedAt: '2026-12-01T09:45:00Z',
+    })
+
+    await FinancialStore.savePaymentIntent({
+      id: 'PI-ACT-9902',
+      campaignId: 'camp-nov-2026',
+      campaignSlug: 'quy-thang-11-2026',
+      campaignTitle: 'Quỹ sinh hoạt tháng 11/2026',
+      memberCode: 'TV-006',
+      fullName: 'Lâm Thị Bình Dương',
+      studentId: '25070345',
+      email: 'duong@vnuis.edu.vn',
+      phone: '0922222222',
+      amount: 2000,
+      paymentCode: freshCode,
+      qrUrl: 'https://vietqr.app/act',
+      status: 'pending',
+      expiresAt: '2026-12-02T12:00:00Z',
+      createdAt: '2026-12-02T11:45:00Z',
+      updatedAt: '2026-12-02T11:45:00Z',
+    })
+
+    const count = await FinancialStore.expireStalePaymentIntents('2026-12-02T11:50:00Z')
+    expect(count).toBeGreaterThanOrEqual(1)
+
+    const expiredAfter = await FinancialStore.getPaymentIntentByCode(expiredCode)
+    const freshAfter = await FinancialStore.getPaymentIntentByCode(freshCode)
+    expect(expiredAfter?.status).toBe('expired')
+    expect(freshAfter?.status).toBe('pending')
+  })
+
+  it('allows deleting unpaid pending intents while strictly protecting confirmed ledger transactions', async () => {
+    const delCode = 'ISSACDEL7711'
+    await FinancialStore.savePaymentIntent({
+      id: 'PI-DEL-7711',
+      campaignId: 'camp-nov-2026',
+      campaignSlug: 'quy-thang-11-2026',
+      campaignTitle: 'Quỹ sinh hoạt tháng 11/2026',
+      memberCode: 'TV-003',
+      fullName: 'Ngô Phương Hoa',
+      studentId: '23070448',
+      email: 'hoa@vnuis.edu.vn',
+      phone: '0933333333',
+      amount: 2000,
+      paymentCode: delCode,
+      qrUrl: 'https://vietqr.app/del',
+      status: 'pending',
+      expiresAt: '2026-12-31T23:59:59Z',
+      createdAt: '2026-12-02T10:00:00Z',
+      updatedAt: '2026-12-02T10:00:00Z',
+    })
+
+    const deleted = await FinancialStore.deleteUnpaidPaymentIntent('PI-DEL-7711', 'Admin Test')
+    expect(deleted.paymentCode).toBe(delCode)
+
+    const lookup = await FinancialStore.getPaymentIntentByCode(delCode)
+    expect(lookup).toBeNull()
+
+    // Ensure mergeFinanceStates respects tombstone and never resurrects deleted pending intent
+    const mergedAfterDelete = mergeFinanceStates(
+      {
+        campaigns: [],
+        intents: [],
+        ledger: [],
+        expenses: [],
+        evidence: [],
+        auditLogs: [],
+        deletedIntentIds: ['PI-DEL-7711'],
+      },
+      {
+        campaigns: [],
+        intents: [deleted],
+        ledger: [],
+        expenses: [],
+        evidence: [],
+        auditLogs: [],
+        deletedIntentIds: [],
+      }
+    )
+    expect(mergedAfterDelete.intents.some((p) => p.id === 'PI-DEL-7711')).toBe(false)
+
+    // Strictly reject deleting already confirmed/paid transaction
+    await expect(
+      FinancialStore.deleteUnpaidPaymentIntent('ISSACCONC1111', 'Admin Test')
+    ).rejects.toThrow('Không thể xóa giao dịch')
+  })
+})
+

@@ -250,7 +250,7 @@ export default function MemberPaymentPortalClient({
   // 1) Instant push via Supabase Realtime Broadcast (<200ms after webhook commits)
   // 2) Non-overlapping 1.5s background poll while visible (never overlaps or stalls concurrent users)
   useEffect(() => {
-    if (currentStep !== 2 || !paymentData?.paymentCode) return
+    if (currentStep !== 2 || !paymentData?.paymentCode || paymentData.status === 'expired') return
 
     let isSubscribed = true
     let inFlight = false
@@ -337,14 +337,33 @@ export default function MemberPaymentPortalClient({
     }
   }, [currentStep, paymentData?.paymentCode])
 
-  // Countdown timer
+  // Countdown timer: automatically triggers final verification & cancellation check at 00:00
   useEffect(() => {
-    if (currentStep !== 2 || secondsRemaining <= 0) return
+    if (currentStep !== 2 || !paymentData?.paymentCode) return
+    if (secondsRemaining <= 0) {
+      if (paymentData.status === 'pending' || paymentData.status === 'confirming') {
+        void (async () => {
+          try {
+            const res = await fetch(
+              `/api/finance/payment-status?code=${encodeURIComponent(paymentData.paymentCode)}&sync=1`,
+              { cache: 'no-store' }
+            )
+            const json = await res.json()
+            if (res.ok && json.success) {
+              const updated = json.data as PaymentStatusData
+              setPaymentData(updated)
+              if (updated.status === 'success') setCurrentStep(3)
+            }
+          } catch {}
+        })()
+      }
+      return
+    }
     const timer = setInterval(() => {
       setSecondsRemaining((prev) => Math.max(0, prev - 1))
     }, 1000)
     return () => clearInterval(timer)
-  }, [currentStep, secondsRemaining])
+  }, [currentStep, secondsRemaining, paymentData?.paymentCode, paymentData?.status])
 
   // Manual Check Button: "TÔI ĐÃ CHUYỂN KHOẢN"
   // Note: ONLY refreshes status, never marks success on its own!
@@ -944,7 +963,9 @@ export default function MemberPaymentPortalClient({
                       {paymentData.status === 'expired' && (
                         <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-start gap-2">
                           <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
-                          <span>Mã giữ giao dịch đã hết hạn. Vui lòng tải lại trang để tạo mã QR mới nếu bạn chưa chuyển khoản.</span>
+                          <span>
+                            Giao dịch đã tự động hủy do hết thời gian giữ mã (15 phút) mà chưa nhận được chuyển khoản. Vui lòng tạo mã QR mới nếu bạn vẫn muốn thanh toán.
+                          </span>
                         </div>
                       )}
                       {statusFeedback && paymentData.status === 'pending' && (
@@ -952,15 +973,32 @@ export default function MemberPaymentPortalClient({
                           {statusFeedback}
                         </div>
                       )}
-                      <button
-                        type="button"
-                        onClick={handleManualCheck}
-                        disabled={isCheckingStatus}
-                        className="w-full bg-[#0284C7] hover:bg-[#0369A1] active:scale-[0.99] text-white font-bold py-3.5 px-4 rounded-xl shadow-xs hover:shadow transition flex items-center justify-center gap-2 text-sm disabled:opacity-60"
-                      >
-                        <RefreshCw className={`w-4 h-4 ${isCheckingStatus ? 'animate-spin' : ''}`} />
-                        <span>{isCheckingStatus ? 'Đang kiểm tra giao dịch...' : 'TÔI ĐÃ CHUYỂN KHOẢN'}</span>
-                      </button>
+                      {paymentData.status === 'expired' ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setPaymentData(null)
+                            setStatusFeedback(null)
+                            setVerifyError(null)
+                            setVerifySuccess(null)
+                            setCurrentStep(1)
+                          }}
+                          className="w-full bg-[#0284C7] hover:bg-[#0369A1] active:scale-[0.99] text-white font-bold py-3.5 px-4 rounded-xl shadow-xs hover:shadow transition flex items-center justify-center gap-2 text-sm"
+                        >
+                          <RefreshCw className="w-4 h-4" />
+                          <span>Tạo lại mã VietQR mới</span>
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={handleManualCheck}
+                          disabled={isCheckingStatus}
+                          className="w-full bg-[#0284C7] hover:bg-[#0369A1] active:scale-[0.99] text-white font-bold py-3.5 px-4 rounded-xl shadow-xs hover:shadow transition flex items-center justify-center gap-2 text-sm disabled:opacity-60"
+                        >
+                          <RefreshCw className={`w-4 h-4 ${isCheckingStatus ? 'animate-spin' : ''}`} />
+                          <span>{isCheckingStatus ? 'Đang kiểm tra giao dịch...' : 'TÔI ĐÃ CHUYỂN KHOẢN'}</span>
+                        </button>
+                      )}
                       <p className="text-[11px] text-slate-400 text-center">
                         Hệ thống tự động nhận tín hiệu SePay Real-time &amp; kiểm tra mỗi 1,5 giây, báo ngay khi nhận được tiền.
                       </p>

@@ -131,3 +131,38 @@ export async function POST(request: Request) {
   }
 }
 
+export async function DELETE(request: Request) {
+  try {
+    const { searchParams } = new URL(request.url)
+    let idOrCode = searchParams.get('id') || searchParams.get('code') || ''
+    let actor = searchParams.get('actor') || 'Ban Quản trị'
+
+    if (!idOrCode) {
+      try {
+        const body = await request.json()
+        idOrCode = body?.intentId || body?.id || body?.paymentCode || ''
+        if (body?.actor) actor = body.actor
+      } catch {}
+    }
+
+    if (!idOrCode) {
+      return NextResponse.json(
+        { success: false, error: 'Thiếu mã giao dịch cần hủy / xóa.' },
+        { status: 400 }
+      )
+    }
+
+    const deleted = await FinancialStore.deleteUnpaidPaymentIntent(idOrCode, actor)
+    return NextResponse.json({
+      success: true,
+      message: `Đã hủy/xóa mã chờ ${deleted.paymentCode} (${deleted.fullName}).`,
+      deleted,
+    })
+  } catch (error: any) {
+    return NextResponse.json(
+      { success: false, error: error?.message || 'Không thể xóa giao dịch chờ này.' },
+      { status: 400 }
+    )
+  }
+}
+

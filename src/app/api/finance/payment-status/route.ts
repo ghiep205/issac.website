@@ -52,9 +52,13 @@ export async function GET(request: Request) {
       }
     }
 
-    // 3. Check expiration only if still pending AFTER live SePay sync
+    // 3. Check expiration only if still pending/confirming AFTER live SePay sync
     const now = new Date().toISOString()
-    if (intent.status === 'pending' && intent.expiresAt < now) {
+    if (
+      (intent.status === 'pending' || intent.status === 'confirming') &&
+      Boolean(intent.expiresAt) &&
+      intent.expiresAt <= now
+    ) {
       intent.status = 'expired'
       intent = await FinancialStore.savePaymentIntent(intent)
     }

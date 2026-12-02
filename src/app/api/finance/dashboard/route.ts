@@ -15,6 +15,9 @@ export async function GET() {
     // Sync latest SePay transactions automatically (throttled & bounded so admin polling never hangs)
     const apiSyncStatus = await syncRecentSePayTransactions({ maxWaitMs: 1200 })
 
+    // Auto-cancel/expire any pending/confirming intents whose countdown elapsed without receiving payment
+    await FinancialStore.expireStalePaymentIntents()
+
     const [stats, ledger, campaigns, expenses, auditLogs, intents, webhookLogs, integrityAudit] =
       await Promise.all([
         FinancialStore.getDashboardStats(),

@@ -275,6 +275,7 @@ interface FinanceStoreState {
   expenses: ExpenseRequest[]
   evidence: PaymentEvidence[]
   auditLogs: FinancialAuditLog[]
+  deletedIntentIds?: string[]
 }
 
 declare global {
@@ -300,6 +301,7 @@ if (!global.__ISSAC_FINANCE_STORE__) {
     expenses: INITIAL_EXPENSES,
     evidence: [],
     auditLogs: INITIAL_AUDIT_LOGS,
+    deletedIntentIds: [],
   }
 }
 
@@ -321,8 +323,8 @@ export interface SePayWebhookDiagnosticLog {
 
 const INTENT_STATUS_PRIORITY: Record<PaymentStatus, number> = {
   pending: 0,
-  expired: 1,
-  confirming: 2,
+  confirming: 1,
+  expired: 2,
   waived: 3,
   disputed: 4,
   success: 5,
@@ -340,6 +342,14 @@ export function mergeFinanceStates(
 ): FinanceStoreState {
   if (!cloud) return local
 
+  // Tombstones for manually cancelled/deleted unpaid payment intents (prevents cross-instance resurrection)
+  const deletedSet = new Set<string>([
+    ...(Array.isArray(cloud.deletedIntentIds) ? cloud.deletedIntentIds : []),
+    ...(Array.isArray(local.deletedIntentIds) ? local.deletedIntentIds : []),
+  ])
+  const deletedIntentIds = Array.from(deletedSet).slice(-200)
+  const activeDeletedSet = new Set(deletedIntentIds)
+
   // 1. Campaigns: union by id, preferring newer updatedAt
   const campMap = new Map<string, FundCampaign>()
   for (const c of Array.isArray(cloud.campaigns) ? cloud.campaigns : []) {
@@ -354,7 +364,7 @@ export function mergeFinanceStates(
   }
   const campaigns = Array.from(campMap.values())
 
-  // 2. Payment Intents: union by id, preferring higher status priority (success > disputed > confirming > expired > pending)
+  // 2. Payment Intents: union by id, preferring higher status priority (success > disputed > waived > expired > confirming > pending)
   const intentMap = new Map<string, PaymentIntent>()
   const mergeOneIntent = (a: PaymentIntent, b: PaymentIntent): PaymentIntent => {
     const priA = INTENT_STATUS_PRIORITY[a.status] ?? 0
@@ -370,10 +380,13 @@ export function mergeFinanceStates(
     }
   }
   for (const intent of Array.isArray(cloud.intents) ? cloud.intents : []) {
-    if (intent?.id) intentMap.set(intent.id, intent)
+    if (!intent?.id) continue
+    if (activeDeletedSet.has(intent.id) && intent.status !== 'success') continue
+    intentMap.set(intent.id, intent)
   }
   for (const intent of local.intents) {
     if (!intent?.id) continue
+    if (activeDeletedSet.has(intent.id) && intent.status !== 'success') continue
     const existing = intentMap.get(intent.id)
     intentMap.set(intent.id, existing ? mergeOneIntent(existing, intent) : intent)
   }
@@ -515,7 +528,15 @@ export function mergeFinanceStates(
     }
   }
 
-  return healIntentsFromLedger({ campaigns, intents, ledger, expenses, evidence, auditLogs })
+  return healIntentsFromLedger({
+    campaigns,
+    intents,
+    ledger,
+    expenses,
+    evidence,
+    auditLogs,
+    deletedIntentIds,
+  })
 }
 
 function healIntentsFromLedger(state: FinanceStoreState): FinanceStoreState {
@@ -559,6 +580,7 @@ function applyFinanceStateToMemory(next: FinanceStoreState): void {
   store.expenses = next.expenses
   store.evidence = next.evidence
   store.auditLogs = next.auditLogs
+  store.deletedIntentIds = next.deletedIntentIds || []
 }
 
 const READ_CACHE_TTL_MS = 600
@@ -978,6 +1000,105 @@ export class FinancialStore {
       this.pushAuditLog(audit)
       await persistFinanceStore()
       return nextIntent
+    })
+  }
+
+  /**
+   * Automatically cancels/expires stale pending/confirming payment intents whose countdown elapsed
+   * without receiving funds, keeping the Admin reconciliation queue clean.
+   * Note: Late SePay transfers matching an 'expired' code are still reconciled safely if money arrives later.
+   */
+  static async expireStalePaymentIntents(nowIso: string = new Date().toISOString()): Promise<number> {
+    await ensureFinanceStoreLoaded()
+    const hasStale = store.intents.some(
+      (p) =>
+        (p.status === 'pending' || p.status === 'confirming') &&
+        Boolean(p.expiresAt) &&
+        p.expiresAt <= nowIso
+    )
+    if (!hasStale) return 0
+
+    return await runFinanceWrite(async () => {
+      let expiredCount = 0
+      const updatedTimestamp = nowIso
+      store.intents = store.intents.map((p) => {
+        if (
+          (p.status === 'pending' || p.status === 'confirming') &&
+          Boolean(p.expiresAt) &&
+          p.expiresAt <= updatedTimestamp
+        ) {
+          expiredCount += 1
+          return {
+            ...p,
+            status: 'expired' as const,
+            updatedAt: updatedTimestamp,
+          }
+        }
+        return p
+      })
+
+      if (expiredCount > 0) {
+        await persistFinanceStore()
+      }
+      return expiredCount
+    })
+  }
+
+  /**
+   * Safely deletes an unpaid/pending/expired/disputed PaymentIntent that has NOT been committed to the immutable ledger.
+   * Rejects deleting any confirmed ('success') transaction or ledger entry.
+   */
+  static async deleteUnpaidPaymentIntent(
+    intentIdOrCode: string,
+    actor: string = 'Ban Quản trị'
+  ): Promise<PaymentIntent> {
+    const cleanKey = intentIdOrCode.trim()
+    if (!cleanKey) {
+      throw new Error('Thiếu mã giao dịch cần xóa.')
+    }
+
+    return await runFinanceWrite(async () => {
+      const idx = store.intents.findIndex(
+        (p) => p.id === cleanKey || p.paymentCode.toUpperCase() === cleanKey.toUpperCase()
+      )
+      if (idx < 0) {
+        throw new Error('Không tìm thấy mã giao dịch chờ thanh toán cần xóa.')
+      }
+
+      const target = store.intents[idx]
+      const existsInLedger = store.ledger.some(
+        (e) =>
+          e.type === 'INCOME' &&
+          (e.paymentCode || '').toUpperCase() === target.paymentCode.toUpperCase()
+      )
+      if (target.status === 'success' || existsInLedger) {
+        throw new Error(
+          `Không thể xóa giao dịch ${target.paymentCode} vì đã thanh toán thành công và ghi vào sổ cái bất biến.`
+        )
+      }
+
+      store.intents.splice(idx, 1)
+      const nextTombstones = new Set(store.deletedIntentIds || [])
+      nextTombstones.add(target.id)
+      store.deletedIntentIds = Array.from(nextTombstones).slice(-200)
+
+      this.pushAuditLog({
+        actor,
+        actorRole: 'MANAGER',
+        action: 'XÓA_MÃ_CHỜ_THANH_TOÁN',
+        targetRecord: target.paymentCode,
+        details: `Hủy/xóa giao dịch chưa quyết toán: ${target.fullName} (${target.studentId}) - Mã ${target.paymentCode} (${target.amount.toLocaleString('vi-VN')}đ)`,
+      })
+
+      await persistFinanceStore()
+      void broadcastFinanceRealtimeEvent({
+        type: 'payment_updated',
+        paymentCode: target.paymentCode,
+        status: 'expired',
+        campaignId: target.campaignId,
+      })
+
+      return target
     })
   }
 

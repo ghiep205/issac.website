@@ -30,6 +30,8 @@ import {
   Building,
   SlidersHorizontal,
   Copy,
+  Trash2,
+  Clock,
 } from 'lucide-react'
 import { HanoiWeatherCard } from '@/components/dashboard/HanoiWeatherCard'
 import { useAuth } from '@/lib/auth/AuthContext'
@@ -116,10 +118,13 @@ export default function FinanceView() {
   }>({ valid: true, totalEntries: 0, firstHash: '', lastHash: '' })
   const [isSyncingSePay, setIsSyncingSePay] = useState(false)
 
-  // Real-time diff tracking
+  // Real-time diff tracking & countdown clock for auto-expiry
   const knownLedgerIdsRef = useRef<Set<string>>(new Set())
   const knownDisputedIdsRef = useRef<Set<string>>(new Set())
   const hasInitializedRefsRef = useRef(false)
+  const expiredSyncTriggeredRef = useRef<Set<string>>(new Set())
+  const [nowMs, setNowMs] = useState<number>(() => Date.now())
+  const [deletingIntentId, setDeletingIntentId] = useState<string | null>(null)
 
   // Modals
   const [showCreateCampaignModal, setShowCreateCampaignModal] = useState(false)
@@ -531,6 +536,62 @@ export default function FinanceView() {
     }
   }
 
+  // Auto-countdown & auto-cancel stale pending intents cleanly when timer elapses
+  useEffect(() => {
+    const activePending = paymentIntents.filter(
+      (p) => p.status === 'pending' || p.status === 'confirming'
+    )
+    if (activePending.length === 0) return
+
+    const timer = setInterval(() => {
+      const current = Date.now()
+      setNowMs(current)
+      let newlyExpired = false
+      for (const item of activePending) {
+        if (
+          item.expiresAt &&
+          new Date(item.expiresAt).getTime() <= current &&
+          !expiredSyncTriggeredRef.current.has(item.id)
+        ) {
+          expiredSyncTriggeredRef.current.add(item.id)
+          newlyExpired = true
+        }
+      }
+      if (newlyExpired) {
+        void fetchData(true)
+      }
+    }, 1000)
+
+    return () => clearInterval(timer)
+  }, [paymentIntents])
+
+  // Cancel & Delete an unpaid/pending/disputed payment intent manually
+  const handleDeletePendingIntent = async (intent: PaymentIntentSummary) => {
+    if (deletingIntentId) return
+    setDeletingIntentId(intent.id)
+    try {
+      const actor = currentUser
+        ? `${currentUser.name} (${currentUser.roleTitle || 'Ban Chủ nhiệm'})`
+        : 'Ban Chủ nhiệm'
+      const res = await fetch(
+        `/api/finance/payment-intent?id=${encodeURIComponent(intent.id)}&actor=${encodeURIComponent(actor)}`,
+        { method: 'DELETE', cache: 'no-store' }
+      )
+      const json = await res.json()
+      if (res.ok && json.success) {
+        setPaymentIntents((prev) => prev.filter((p) => p.id !== intent.id))
+        setActionMessage(json.message || `Đã hủy và xóa mã ${intent.paymentCode}.`)
+        await fetchData(true)
+      } else {
+        alert(json.error || 'Không thể xóa giao dịch này.')
+      }
+    } catch (err: any) {
+      alert(err?.message || 'Lỗi khi xóa giao dịch.')
+    } finally {
+      setDeletingIntentId(null)
+    }
+  }
+
   // Filter ledger entries
   const filteredEntries = ledgerEntries.filter((entry) => {
     const isIncomeEntry =
@@ -547,10 +608,12 @@ export default function FinanceView() {
     return true
   })
 
-  // Disputed & Pending Payment Intents
+  // Disputed & Unexpired Pending Payment Intents (expired intents auto-cancel and disappear)
   const disputedIntents = paymentIntents.filter((p) => p.status === 'disputed')
   const pendingIntents = paymentIntents.filter(
-    (p) => p.status === 'pending' || p.status === 'confirming'
+    (p) =>
+      (p.status === 'pending' || p.status === 'confirming') &&
+      (!p.expiresAt || new Date(p.expiresAt).getTime() > nowMs)
   )
 
   // Combined list of members who paid successfully (from real intents + member-linked ledger entries)
@@ -927,6 +990,11 @@ export default function FinanceView() {
           <div className="space-y-2.5">
             {[...disputedIntents, ...pendingIntents].map((intent) => {
               const isDisputed = intent.status === 'disputed'
+              const remainingSecs = intent.expiresAt
+                ? Math.max(0, Math.floor((new Date(intent.expiresAt).getTime() - nowMs) / 1000))
+                : 0
+              const remMin = String(Math.floor(remainingSecs / 60)).padStart(2, '0')
+              const remSec = String(remainingSecs % 60).padStart(2, '0')
               return (
                 <div
                   key={intent.id}
@@ -953,6 +1021,12 @@ export default function FinanceView() {
                       >
                         {isDisputed ? 'Lệch số tiền' : 'Đang chờ chuyển khoản'}
                       </span>
+                      {!isDisputed && intent.expiresAt && (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-white border border-amber-200 text-rose-600">
+                          <Clock className="w-3 h-3" />
+                          <span>Còn {remMin}:{remSec}</span>
+                        </span>
+                      )}
                     </div>
                     <div className="text-slate-600">
                       Chiến dịch: <strong>{intent.campaignTitle}</strong> • Dự kiến:{' '}
@@ -974,14 +1048,26 @@ export default function FinanceView() {
                     )}
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={() => handleOpenReconcile(intent)}
-                    className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center justify-center space-x-1.5 shadow-sm flex-shrink-0"
-                  >
-                    <Check className="w-3.5 h-3.5" />
-                    <span>Điều chỉnh &amp; Cộng vào sổ cái</span>
-                  </button>
+                  <div className="flex items-center gap-2 flex-shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => handleOpenReconcile(intent)}
+                      className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center justify-center space-x-1.5 shadow-sm"
+                    >
+                      <Check className="w-3.5 h-3.5" />
+                      <span>Điều chỉnh &amp; Cộng vào sổ cái</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDeletePendingIntent(intent)}
+                      disabled={deletingIntentId === intent.id}
+                      title="Hủy và xóa mã giao dịch chưa thanh toán này"
+                      className="px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 font-bold text-xs flex items-center justify-center space-x-1.5 transition disabled:opacity-50"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>{deletingIntentId === intent.id ? 'Đang xóa...' : 'Xóa'}</span>
+                    </button>
+                  </div>
                 </div>
               )
             })}
