@@ -486,23 +486,23 @@ export default function MemberPaymentPortalClient({
                 title="Bấm vào tớ nhé!"
               >
                 <img
-                  src="/checkin-chibi-mascot.png"
+                  src="/payment-chibi-mascot.png"
                   alt="iSSAC Mascot"
-                  className={`w-16 h-16 sm:w-20 sm:h-20 object-contain drop-shadow-[0_4px_12px_rgba(0,0,0,0.25)] transition-all duration-300 ${
+                  className={`h-20 sm:h-24 w-auto object-contain bg-transparent border-0 select-none pointer-events-none drop-shadow-[0_4px_12px_rgba(0,0,0,0.3)] transition-all duration-300 ${
                     isMascotCheering
                       ? 'animate-mascot-pop drop-shadow-[0_8px_20px_rgba(2,132,199,0.5)]'
-                      : 'animate-mascot-fly hover:scale-115 hover:rotate-3'
+                      : 'animate-mascot-fly group-hover:scale-110 group-hover:rotate-3'
                   }`}
                 />
 
                 <div
-                  className={`absolute bottom-full mb-3 -left-9 w-max max-w-[260px] sm:max-w-[290px] px-4 py-2 rounded-2xl bg-white text-[#061651] text-xs font-bold shadow-xl z-40 transition-all duration-200 border border-slate-100 ${
+                  className={`absolute bottom-full mb-3 -left-6 w-max max-w-[260px] sm:max-w-[290px] px-4 py-2 rounded-2xl bg-white text-[#061651] text-xs font-bold shadow-xl z-40 transition-all duration-200 border border-slate-100 ${
                     isMascotCheering || showMascotBubble
                       ? 'opacity-100 scale-100 pointer-events-auto'
                       : 'opacity-0 scale-95 pointer-events-none group-hover:opacity-100 group-hover:scale-100'
                   }`}
                 >
-                  <div className="absolute -bottom-1.5 left-14 w-3 h-3 bg-white rotate-45 border-r border-b border-slate-100" />
+                  <div className="absolute -bottom-1.5 left-10 w-3 h-3 bg-white rotate-45 border-r border-b border-slate-100" />
                   <span className="block leading-tight text-center">
                     {paymentMascotQuotes[mascotQuoteIdx]}
                   </span>
