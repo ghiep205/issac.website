@@ -1332,11 +1332,11 @@ export default function FinanceView() {
                       const hasMember = Boolean(item.memberCode && item.memberCode !== '-')
                       const idPart =
                         hasStudent && hasMember && item.studentId !== item.memberCode
-                          ? `MSSV: ${item.studentId} • ${item.memberCode}`
+                          ? `MSSV: ${item.studentId} - ${item.memberCode}`
                           : hasStudent
                           ? `MSSV: ${item.studentId}`
                           : item.memberCode
-                      const subLine = item.departmentName ? `${idPart} • ${item.departmentName}` : idPart
+                      const subLine = item.departmentName ? `${idPart} - ${item.departmentName}` : idPart
                       return (
                         <tr
                           key={item.key}
@@ -1396,7 +1396,7 @@ export default function FinanceView() {
                     const idPart = hasStudent
                       ? `MSSV: ${unpaid.studentId}`
                       : unpaid.memberCode
-                    const subLine = `${idPart} • ${unpaid.departmentName}`
+                    const subLine = `${idPart} - ${unpaid.departmentName}`
                     const remainingSecs = unpaid.pendingExpiresAt
                       ? Math.max(
                           0,
