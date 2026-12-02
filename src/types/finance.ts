@@ -33,6 +33,8 @@ export interface FundCampaign {
   slug: string
   title: string
   description?: string
+  campaignType?: 'fund' | 'event'
+  eventId?: string
   defaultAmount: number
   startDate: string
   endDate: string

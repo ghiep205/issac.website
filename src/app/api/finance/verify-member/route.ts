@@ -5,17 +5,20 @@ import { verifyClubMemberIdentityWithCloud } from '@/lib/finance/verifyMember'
 export async function POST(request: Request) {
   try {
     const body = await request.json()
-    const { fullName, studentId, email, phone, campaignSlug } = body
+    const { fullName, studentId, email, phone, campaignSlug, campaignId } = body
 
-    if (!campaignSlug) {
+    if (!campaignSlug && !campaignId) {
       return NextResponse.json(
         { success: false, error: 'Thiếu thông tin chiến dịch thu quỹ' },
         { status: 400 }
       )
     }
 
-    // 1. Verify campaign existence and state
-    const campaign = await FinancialStore.getCampaignBySlug(campaignSlug)
+    // 1. Verify campaign existence and state (prefer exact campaignId if provided)
+    const campaign = await FinancialStore.getCampaignBySlug(
+      campaignSlug || campaignId || '',
+      campaignId
+    )
     if (!campaign) {
       return NextResponse.json(
         { success: false, error: 'Chiến dịch thu quỹ không tồn tại' },
@@ -55,7 +58,7 @@ export async function POST(request: Request) {
         {
           success: false,
           alreadyPaid: true,
-          message: 'Bạn đã hoàn thành đóng quỹ cho chiến dịch này.',
+          message: `Bạn đã hoàn thành đóng quỹ cho "${campaign.title}" (Mã: ${existingSuccess.paymentCode}).`,
           paymentCode: existingSuccess.paymentCode,
           paidAt: existingSuccess.paidAt,
         },

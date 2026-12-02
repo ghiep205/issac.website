@@ -11,7 +11,11 @@ import {
   generateVietQrUrl,
   verifySePayWebhookSignature,
 } from '../src/lib/finance/sepay'
-import { FinancialStore, mergeFinanceStates } from '../src/lib/finance/store'
+import {
+  FinancialStore,
+  mergeFinanceStates,
+  normalizeCampaignSlug,
+} from '../src/lib/finance/store'
 import { normalizeSePayTransaction } from '../src/lib/finance/sepaySync'
 import {
   normalizeEmail,
@@ -559,6 +563,71 @@ describe('8. Unified SePay Real-Time Processor, Blockchain Link & API v1/v2 Norm
 
     const audit = await FinancialStore.verifyLedgerIntegrity()
     expect(audit.valid).toBe(true)
+  })
+})
+
+describe('9. Unique Campaign Slugs, Event Categorization & Cross-Campaign Payment Isolation', () => {
+  it('normalizes Vietnamese campaign titles and deduplicates slugs cleanly', async () => {
+    expect(normalizeCampaignSlug('Phí sự kiện: Gala Tháng 12')).toBe('phi-su-kien-gala-thang-12')
+    expect(normalizeCampaignSlug('/dong-quy/su-kien-gala/')).toBe('su-kien-gala')
+
+    const c1 = await FinancialStore.createCampaign({
+      slug: 'Quỹ tháng 12',
+      title: 'Quỹ tháng 12',
+      defaultAmount: 2000,
+      startDate: '2026-12-01T00:00:00Z',
+      endDate: '2026-12-31T23:59:59Z',
+      targetCount: 47,
+      status: 'active',
+      createdBy: 'Admin',
+    })
+    expect(c1.slug).toBe('quy-thang-12')
+    expect(c1.campaignType).toBe('fund')
+
+    const c2 = await FinancialStore.createCampaign({
+      slug: 'quy-thang-12',
+      title: 'Phí sự kiện Gala tháng 12',
+      campaignType: 'event',
+      eventId: 'evt-gala-12',
+      defaultAmount: 50000,
+      startDate: '2026-12-01T00:00:00Z',
+      endDate: '2026-12-31T23:59:59Z',
+      targetCount: 47,
+      status: 'active',
+      createdBy: 'Admin',
+    })
+    expect(c2.slug).toBe('quy-thang-12-2')
+    expect(c2.campaignType).toBe('event')
+    expect(c2.eventId).toBe('evt-gala-12')
+
+    const fetchedC2 = await FinancialStore.getCampaignBySlug(c2.slug, c2.id)
+    expect(fetchedC2?.id).toBe(c2.id)
+    expect(fetchedC2?.defaultAmount).toBe(50000)
+
+    // Paying for c1 does NOT mark c2 as alreadyPaid for the same studentId!
+    await FinancialStore.savePaymentIntent({
+      id: 'PI-ISO-C1',
+      campaignId: c1.id,
+      campaignSlug: c1.slug,
+      campaignTitle: c1.title,
+      memberCode: 'TV-002',
+      fullName: 'Giang Lê Hiệp',
+      studentId: '23070691',
+      email: 'glhiep@vnuis.edu.vn',
+      phone: '0374140705',
+      amount: c1.defaultAmount,
+      paymentCode: 'ISSACISO1111',
+      qrUrl: 'https://vietqr.app/c1',
+      status: 'success',
+      expiresAt: '2026-12-31T23:59:59Z',
+      createdAt: '2026-12-02T01:00:00Z',
+      updatedAt: '2026-12-02T01:00:00Z',
+    })
+
+    const paidForC1 = await FinancialStore.getSuccessIntentForMember(c1.id, '23070691')
+    const paidForC2 = await FinancialStore.getSuccessIntentForMember(c2.id, '23070691')
+    expect(paidForC1?.id).toBe('PI-ISO-C1')
+    expect(paidForC2).toBeNull()
   })
 })
 

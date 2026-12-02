@@ -87,8 +87,54 @@ export default function MemberPaymentPortalClient({
   const [evidenceMessage, setEvidenceMessage] = useState<string | null>(null)
   const [evidenceError, setEvidenceError] = useState<string | null>(null)
 
+  // Campaign metadata loaded dynamically from server (never stale/hardcoded!)
+  const [campaignInfo, setCampaignInfo] = useState<{
+    id: string
+    slug: string
+    title: string
+    description?: string
+    campaignType?: 'fund' | 'event'
+    defaultAmount: number
+    status: string
+    isFrozen?: boolean
+  } | null>(null)
+  const [isCampaignLoading, setIsCampaignLoading] = useState(true)
+  const [campaignLoadError, setCampaignLoadError] = useState<string | null>(null)
+
   // Ref for receipt download
   const receiptRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    let active = true
+    const loadCampaign = async () => {
+      setIsCampaignLoading(true)
+      setCampaignLoadError(null)
+      try {
+        const searchParams =
+          typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null
+        const cid = searchParams?.get('cid') || ''
+        const query = `slug=${encodeURIComponent(campaignSlug)}${
+          cid ? `&cid=${encodeURIComponent(cid)}` : ''
+        }`
+        const res = await fetch(`/api/finance/campaigns?${query}`, { cache: 'no-store' })
+        const json = await res.json()
+        if (!active) return
+        if (res.ok && json.success && json.data) {
+          setCampaignInfo(json.data)
+        } else {
+          setCampaignLoadError(json.error || 'Chiến dịch hoặc sự kiện thu quỹ không tồn tại.')
+        }
+      } catch {
+        if (active) setCampaignLoadError('Không thể tải thông tin chiến dịch từ máy chủ.')
+      } finally {
+        if (active) setIsCampaignLoading(false)
+      }
+    }
+    void loadCampaign()
+    return () => {
+      active = false
+    }
+  }, [campaignSlug])
 
   // Step 1 Form Submission
   const handleVerifyAndGenerateQR = async (e: React.FormEvent) => {
@@ -102,14 +148,24 @@ export default function MemberPaymentPortalClient({
       const verifyRes = await fetch('/api/finance/verify-member', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ fullName, studentId, email, phone, campaignSlug }),
+        body: JSON.stringify({
+          fullName,
+          studentId,
+          email,
+          phone,
+          campaignSlug,
+          campaignId: campaignInfo?.id,
+        }),
       })
 
       const verifyJson = await verifyRes.json()
 
       if (!verifyRes.ok || !verifyJson.success) {
         if (verifyJson.alreadyPaid) {
-          setVerifyError(`Bạn đã hoàn tất đóng quỹ cho chiến dịch này (${verifyJson.paidAt || 'Đã xác nhận'}). Không cần nộp lại.`)
+          setVerifyError(
+            verifyJson.message ||
+              `Bạn đã hoàn tất đóng quỹ cho chiến dịch này (${verifyJson.paidAt || 'Đã xác nhận'}). Không cần nộp lại.`
+          )
         } else {
           setVerifyError(verifyJson.error || 'Thông tin xác minh không khớp với dữ liệu thành viên.')
         }
@@ -123,7 +179,14 @@ export default function MemberPaymentPortalClient({
       const intentRes = await fetch('/api/finance/payment-intent', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ campaignSlug, fullName, studentId, email, phone }),
+        body: JSON.stringify({
+          campaignSlug,
+          campaignId: campaignInfo?.id,
+          fullName,
+          studentId,
+          email,
+          phone,
+        }),
       })
 
       const intentJson = await intentRes.json()
@@ -350,14 +413,21 @@ export default function MemberPaymentPortalClient({
         <div className="bg-gradient-to-r from-[#0B1B55] to-[#123180] text-white rounded-2xl p-6 sm:p-8 shadow-lg mb-8 relative overflow-hidden">
           <div className="relative z-10 max-w-2xl">
             <span className="inline-flex items-center px-2.5 py-1 rounded-md text-xs font-semibold bg-[#078FE0]/30 text-sky-200 mb-3 border border-sky-400/30">
-              <Sparkles className="w-3.5 h-3.5 mr-1" /> CỔNG ĐÓNG QUỸ THÀNH VIÊN
+              <Sparkles className="w-3.5 h-3.5 mr-1" />{' '}
+              {campaignInfo?.campaignType === 'event' ||
+              campaignSlug.startsWith('su-kien-')
+                ? 'CỔNG THANH TOÁN SỰ KIỆN CLB'
+                : 'CỔNG ĐÓNG QUỸ THÀNH VIÊN'}
             </span>
             <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight mb-2">
-              Quỹ Sinh Hoạt iSSAC
+              {isCampaignLoading
+                ? 'Đang tải thông tin chiến dịch...'
+                : campaignInfo?.title || 'Chiến dịch thu quỹ iSSAC'}
             </h2>
             <p className="text-sky-100/90 text-sm sm:text-base leading-relaxed">
-              Dành cho thành viên iSSAC – Xác minh thông tin để tạo mã thanh toán riêng. Hệ thống tự động
-              xác nhận ngay khi tài khoản ngân hàng nhận tiền.
+              {campaignInfo?.description
+                ? campaignInfo.description
+                : 'Dành cho thành viên iSSAC – Xác minh thông tin để tạo mã thanh toán riêng. Hệ thống tự động xác nhận ngay khi tài khoản ngân hàng nhận tiền.'}
             </p>
           </div>
           {/* Subtle decoration */}
@@ -370,8 +440,14 @@ export default function MemberPaymentPortalClient({
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4 mb-8">
           <div className="bg-white rounded-xl p-4 shadow-sm border border-slate-200/80 hover:border-blue-400 transition-all">
             <div className="text-xs font-semibold text-slate-500 uppercase tracking-wide">Mức thu</div>
-            <div className="text-lg font-bold text-[#0B1B55] mt-1">100.000 VNĐ</div>
-            <div className="text-[11px] text-slate-400 mt-0.5">Quy chuẩn học kỳ</div>
+            <div className="text-lg font-bold text-[#0B1B55] mt-1">
+              {campaignInfo
+                ? `${campaignInfo.defaultAmount.toLocaleString('vi-VN')} VNĐ`
+                : '...'}
+            </div>
+            <div className="text-[11px] text-slate-400 mt-0.5">
+              {campaignInfo?.campaignType === 'event' ? 'Phí tham dự sự kiện' : 'Mức thu chiến dịch'}
+            </div>
           </div>
           <div className="bg-white rounded-xl p-4 shadow-sm border border-slate-200/80 hover:border-blue-400 transition-all">
             <div className="text-xs font-semibold text-slate-500 uppercase tracking-wide">Tài khoản</div>
@@ -406,6 +482,20 @@ export default function MemberPaymentPortalClient({
                 </p>
               </div>
             </div>
+
+            {campaignLoadError && (
+              <div className="mb-6 p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-sm flex items-start space-x-3">
+                <AlertCircle className="w-5 h-5 flex-shrink-0 mt-0.5" />
+                <span>{campaignLoadError}</span>
+              </div>
+            )}
+
+            {campaignInfo && (campaignInfo.status === 'closed' || campaignInfo.isFrozen) && (
+              <div className="mb-6 p-4 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-sm flex items-start space-x-3">
+                <AlertCircle className="w-5 h-5 flex-shrink-0 mt-0.5" />
+                <span>Chiến dịch này hiện đang tạm đóng hoặc đã kết thúc.</span>
+              </div>
+            )}
 
             {verifyError && (
               <div className="mb-6 p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-sm flex items-start space-x-3">

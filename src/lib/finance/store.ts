@@ -651,28 +651,94 @@ async function getActiveClubMemberCount(): Promise<number> {
 // STORE INTERFACES & METHODS
 // ==========================================
 
+export function normalizeCampaignSlug(input: string): string {
+  const normalized = (input || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'd')
+    .toLowerCase()
+    .trim()
+    .replace(/^\/?dong-quy\//, '')
+    .replace(/[^a-z0-9-]+/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-|-$/g, '')
+  return normalized
+}
+
 export class FinancialStore {
   // Campaigns
   static async getCampaigns(): Promise<FundCampaign[]> {
     await ensureFinanceStoreLoaded()
-    return [...store.campaigns]
+    return [...store.campaigns].sort((a, b) =>
+      (b.createdAt || '').localeCompare(a.createdAt || '')
+    )
   }
 
-  static async getCampaignBySlug(slug: string): Promise<FundCampaign | null> {
+  static async getCampaignBySlug(
+    slugOrId: string,
+    preferredId?: string
+  ): Promise<FundCampaign | null> {
     await ensureFinanceStoreLoaded()
-    const found = store.campaigns.find((c) => c.slug === slug || c.id === slug)
-    return found ? { ...found } : null
+    if (preferredId) {
+      const byPreferredId = store.campaigns.find((c) => c.id === preferredId.trim())
+      if (byPreferredId) return { ...byPreferredId }
+    }
+
+    const cleanKey = slugOrId.trim()
+    const byExactId = store.campaigns.find((c) => c.id === cleanKey)
+    if (byExactId) return { ...byExactId }
+
+    const normalizedKey = normalizeCampaignSlug(cleanKey)
+    const slugMatches = store.campaigns.filter(
+      (c) => c.slug === cleanKey || (normalizedKey && c.slug === normalizedKey)
+    )
+    if (slugMatches.length === 0) return null
+
+    // If legacy duplicates exist for the same slug, always prefer the most recently created campaign
+    slugMatches.sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''))
+    return { ...slugMatches[0] }
   }
 
   static async createCampaign(
     campaign: Omit<FundCampaign, 'id' | 'createdAt' | 'updatedAt'>
   ): Promise<FundCampaign> {
     await ensureFinanceStoreLoaded()
+
+    const baseSlug =
+      normalizeCampaignSlug(campaign.slug) ||
+      normalizeCampaignSlug(campaign.title) ||
+      `chien-dich-${Date.now()}`
+
+    let uniqueSlug = baseSlug
+    let counter = 2
+    const existingSlugs = new Set(store.campaigns.map((c) => c.slug.toLowerCase()))
+    while (existingSlugs.has(uniqueSlug.toLowerCase())) {
+      uniqueSlug = `${baseSlug}-${counter}`
+      counter += 1
+    }
+
+    const inferredType: 'fund' | 'event' =
+      campaign.campaignType ||
+      (uniqueSlug.startsWith('su-kien-') ||
+      campaign.title.toLowerCase().includes('sự kiện') ||
+      campaign.title.toLowerCase().includes('event')
+        ? 'event'
+        : 'fund')
+
+    const nowIso = new Date().toISOString()
+    let uniqueId = `camp-${Date.now()}-${Math.random().toString(36).substring(2, 6).toUpperCase()}`
+    while (store.campaigns.some((c) => c.id === uniqueId)) {
+      uniqueId = `camp-${Date.now()}-${Math.random().toString(36).substring(2, 6).toUpperCase()}`
+    }
+
     const newCamp: FundCampaign = {
       ...campaign,
-      id: `camp-${Date.now()}`,
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
+      slug: uniqueSlug,
+      campaignType: inferredType,
+      id: uniqueId,
+      createdAt: nowIso,
+      updatedAt: nowIso,
     }
     store.campaigns.unshift(newCamp)
 
@@ -681,7 +747,7 @@ export class FinancialStore {
       actorRole: 'MANAGER',
       action: 'TẠO_CHIẾN_DỊCH_THU',
       targetRecord: newCamp.id,
-      details: `Tạo chiến dịch: ${newCamp.title} - Mức thu: ${newCamp.defaultAmount.toLocaleString('vi-VN')}đ`,
+      details: `Tạo chiến dịch (${inferredType === 'event' ? 'Sự kiện' : 'Quỹ CLB'}): ${newCamp.title} [${uniqueSlug}] - Mức thu: ${newCamp.defaultAmount.toLocaleString('vi-VN')}đ`,
     })
 
     await persistFinanceStore()
@@ -709,7 +775,7 @@ export class FinancialStore {
     const now = new Date().toISOString()
     const found = store.intents.find(
       (p) =>
-        (p.campaignId === campaignId || p.campaignSlug === campaignId) &&
+        p.campaignId === campaignId &&
         p.studentId.trim().toUpperCase() === studentId.trim().toUpperCase() &&
         (p.status === 'pending' || p.status === 'confirming') &&
         p.expiresAt > now
@@ -724,7 +790,7 @@ export class FinancialStore {
     await ensureFinanceStoreLoaded()
     const found = store.intents.find(
       (p) =>
-        (p.campaignId === campaignId || p.campaignSlug === campaignId) &&
+        p.campaignId === campaignId &&
         p.studentId.trim().toUpperCase() === studentId.trim().toUpperCase() &&
         p.status === 'success'
     )

@@ -7,9 +7,12 @@ import type { PaymentIntent } from '@/types/finance'
 export async function POST(request: Request) {
   try {
     const body = await request.json()
-    const { campaignSlug, fullName, studentId, email, phone } = body
+    const { campaignSlug, campaignId, fullName, studentId, email, phone } = body
 
-    const campaign = await FinancialStore.getCampaignBySlug(campaignSlug)
+    const campaign = await FinancialStore.getCampaignBySlug(
+      campaignSlug || campaignId || '',
+      campaignId
+    )
     if (!campaign) {
       return NextResponse.json(
         { success: false, error: 'Chiến dịch thu quỹ không tồn tại.' },
@@ -48,7 +51,7 @@ export async function POST(request: Request) {
         {
           success: false,
           alreadyPaid: true,
-          message: 'Bạn đã hoàn tất đóng quỹ cho chiến dịch này.',
+          message: `Bạn đã hoàn tất đóng quỹ cho "${campaign.title}" (Mã: ${existingSuccess.paymentCode}).`,
         },
         { status: 400 }
       )

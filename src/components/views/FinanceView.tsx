@@ -29,9 +29,11 @@ import {
   ShieldCheck,
   Building,
   SlidersHorizontal,
+  Copy,
 } from 'lucide-react'
 import { HanoiWeatherCard } from '@/components/dashboard/HanoiWeatherCard'
 import { useAuth } from '@/lib/auth/AuthContext'
+import { useClub } from '@/lib/context/ClubContext'
 import type {
   ExpenseRequest,
   FinancialAuditLog,
@@ -42,8 +44,23 @@ import type {
   SePayWebhookLogSummary,
 } from '@/types/finance'
 
+function toCampaignSlug(input: string): string {
+  return (input || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'd')
+    .toLowerCase()
+    .trim()
+    .replace(/^\/?dong-quy\//, '')
+    .replace(/[^a-z0-9-]+/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-|-$/g, '')
+}
+
 export default function FinanceView() {
   const { currentUser } = useAuth()
+  const { events: clubEvents } = useClub()
 
   // State
   const [activeTab, setActiveTab] = useState<
@@ -114,11 +131,22 @@ export default function FinanceView() {
   const [actionMessage, setActionMessage] = useState<string | null>(null)
 
   // Form states
-  const [campaignForm, setCampaignForm] = useState({
+  const [campaignForm, setCampaignForm] = useState<{
+    title: string
+    slug: string
+    defaultAmount: number
+    description: string
+    campaignType: 'fund' | 'event'
+    eventId: string
+    slugEdited: boolean
+  }>({
     title: '',
     slug: '',
     defaultAmount: 100000,
     description: '',
+    campaignType: 'fund',
+    eventId: '',
+    slugEdited: false,
   })
   const [expenseForm, setExpenseForm] = useState({
     category: 'materials',
@@ -243,25 +271,47 @@ export default function FinanceView() {
   // Create Campaign
   const handleCreateCampaign = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (isSubmittingAction) return
+    setIsSubmittingAction(true)
     try {
+      const normalizedSlug = toCampaignSlug(campaignForm.slug) || toCampaignSlug(campaignForm.title)
       const res = await fetch('/api/finance/campaigns', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          ...campaignForm,
+          title: campaignForm.title,
+          slug: normalizedSlug,
+          defaultAmount: Number(campaignForm.defaultAmount),
+          description: campaignForm.description,
+          campaignType: campaignForm.campaignType,
+          eventId: campaignForm.eventId || undefined,
           createdBy: currentUser?.name || 'Ban Quản trị',
         }),
       })
       const json = await res.json()
       if (res.ok && json.success) {
-        setActionMessage('Chiến dịch thu quỹ mới đã được tạo thành công.')
+        const created: FundCampaign = json.data
+        setActionMessage(
+          `Đã tạo "${created.title}" (${created.defaultAmount.toLocaleString('vi-VN')}đ) — Cổng thanh toán: /dong-quy/${created.slug}`
+        )
         setShowCreateCampaignModal(false)
-        fetchData()
+        setCampaignForm({
+          title: '',
+          slug: '',
+          defaultAmount: 100000,
+          description: '',
+          campaignType: 'fund',
+          eventId: '',
+          slugEdited: false,
+        })
+        await fetchData()
       } else {
         alert(json.error || 'Lỗi khi tạo chiến dịch')
       }
     } catch (err: any) {
       alert(err.message)
+    } finally {
+      setIsSubmittingAction(false)
     }
   }
 
@@ -540,7 +590,34 @@ export default function FinanceView() {
     return records
   })()
 
+  const isEventCampaign = (camp: FundCampaign) =>
+    camp.campaignType === 'event' ||
+    Boolean(camp.eventId) ||
+    camp.slug.startsWith('su-kien-') ||
+    camp.title.toLowerCase().includes('sự kiện')
+
+  const slugCounts = campaigns.reduce((acc, c) => {
+    acc.set(c.slug, (acc.get(c.slug) || 0) + 1)
+    return acc
+  }, new Map<string, number>())
+
+  const getCampaignPortalUrl = (camp: FundCampaign) =>
+    (slugCounts.get(camp.slug) || 0) > 1
+      ? `/dong-quy/${encodeURIComponent(camp.slug)}?cid=${encodeURIComponent(camp.id)}`
+      : `/dong-quy/${encodeURIComponent(camp.slug)}`
+
+  const visibleCampaigns =
+    activeTab === 'events' ? campaigns.filter(isEventCampaign) : campaigns
+
   const filteredPaidMembers = paidMemberRecords.filter((item) => {
+    if (activeTab === 'events') {
+      const matchedCamp = campaigns.find((c) => c.id === item.campaignId)
+      const looksLikeEvent = matchedCamp
+        ? isEventCampaign(matchedCamp)
+        : item.campaignTitle.toLowerCase().includes('sự kiện') ||
+          item.campaignTitle.toLowerCase().includes('first meeting')
+      if (!looksLikeEvent) return false
+    }
     if (paidCampaignFilter !== 'all' && item.campaignId !== paidCampaignFilter) {
       return false
     }
@@ -622,7 +699,10 @@ export default function FinanceView() {
         </button>
 
         <button
-          onClick={() => setActiveTab('ledger')}
+          onClick={() => {
+            setActiveTab('ledger')
+            document.getElementById('finance-ledger-section')?.scrollIntoView({ behavior: 'smooth' })
+          }}
           className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold flex items-center space-x-2 transition-all flex-shrink-0 ${
             activeTab === 'ledger'
               ? 'bg-[#078FE0] text-white shadow-md'
@@ -634,7 +714,10 @@ export default function FinanceView() {
         </button>
 
         <button
-          onClick={() => setActiveTab('permissions')}
+          onClick={() => {
+            setActiveTab('permissions')
+            document.getElementById('finance-permissions-section')?.scrollIntoView({ behavior: 'smooth' })
+          }}
           className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold flex items-center space-x-2 transition-all flex-shrink-0 ${
             activeTab === 'permissions'
               ? 'bg-[#078FE0] text-white shadow-md'
@@ -646,7 +729,10 @@ export default function FinanceView() {
         </button>
 
         <button
-          onClick={() => setActiveTab('audit')}
+          onClick={() => {
+            setActiveTab('audit')
+            void handleVerifyLedger()
+          }}
           className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold flex items-center space-x-2 transition-all flex-shrink-0 ${
             activeTab === 'audit'
               ? 'bg-[#078FE0] text-white shadow-md'
@@ -874,7 +960,7 @@ export default function FinanceView() {
       {/* ======================================================== */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* LEFT: Sổ cái bất biến (width 8 cols / ~68%) */}
-        <div className="lg:col-span-8 space-y-6">
+        <div id="finance-ledger-section" className="lg:col-span-8 space-y-6">
           <div className="bg-white rounded-2xl shadow-sm border border-slate-200/80 overflow-hidden">
             {/* Table Header Bar */}
             <div className="p-5 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -1184,55 +1270,117 @@ export default function FinanceView() {
 
           {/* Active Campaigns List Card */}
           <div className="bg-white rounded-2xl p-5 shadow-sm border border-slate-200/80">
-            <div className="flex items-center justify-between mb-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
               <h4 className="text-sm font-bold text-[#0B1B55] flex items-center space-x-2">
                 <Calendar className="w-4 h-4 text-[#078FE0]" />
-                <span>Chiến dịch thu quỹ đang mở</span>
+                <span>
+                  {activeTab === 'events'
+                    ? 'Chiến dịch thanh toán sự kiện CLB'
+                    : 'Chiến dịch thu quỹ & sự kiện đang mở'}
+                </span>
               </h4>
-              <span className="text-xs text-slate-400">
-                {campaigns.filter((c) => c.status === 'active').length} chiến dịch hoạt động
-              </span>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {campaigns.map((camp) => {
-                const paidForCamp = paidMemberRecords.filter(
-                  (r) => r.campaignId === camp.id || r.campaignTitle === camp.title
-                ).length
-                return (
-                  <div
-                    key={camp.id}
-                    className="p-4 rounded-xl bg-slate-50 border border-slate-200/80 hover:border-blue-400 transition-all flex flex-col justify-between"
+              <div className="flex items-center space-x-2">
+                {activeTab === 'events' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCampaignForm({
+                        title: '',
+                        slug: '',
+                        defaultAmount: 100000,
+                        description: '',
+                        campaignType: 'event',
+                        eventId: '',
+                        slugEdited: false,
+                      })
+                      setShowCreateCampaignModal(true)
+                    }}
+                    className="text-xs font-bold text-[#078FE0] hover:underline"
                   >
-                    <div>
-                      <div className="flex items-center justify-between">
-                        <span className="text-[10px] font-bold uppercase tracking-wider text-[#078FE0] bg-blue-100/60 px-2 py-0.5 rounded">
-                          Mức thu: {camp.defaultAmount.toLocaleString('vi-VN')}đ
-                        </span>
-                        <span className="text-[10px] font-semibold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded">
-                          Đã đóng: {paidForCamp} / {camp.targetCount}
-                        </span>
-                      </div>
-                      <h5 className="font-bold text-slate-900 text-sm mt-2">{camp.title}</h5>
-                      <p className="text-xs text-slate-500 mt-1 line-clamp-2">{camp.description}</p>
-                    </div>
-
-                    <div className="mt-4 pt-3 border-t border-slate-200/60 flex items-center justify-between text-xs">
-                      <span className="text-slate-400">Chỉ tiêu: {camp.targetCount} thành viên</span>
-                      <a
-                        href={`/dong-quy/${camp.slug}`}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="font-bold text-[#078FE0] hover:underline flex items-center space-x-1"
-                      >
-                        <span>Mở cổng đóng quỹ</span>
-                        <ExternalLink className="w-3 h-3" />
-                      </a>
-                    </div>
-                  </div>
-                )
-              })}
+                    + Tạo thu phí sự kiện
+                  </button>
+                )}
+                <span className="text-xs text-slate-400">
+                  {visibleCampaigns.filter((c) => c.status === 'active').length} chiến dịch hoạt động
+                </span>
+              </div>
             </div>
+
+            {visibleCampaigns.length === 0 ? (
+              <div className="p-6 text-center text-xs text-slate-400 bg-slate-50 rounded-xl border border-dashed border-slate-200">
+                Chưa có chiến dịch thu phí sự kiện nào. Bấm <strong>+ Tạo chiến dịch</strong> và chọn <strong>Phí sự kiện CLB</strong> để tạo mới.
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {visibleCampaigns.map((camp) => {
+                  const paidForCamp = paidMemberRecords.filter(
+                    (r) => r.campaignId === camp.id
+                  ).length
+                  const campIsEvent = isEventCampaign(camp)
+                  const portalPath = getCampaignPortalUrl(camp)
+                  return (
+                    <div
+                      key={camp.id}
+                      className="p-4 rounded-xl bg-slate-50 border border-slate-200/80 hover:border-blue-400 transition-all flex flex-col justify-between"
+                    >
+                      <div>
+                        <div className="flex flex-wrap items-center justify-between gap-1.5">
+                          <div className="flex items-center space-x-1.5">
+                            <span
+                              className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded ${
+                                campIsEvent
+                                  ? 'bg-purple-100 text-purple-700'
+                                  : 'bg-sky-100 text-[#078FE0]'
+                              }`}
+                            >
+                              {campIsEvent ? 'Sự kiện' : 'Quỹ CLB'}
+                            </span>
+                            <span className="text-[10px] font-bold uppercase tracking-wider text-[#078FE0] bg-blue-100/60 px-2 py-0.5 rounded">
+                              {camp.defaultAmount.toLocaleString('vi-VN')}đ
+                            </span>
+                          </div>
+                          <span className="text-[10px] font-semibold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded">
+                            Đã đóng: {paidForCamp} / {camp.targetCount}
+                          </span>
+                        </div>
+                        <h5 className="font-bold text-slate-900 text-sm mt-2">{camp.title}</h5>
+                        <p className="text-xs text-slate-500 mt-1 line-clamp-2">{camp.description}</p>
+                        <div className="mt-1.5 text-[10px] font-mono text-slate-400 truncate">
+                          {portalPath}
+                        </div>
+                      </div>
+
+                      <div className="mt-4 pt-3 border-t border-slate-200/60 flex items-center justify-between text-xs">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const fullUrl =
+                              typeof window !== 'undefined'
+                                ? `${window.location.origin}${portalPath}`
+                                : portalPath
+                            void navigator.clipboard?.writeText(fullUrl)
+                            setActionMessage(`Đã sao chép link thanh toán "${camp.title}": ${fullUrl}`)
+                          }}
+                          className="text-slate-500 hover:text-[#078FE0] font-semibold flex items-center space-x-1"
+                        >
+                          <Copy className="w-3 h-3" />
+                          <span>Copy link</span>
+                        </button>
+                        <a
+                          href={portalPath}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="font-bold text-[#078FE0] hover:underline flex items-center space-x-1"
+                        >
+                          <span>Mở cổng đóng quỹ</span>
+                          <ExternalLink className="w-3 h-3" />
+                        </a>
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            )}
           </div>
         </div>
 
@@ -1365,7 +1513,7 @@ export default function FinanceView() {
           </div>
 
           {/* Widget 2: Phân quyền truy cập (Exact Mockup Match) */}
-          <div className="bg-white rounded-2xl p-5 shadow-sm border border-slate-200/80">
+          <div id="finance-permissions-section" className="bg-white rounded-2xl p-5 shadow-sm border border-slate-200/80">
             <div className="flex items-center space-x-2 mb-4 pb-3 border-b border-slate-100">
               <Shield className="w-4 h-4 text-[#078FE0]" />
               <h4 className="text-sm font-bold text-[#0B1B55]">Phân quyền truy cập</h4>
@@ -1471,18 +1619,121 @@ export default function FinanceView() {
       {showCreateCampaignModal && (
         <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-slate-200">
-            <h3 className="text-lg font-bold text-[#0B1B55] mb-4">Tạo chiến dịch thu quỹ mới</h3>
+            <h3 className="text-lg font-bold text-[#0B1B55] mb-1">
+              Tạo chiến dịch đóng quỹ / thu phí sự kiện
+            </h3>
+            <p className="text-xs text-slate-500 mb-4">
+              Hệ thống tự tạo đường dẫn thanh toán riêng và đối soát SePay độc lập theo từng chiến dịch/sự kiện.
+            </p>
             <form onSubmit={handleCreateCampaign} className="space-y-4 text-xs">
               <div>
-                <label className="block font-bold text-slate-700 mb-1">Tên chiến dịch</label>
+                <label className="block font-bold text-slate-700 mb-1">Loại khoản thu</label>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setCampaignForm((prev) => ({
+                        ...prev,
+                        campaignType: 'fund',
+                        eventId: '',
+                      }))
+                    }
+                    className={`py-2 px-3 rounded-xl font-bold border transition-all ${
+                      campaignForm.campaignType === 'fund'
+                        ? 'bg-[#078FE0] text-white border-[#078FE0]'
+                        : 'bg-slate-50 text-slate-600 border-slate-200'
+                    }`}
+                  >
+                    Quỹ CLB định kỳ
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setCampaignForm((prev) => ({
+                        ...prev,
+                        campaignType: 'event',
+                      }))
+                    }
+                    className={`py-2 px-3 rounded-xl font-bold border transition-all ${
+                      campaignForm.campaignType === 'event'
+                        ? 'bg-purple-600 text-white border-purple-600'
+                        : 'bg-slate-50 text-slate-600 border-slate-200'
+                    }`}
+                  >
+                    Phí sự kiện CLB
+                  </button>
+                </div>
+              </div>
+
+              {campaignForm.campaignType === 'event' && clubEvents.length > 0 && (
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">
+                    Chọn đúng Sự kiện CLB (tùy chọn)
+                  </label>
+                  <select
+                    value={campaignForm.eventId}
+                    onChange={(e) => {
+                      const evId = e.target.value
+                      const ev = clubEvents.find((item) => item.id === evId)
+                      if (ev) {
+                        const autoTitle = ev.title.toLowerCase().includes('sự kiện')
+                          ? ev.title
+                          : `Phí sự kiện: ${ev.title}`
+                        setCampaignForm((prev) => ({
+                          ...prev,
+                          eventId: ev.id,
+                          title: autoTitle,
+                          slug: toCampaignSlug(`su-kien-${ev.title}`),
+                          slugEdited: false,
+                          description:
+                            prev.description ||
+                            ev.description ||
+                            `Thu phí tham gia sự kiện "${ev.title}" của CLB Đại sứ sinh viên iSSAC`,
+                        }))
+                      } else {
+                        setCampaignForm((prev) => ({ ...prev, eventId: '' }))
+                      }
+                    }}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white font-medium"
+                  >
+                    <option value="">-- Nhập thủ công hoặc chọn từ Lịch sự kiện --</option>
+                    {clubEvents.map((ev) => (
+                      <option key={ev.id} value={ev.id}>
+                        {ev.title} ({ev.date})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">
+                  Tên chiến dịch / sự kiện
+                </label>
                 <input
                   type="text"
                   required
                   value={campaignForm.title}
-                  onChange={(e) =>
-                    setCampaignForm({ ...campaignForm, title: e.target.value })
+                  onChange={(e) => {
+                    const nextTitle = e.target.value
+                    setCampaignForm((prev) => ({
+                      ...prev,
+                      title: nextTitle,
+                      slug: prev.slugEdited
+                        ? prev.slug
+                        : toCampaignSlug(
+                            prev.campaignType === 'event' &&
+                              !nextTitle.toLowerCase().includes('sự kiện')
+                              ? `su-kien-${nextTitle}`
+                              : nextTitle
+                          ),
+                    }))
+                  }}
+                  placeholder={
+                    campaignForm.campaignType === 'event'
+                      ? 'Phí sự kiện: Workshop AI 2026'
+                      : 'Quỹ sinh hoạt tháng 12/2026'
                   }
-                  placeholder="Quỹ sinh hoạt tháng 12/2026"
                   className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs"
                 />
               </div>
@@ -1494,11 +1745,18 @@ export default function FinanceView() {
                   required
                   value={campaignForm.slug}
                   onChange={(e) =>
-                    setCampaignForm({ ...campaignForm, slug: e.target.value })
+                    setCampaignForm((prev) => ({
+                      ...prev,
+                      slug: e.target.value,
+                      slugEdited: true,
+                    }))
                   }
                   placeholder="quy-thang-12-2026"
                   className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-mono"
                 />
+                <div className="text-[11px] text-slate-400 mt-1 font-mono">
+                  Cổng mở: /dong-quy/{toCampaignSlug(campaignForm.slug || campaignForm.title) || '...'}
+                </div>
               </div>
 
               <div>
@@ -1506,12 +1764,13 @@ export default function FinanceView() {
                 <input
                   type="number"
                   required
+                  min={1000}
                   value={campaignForm.defaultAmount}
                   onChange={(e) =>
-                    setCampaignForm({
-                      ...campaignForm,
+                    setCampaignForm((prev) => ({
+                      ...prev,
                       defaultAmount: Number(e.target.value),
-                    })
+                    }))
                   }
                   className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold"
                 />
@@ -1523,7 +1782,7 @@ export default function FinanceView() {
                   rows={3}
                   value={campaignForm.description}
                   onChange={(e) =>
-                    setCampaignForm({ ...campaignForm, description: e.target.value })
+                    setCampaignForm((prev) => ({ ...prev, description: e.target.value }))
                   }
                   className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs"
                   placeholder="Chi phí duy trì hoạt động CLB..."
@@ -1540,9 +1799,10 @@ export default function FinanceView() {
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 rounded-xl bg-[#078FE0] hover:bg-blue-600 text-white font-bold"
+                  disabled={isSubmittingAction}
+                  className="px-4 py-2 rounded-xl bg-[#078FE0] hover:bg-blue-600 text-white font-bold disabled:opacity-50"
                 >
-                  Tạo chiến dịch
+                  {isSubmittingAction ? 'Đang tạo...' : 'Tạo chiến dịch'}
                 </button>
               </div>
             </form>
