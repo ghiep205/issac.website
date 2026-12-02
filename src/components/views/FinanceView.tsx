@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useRef } from 'react'
 import {
   Coins,
   Lock,
@@ -28,6 +28,7 @@ import {
   Users,
   ShieldCheck,
   Building,
+  SlidersHorizontal,
 } from 'lucide-react'
 import { HanoiWeatherCard } from '@/components/dashboard/HanoiWeatherCard'
 import { useAuth } from '@/lib/auth/AuthContext'
@@ -37,6 +38,8 @@ import type {
   FinancialDashboardStats,
   FinancialLedgerEntry,
   FundCampaign,
+  PaymentIntentSummary,
+  SePayWebhookLogSummary,
 } from '@/types/finance'
 
 export default function FinanceView() {
@@ -48,7 +51,10 @@ export default function FinanceView() {
   >('fund')
   const [filterType, setFilterType] = useState<string>('all')
   const [searchTerm, setSearchTerm] = useState<string>('')
+  const [paidCampaignFilter, setPaidCampaignFilter] = useState<string>('all')
+  const [paidSearchTerm, setPaidSearchTerm] = useState<string>('')
   const [isLoading, setIsLoading] = useState(true)
+  const [isSubmittingAction, setIsSubmittingAction] = useState(false)
 
   // Data
   const [stats, setStats] = useState<FinancialDashboardStats>({
@@ -56,21 +62,38 @@ export default function FinanceView() {
     totalExpense: 2150000,
     balance: 6350000,
     totalTransactions: 8,
-    paidMembersCount: 28,
-    unpaidMembersCount: 20,
-    pendingReconciliationCount: 2,
+    paidMembersCount: 0,
+    unpaidMembersCount: 47,
+    pendingReconciliationCount: 0,
     activeCampaignsCount: 2,
   })
   const [ledgerEntries, setLedgerEntries] = useState<FinancialLedgerEntry[]>([])
   const [campaigns, setCampaigns] = useState<FundCampaign[]>([])
   const [expenses, setExpenses] = useState<ExpenseRequest[]>([])
   const [auditLogs, setAuditLogs] = useState<FinancialAuditLog[]>([])
+  const [paymentIntents, setPaymentIntents] = useState<PaymentIntentSummary[]>([])
+  const [webhookLogs, setWebhookLogs] = useState<SePayWebhookLogSummary[]>([])
+  const [sepayStatus, setSepayStatus] = useState<{
+    storageMode: string
+    bankAccount: string
+    bankCode: string
+    accountHolder: string
+    apiKeyConfigured: boolean
+    webhookSecretConfigured: boolean
+  } | null>(null)
+
+  // Real-time diff tracking
+  const knownLedgerIdsRef = useRef<Set<string>>(new Set())
+  const knownDisputedIdsRef = useRef<Set<string>>(new Set())
+  const hasInitializedRefsRef = useRef(false)
 
   // Modals
   const [showCreateCampaignModal, setShowCreateCampaignModal] = useState(false)
   const [showExpenseModal, setShowExpenseModal] = useState(false)
   const [showAuditModal, setShowAuditModal] = useState(false)
   const [showSimulateModal, setShowSimulateModal] = useState(false)
+  const [showAdjustModal, setShowAdjustModal] = useState(false)
+  const [reconcilingIntent, setReconcilingIntent] = useState<PaymentIntentSummary | null>(null)
   const [auditResult, setAuditResult] = useState<any>(null)
   const [actionMessage, setActionMessage] = useState<string | null>(null)
 
@@ -93,6 +116,25 @@ export default function FinanceView() {
     amount: 100000,
     content: 'Chuyen khoan dong quy iSSAC ISSAC8F3K9P2A',
   })
+  const [adjustForm, setAdjustForm] = useState<{
+    direction: 'increase' | 'decrease'
+    amount: number
+    reason: string
+    referenceEntryId: string
+    memberCode: string
+    memberName: string
+  }>({
+    direction: 'increase',
+    amount: 100000,
+    reason: '',
+    referenceEntryId: '',
+    memberCode: '',
+    memberName: '',
+  })
+  const [reconcileForm, setReconcileForm] = useState({
+    adjustedAmount: 0,
+    reason: '',
+  })
 
   // Fetch initial data & real-time background sync
   const fetchData = async (silent = false) => {
@@ -101,11 +143,49 @@ export default function FinanceView() {
       const res = await fetch('/api/finance/dashboard', { cache: 'no-store' })
       const json = await res.json()
       if (res.ok && json.success) {
-        setStats(json.data.stats)
-        setLedgerEntries(json.data.ledger)
-        setCampaigns(json.data.campaigns)
-        setExpenses(json.data.expenses)
-        setAuditLogs(json.data.auditLogs)
+        const nextLedger: FinancialLedgerEntry[] = json.data.ledger || []
+        const nextIntents: PaymentIntentSummary[] = json.data.intents || []
+        const nextStats: FinancialDashboardStats = json.data.stats
+
+        // Detect newly arrived income or disputed SePay transactions during silent real-time sync
+        if (hasInitializedRefsRef.current && silent) {
+          const newIncomeEntries = nextLedger.filter(
+            (e) => e.type === 'INCOME' && !knownLedgerIdsRef.current.has(e.id)
+          )
+          if (newIncomeEntries.length > 0) {
+            const latest = newIncomeEntries[newIncomeEntries.length - 1]
+            setActionMessage(
+              `Đã nhận được +${latest.amount.toLocaleString('vi-VN')}đ (${latest.description})! Số dư quỹ hiện tại: ${nextStats.balance.toLocaleString('vi-VN')}đ.`
+            )
+          } else {
+            const newDisputed = nextIntents.filter(
+              (p) => p.status === 'disputed' && !knownDisputedIdsRef.current.has(p.id)
+            )
+            if (newDisputed.length > 0) {
+              const latestDisputed = newDisputed[0]
+              setActionMessage(
+                `SePay vừa nhận ${(latestDisputed.paidAmount || 0).toLocaleString('vi-VN')}đ từ ${latestDisputed.fullName} (Mã ${latestDisputed.paymentCode}) nhưng lệch mức thu — vui lòng bấm Đối soát / Điều chỉnh để cộng vào sổ cái.`
+              )
+            }
+          }
+        }
+
+        knownLedgerIdsRef.current = new Set(nextLedger.map((e) => e.id))
+        knownDisputedIdsRef.current = new Set(
+          nextIntents.filter((p) => p.status === 'disputed').map((p) => p.id)
+        )
+        hasInitializedRefsRef.current = true
+
+        setStats(nextStats)
+        setLedgerEntries(nextLedger)
+        setCampaigns(json.data.campaigns || [])
+        setExpenses(json.data.expenses || [])
+        setAuditLogs(json.data.auditLogs || [])
+        setPaymentIntents(nextIntents)
+        setWebhookLogs(json.data.webhookLogs || [])
+        if (json.data.sepayStatus) {
+          setSepayStatus(json.data.sepayStatus)
+        }
       }
     } catch (err) {
       if (!silent) console.error('Error fetching finance data:', err)
@@ -249,14 +329,189 @@ export default function FinanceView() {
     }
   }
 
+  // Direct Ledger Adjustment (+ / -)
+  const handleAdjustLedger = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (isSubmittingAction) return
+    setIsSubmittingAction(true)
+    try {
+      const res = await fetch('/api/finance/ledger-adjust', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ...adjustForm,
+          amount: Number(adjustForm.amount),
+          actor: currentUser?.name
+            ? `${currentUser.name} (${currentUser.roleTitle || 'Ban Chủ nhiệm'})`
+            : 'Ban Chủ nhiệm (Điều chỉnh)',
+        }),
+      })
+      const json = await res.json()
+      if (res.ok && json.success) {
+        setActionMessage(json.message)
+        setShowAdjustModal(false)
+        setAdjustForm({
+          direction: 'increase',
+          amount: 100000,
+          reason: '',
+          referenceEntryId: '',
+          memberCode: '',
+          memberName: '',
+        })
+        await fetchData()
+      } else {
+        alert(json.error || 'Lỗi khi ghi bút toán điều chỉnh')
+      }
+    } catch (err: any) {
+      alert(err.message)
+    } finally {
+      setIsSubmittingAction(false)
+    }
+  }
+
+  // Open Reconciliation / Adjustment modal for a Disputed or Pending intent
+  const handleOpenReconcile = (intent: PaymentIntentSummary) => {
+    setReconcilingIntent(intent)
+    setReconcileForm({
+      adjustedAmount: intent.paidAmount ?? intent.amount,
+      reason:
+        intent.status === 'disputed'
+          ? `Xác nhận số tiền thực nhận qua SePay (${(intent.paidAmount ?? intent.amount).toLocaleString('vi-VN')}đ)`
+          : 'Xác nhận thủ công & cộng vào sổ quỹ',
+    })
+  }
+
+  const handleReconcileSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!reconcilingIntent || isSubmittingAction) return
+    setIsSubmittingAction(true)
+    try {
+      const res = await fetch('/api/finance/reconcile', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          intentId: reconcilingIntent.id,
+          adjustedAmount: Number(reconcileForm.adjustedAmount),
+          reason: reconcileForm.reason,
+          actor: currentUser?.name
+            ? `${currentUser.name} (${currentUser.roleTitle || 'Ban Chủ nhiệm'})`
+            : 'Ban Chủ nhiệm (Đối soát)',
+        }),
+      })
+      const json = await res.json()
+      if (res.ok && json.success) {
+        setActionMessage(json.message)
+        setReconcilingIntent(null)
+        await fetchData()
+      } else {
+        alert(json.error || 'Lỗi khi đối soát giao dịch')
+      }
+    } catch (err: any) {
+      alert(err.message)
+    } finally {
+      setIsSubmittingAction(false)
+    }
+  }
+
   // Filter ledger entries
   const filteredEntries = ledgerEntries.filter((entry) => {
-    if (filterType === 'income' && entry.type !== 'INCOME') return false
-    if (filterType === 'expense' && entry.type !== 'EXPENSE') return false
+    const isIncomeEntry =
+      entry.type === 'INCOME' ||
+      (entry.type === 'ADJUSTMENT' && entry.adjustmentDirection === 'increase')
+    if (filterType === 'income' && !isIncomeEntry) return false
+    if (filterType === 'expense' && isIncomeEntry) return false
+    if (filterType === 'adjusted' && entry.status !== 'adjusted') return false
     if (searchTerm) {
       const term = searchTerm.toLowerCase()
       const matchText = `${entry.id} ${entry.description} ${entry.memberName || ''} ${entry.memberCode || ''} ${entry.sepayTransactionId || ''}`.toLowerCase()
       if (!matchText.includes(term)) return false
+    }
+    return true
+  })
+
+  // Disputed & Pending Payment Intents
+  const disputedIntents = paymentIntents.filter((p) => p.status === 'disputed')
+  const pendingIntents = paymentIntents.filter(
+    (p) => p.status === 'pending' || p.status === 'confirming'
+  )
+
+  // Combined list of members who paid successfully (from real intents + member-linked ledger entries)
+  const paidMemberRecords = (() => {
+    const records: Array<{
+      key: string
+      fullName: string
+      studentId: string
+      memberCode: string
+      campaignId: string
+      campaignTitle: string
+      amount: number
+      paymentCode: string
+      sepayTransactionId: string
+      paidAt: string
+      sourceLabel: string
+    }> = []
+    const seenPaymentCodes = new Set<string>()
+
+    for (const p of paymentIntents) {
+      if (p.status !== 'success') continue
+      if (p.paymentCode) seenPaymentCodes.add(p.paymentCode.toUpperCase())
+      const isAdjusted = Boolean(
+        ledgerEntries.some(
+          (l) => l.paymentCode === p.paymentCode && l.status === 'adjusted'
+        )
+      )
+      records.push({
+        key: p.id,
+        fullName: p.fullName,
+        studentId: p.studentId,
+        memberCode: p.memberCode,
+        campaignId: p.campaignId,
+        campaignTitle: p.campaignTitle,
+        amount: p.paidAmount ?? p.amount,
+        paymentCode: p.paymentCode,
+        sepayTransactionId: p.sepayTransactionId
+          ? p.sepayTransactionId.startsWith('SP-')
+            ? p.sepayTransactionId
+            : `SP-${p.sepayTransactionId}`
+          : 'SePay Verified',
+        paidAt: (p.paidAt || p.updatedAt || p.createdAt).replace('T', ' ').slice(0, 19),
+        sourceLabel: isAdjusted ? 'Đã điều chỉnh & cộng quỹ' : 'Đã nhận qua SePay',
+      })
+    }
+
+    for (const entry of [...ledgerEntries].reverse()) {
+      if (entry.type !== 'INCOME') continue
+      if (!entry.memberCode && !entry.memberName && !entry.paymentCode) continue
+      const pCode = (entry.paymentCode || '').toUpperCase()
+      if (pCode && seenPaymentCodes.has(pCode)) continue
+      if (pCode) seenPaymentCodes.add(pCode)
+
+      records.push({
+        key: `ledger-${entry.id}`,
+        fullName: entry.memberName || entry.memberCode || 'Thành viên CLB',
+        studentId: '-',
+        memberCode: entry.memberCode || '-',
+        campaignId: entry.campaignId || '',
+        campaignTitle: entry.campaignTitle || entry.categoryLabel || entry.description,
+        amount: entry.amount,
+        paymentCode: entry.paymentCode || entry.id,
+        sepayTransactionId: entry.sepayTransactionId || entry.id,
+        paidAt: entry.timestamp,
+        sourceLabel: entry.status === 'adjusted' ? 'Đã điều chỉnh & cộng quỹ' : 'Đã ghi sổ quỹ',
+      })
+    }
+
+    return records
+  })()
+
+  const filteredPaidMembers = paidMemberRecords.filter((item) => {
+    if (paidCampaignFilter !== 'all' && item.campaignId !== paidCampaignFilter) {
+      return false
+    }
+    if (paidSearchTerm.trim()) {
+      const q = paidSearchTerm.toLowerCase().trim()
+      const text = `${item.fullName} ${item.studentId} ${item.memberCode} ${item.campaignTitle} ${item.paymentCode} ${item.sepayTransactionId}`.toLowerCase()
+      if (!text.includes(q)) return false
     }
     return true
   })
@@ -367,13 +622,30 @@ export default function FinanceView() {
         </button>
 
         {/* Action Triggers */}
-        <div className="ml-auto flex items-center space-x-2 pl-2">
+        <div className="ml-auto flex flex-wrap items-center gap-2 pl-2">
           <button
             onClick={() => setShowCreateCampaignModal(true)}
             className="px-3 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-[#078FE0] text-xs font-semibold flex items-center space-x-1.5 transition-all flex-shrink-0 border border-blue-200"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>Tạo chiến dịch</span>
+          </button>
+          <button
+            onClick={() => {
+              setAdjustForm({
+                direction: 'increase',
+                amount: 100000,
+                reason: '',
+                referenceEntryId: '',
+                memberCode: '',
+                memberName: '',
+              })
+              setShowAdjustModal(true)
+            }}
+            className="px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-semibold flex items-center space-x-1.5 transition-all flex-shrink-0 border border-emerald-200"
+          >
+            <SlidersHorizontal className="w-3.5 h-3.5" />
+            <span>Điều chỉnh sổ cái</span>
           </button>
           <button
             onClick={() => setShowExpenseModal(true)}
@@ -442,7 +714,10 @@ export default function FinanceView() {
         </div>
 
         {/* Card 4: Chờ đối soát */}
-        <div className="bg-white rounded-2xl p-5 shadow-sm border border-slate-200/80 flex items-center justify-between">
+        <a
+          href="#finance-reconcile-section"
+          className="bg-white rounded-2xl p-5 shadow-sm border border-slate-200/80 hover:border-purple-300 transition-colors flex items-center justify-between"
+        >
           <div className="space-y-1">
             <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
               Chờ đối soát
@@ -454,8 +729,109 @@ export default function FinanceView() {
           <div className="w-12 h-12 rounded-xl bg-purple-50 text-purple-700 flex items-center justify-center flex-shrink-0 shadow-inner">
             <Hourglass className="w-6 h-6" />
           </div>
-        </div>
+        </a>
       </div>
+
+      {/* ======================================================== */}
+      {/* 3B. RECONCILIATION & PENDING ADJUSTMENT BANNER           */}
+      {/* ======================================================== */}
+      {(disputedIntents.length > 0 || pendingIntents.length > 0) && (
+        <div
+          id="finance-reconcile-section"
+          className="bg-white rounded-2xl p-5 shadow-sm border border-purple-200/80 space-y-4"
+        >
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div className="flex items-center space-x-2.5">
+              <div className="w-9 h-9 rounded-xl bg-purple-50 text-purple-700 flex items-center justify-center">
+                <AlertTriangle className="w-4 h-4" />
+              </div>
+              <div>
+                <h3 className="text-sm font-extrabold text-[#0B1B55]">
+                  Giao dịch SePay chờ đối soát &amp; điều chỉnh cộng sổ cái
+                </h3>
+                <p className="text-xs text-slate-500">
+                  Các khoản lệch tiền hoặc đang chờ xác nhận: bấm <strong>Điều chỉnh &amp; Cộng vào sổ cái</strong> để ghi nhận Thu và nhảy số dư quỹ ngay.
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center space-x-2 text-xs">
+              {disputedIntents.length > 0 && (
+                <span className="px-2.5 py-1 rounded-full bg-purple-100 text-purple-700 font-bold">
+                  {disputedIntents.length} lệch tiền cần đối soát
+                </span>
+              )}
+              {pendingIntents.length > 0 && (
+                <span className="px-2.5 py-1 rounded-full bg-amber-100 text-amber-700 font-bold">
+                  {pendingIntents.length} mã đang chờ CK
+                </span>
+              )}
+            </div>
+          </div>
+
+          <div className="space-y-2.5">
+            {[...disputedIntents, ...pendingIntents].map((intent) => {
+              const isDisputed = intent.status === 'disputed'
+              return (
+                <div
+                  key={intent.id}
+                  className={`p-3.5 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs ${
+                    isDisputed
+                      ? 'bg-purple-50/50 border-purple-200'
+                      : 'bg-amber-50/40 border-amber-200/80'
+                  }`}
+                >
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-bold text-slate-900">
+                        {intent.fullName} ({intent.studentId})
+                      </span>
+                      <span className="font-mono text-[11px] px-2 py-0.5 rounded bg-white border border-slate-200 text-[#0B1B55] font-bold">
+                        {intent.paymentCode}
+                      </span>
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                          isDisputed
+                            ? 'bg-purple-100 text-purple-700'
+                            : 'bg-amber-100 text-amber-700'
+                        }`}
+                      >
+                        {isDisputed ? 'Lệch số tiền' : 'Đang chờ chuyển khoản'}
+                      </span>
+                    </div>
+                    <div className="text-slate-600">
+                      Chiến dịch: <strong>{intent.campaignTitle}</strong> • Dự kiến:{' '}
+                      <strong>{intent.amount.toLocaleString('vi-VN')}đ</strong>
+                      {isDisputed && intent.paidAmount !== undefined && (
+                        <>
+                          {' '}
+                          • Thực nhận SePay:{' '}
+                          <strong className="text-emerald-700">
+                            {intent.paidAmount.toLocaleString('vi-VN')}đ
+                          </strong>
+                        </>
+                      )}
+                    </div>
+                    {intent.disputeReason && (
+                      <div className="text-[11px] text-purple-700 font-medium">
+                        {intent.disputeReason}
+                      </div>
+                    )}
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => handleOpenReconcile(intent)}
+                    className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center justify-center space-x-1.5 shadow-sm flex-shrink-0"
+                  >
+                    <Check className="w-3.5 h-3.5" />
+                    <span>Điều chỉnh &amp; Cộng vào sổ cái</span>
+                  </button>
+                </div>
+              )
+            })}
+          </div>
+        </div>
+      )}
 
       {/* ======================================================== */}
       {/* 4. MAIN LAYOUT: LEDGER TABLE & SIDEBAR WIDGETS           */}
@@ -487,15 +863,29 @@ export default function FinanceView() {
                   onChange={(e) => setFilterType(e.target.value)}
                   className="px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 bg-white focus:outline-none"
                 >
-                  <option value="all">Tất cả (Thu & Chi)</option>
-                  <option value="income">Chỉ ghi Thu</option>
-                  <option value="expense">Chỉ ghi Chi</option>
+                  <option value="all">Tất cả (Thu &amp; Chi)</option>
+                  <option value="income">Chỉ ghi Thu (+)</option>
+                  <option value="expense">Chỉ ghi Chi (-)</option>
+                  <option value="adjusted">Chỉ bút toán Điều chỉnh</option>
                 </select>
 
-                <div className="px-3 py-1.5 rounded-lg border border-slate-200 text-xs text-slate-500 bg-slate-50 flex items-center space-x-1.5">
-                  <Calendar className="w-3.5 h-3.5 text-slate-400" />
-                  <span>01/11/2026 – 30/11/2026</span>
-                </div>
+                <button
+                  onClick={() => {
+                    setAdjustForm({
+                      direction: 'increase',
+                      amount: 100000,
+                      reason: '',
+                      referenceEntryId: '',
+                      memberCode: '',
+                      memberName: '',
+                    })
+                    setShowAdjustModal(true)
+                  }}
+                  className="px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-semibold flex items-center space-x-1.5 transition-all"
+                >
+                  <SlidersHorizontal className="w-3.5 h-3.5" />
+                  <span>Ghi điều chỉnh</span>
+                </button>
 
                 <button
                   onClick={() => alert('Đã xuất báo cáo sổ quỹ định dạng Excel/PDF.')}
@@ -525,7 +915,9 @@ export default function FinanceView() {
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {filteredEntries.map((entry, idx) => {
-                    const isIncome = entry.type === 'INCOME'
+                    const isIncome =
+                      entry.type === 'INCOME' ||
+                      (entry.type === 'ADJUSTMENT' && entry.adjustmentDirection === 'increase')
                     return (
                       <tr key={entry.id} className="hover:bg-blue-50/40 transition-colors">
                         <td className="py-3.5 px-3 font-mono font-medium text-slate-400">
@@ -538,7 +930,24 @@ export default function FinanceView() {
                           {entry.memberCode || 'TV-0**'}
                         </td>
                         <td className="py-3.5 px-3 font-mono font-bold text-[#0B1B55] whitespace-nowrap">
-                          {entry.id}
+                          <button
+                            type="button"
+                            title="Điều chỉnh tham chiếu bút toán này"
+                            onClick={() => {
+                              setAdjustForm({
+                                direction: 'increase',
+                                amount: entry.amount,
+                                reason: '',
+                                referenceEntryId: entry.id,
+                                memberCode: entry.memberCode || '',
+                                memberName: entry.memberName || '',
+                              })
+                              setShowAdjustModal(true)
+                            }}
+                            className="hover:underline"
+                          >
+                            {entry.id}
+                          </button>
                         </td>
                         <td className="py-3.5 px-3">
                           <span
@@ -581,7 +990,7 @@ export default function FinanceView() {
                           {entry.status === 'adjusted' && (
                             <span className="inline-flex items-center space-x-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-sky-100 text-sky-700">
                               <Check className="w-3 h-3" />
-                              <span>Đã hạch toán</span>
+                              <span>Đã điều chỉnh</span>
                             </span>
                           )}
                           {entry.status === 'reconciled' && (
@@ -622,6 +1031,113 @@ export default function FinanceView() {
             </div>
           </div>
 
+          {/* ======================================================== */}
+          {/* PAID MEMBERS LIST CARD (Real-time Confirmed Contributions) */}
+          {/* ======================================================== */}
+          <div className="bg-white rounded-2xl shadow-sm border border-slate-200/80 overflow-hidden">
+            <div className="p-5 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-center space-x-3">
+                <div className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
+                  <CheckCircle2 className="w-4 h-4" />
+                </div>
+                <div>
+                  <div className="flex items-center space-x-2">
+                    <h4 className="text-base font-extrabold text-[#0B1B55]">
+                      Danh sách thành viên đã đóng quỹ thành công
+                    </h4>
+                    <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-700">
+                      {filteredPaidMembers.length} đã nhận
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-400">
+                    Cập nhật real-time khi SePay xác nhận tiền vào hoặc sau khi đối soát điều chỉnh.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  value={paidCampaignFilter}
+                  onChange={(e) => setPaidCampaignFilter(e.target.value)}
+                  className="px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 bg-white focus:outline-none"
+                >
+                  <option value="all">Tất cả chiến dịch</option>
+                  {campaigns.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.title}
+                    </option>
+                  ))}
+                </select>
+
+                <div className="relative">
+                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={paidSearchTerm}
+                    onChange={(e) => setPaidSearchTerm(e.target.value)}
+                    placeholder="Tìm tên, MSSV, mã..."
+                    className="pl-8 pr-3 py-1.5 rounded-lg border border-slate-200 text-xs bg-slate-50 focus:bg-white focus:outline-none"
+                  />
+                </div>
+              </div>
+            </div>
+
+            {filteredPaidMembers.length === 0 ? (
+              <div className="p-8 text-center text-xs text-slate-400">
+                Chưa có giao dịch đóng quỹ thành công nào khớp bộ lọc.
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs border-collapse">
+                  <thead>
+                    <tr className="bg-slate-50/80 border-b border-slate-100 text-slate-500 font-semibold uppercase tracking-wider">
+                      <th className="py-2.5 px-3 w-8">#</th>
+                      <th className="py-2.5 px-3">Thành viên</th>
+                      <th className="py-2.5 px-3">Chiến dịch / Khoản thu</th>
+                      <th className="py-2.5 px-3 text-right">Đã nhận</th>
+                      <th className="py-2.5 px-3">Mã giao dịch</th>
+                      <th className="py-2.5 px-3">Thời gian</th>
+                      <th className="py-2.5 px-3 text-center">Trạng thái</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {filteredPaidMembers.map((item, index) => (
+                      <tr key={item.key} className="hover:bg-emerald-50/30 transition-colors">
+                        <td className="py-3 px-3 font-mono text-slate-400">{index + 1}</td>
+                        <td className="py-3 px-3">
+                          <div className="font-bold text-slate-900">{item.fullName}</div>
+                          <div className="text-[11px] text-slate-500 font-mono">
+                            {item.memberCode}
+                            {item.studentId && item.studentId !== '-' ? ` • MSSV: ${item.studentId}` : ''}
+                          </div>
+                        </td>
+                        <td className="py-3 px-3 font-medium text-slate-700 max-w-[200px] truncate">
+                          {item.campaignTitle}
+                        </td>
+                        <td className="py-3 px-3 text-right font-extrabold text-emerald-600 whitespace-nowrap">
+                          +{item.amount.toLocaleString('vi-VN')}đ
+                        </td>
+                        <td className="py-3 px-3 font-mono text-[11px] text-slate-600 whitespace-nowrap">
+                          <div>{item.paymentCode}</div>
+                          <div className="text-slate-400">{item.sepayTransactionId}</div>
+                        </td>
+                        <td className="py-3 px-3 text-slate-500 whitespace-nowrap">
+                          {item.paidAt}
+                        </td>
+                        <td className="py-3 px-3 text-center whitespace-nowrap">
+                          <span className="inline-flex items-center space-x-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100/80 text-emerald-700">
+                            <CheckCircle2 className="w-3 h-3" />
+                            <span>{item.sourceLabel}</span>
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+
           {/* Active Campaigns List Card */}
           <div className="bg-white rounded-2xl p-5 shadow-sm border border-slate-200/80">
             <div className="flex items-center justify-between mb-4">
@@ -635,38 +1151,43 @@ export default function FinanceView() {
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {campaigns.map((camp) => (
-                <div
-                  key={camp.id}
-                  className="p-4 rounded-xl bg-slate-50 border border-slate-200/80 hover:border-blue-400 transition-all flex flex-col justify-between"
-                >
-                  <div>
-                    <div className="flex items-center justify-between">
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-[#078FE0] bg-blue-100/60 px-2 py-0.5 rounded">
-                        Mức thu: {camp.defaultAmount.toLocaleString('vi-VN')}đ
-                      </span>
-                      <span className="text-[10px] font-semibold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded">
-                        Đang mở
-                      </span>
+              {campaigns.map((camp) => {
+                const paidForCamp = paidMemberRecords.filter(
+                  (r) => r.campaignId === camp.id || r.campaignTitle === camp.title
+                ).length
+                return (
+                  <div
+                    key={camp.id}
+                    className="p-4 rounded-xl bg-slate-50 border border-slate-200/80 hover:border-blue-400 transition-all flex flex-col justify-between"
+                  >
+                    <div>
+                      <div className="flex items-center justify-between">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-[#078FE0] bg-blue-100/60 px-2 py-0.5 rounded">
+                          Mức thu: {camp.defaultAmount.toLocaleString('vi-VN')}đ
+                        </span>
+                        <span className="text-[10px] font-semibold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded">
+                          Đã đóng: {paidForCamp} / {camp.targetCount}
+                        </span>
+                      </div>
+                      <h5 className="font-bold text-slate-900 text-sm mt-2">{camp.title}</h5>
+                      <p className="text-xs text-slate-500 mt-1 line-clamp-2">{camp.description}</p>
                     </div>
-                    <h5 className="font-bold text-slate-900 text-sm mt-2">{camp.title}</h5>
-                    <p className="text-xs text-slate-500 mt-1 line-clamp-2">{camp.description}</p>
-                  </div>
 
-                  <div className="mt-4 pt-3 border-t border-slate-200/60 flex items-center justify-between text-xs">
-                    <span className="text-slate-400">Chỉ tiêu: {camp.targetCount} thành viên</span>
-                    <a
-                      href={`/dong-quy/${camp.slug}`}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="font-bold text-[#078FE0] hover:underline flex items-center space-x-1"
-                    >
-                      <span>Mở cổng đóng quỹ</span>
-                      <ExternalLink className="w-3 h-3" />
-                    </a>
+                    <div className="mt-4 pt-3 border-t border-slate-200/60 flex items-center justify-between text-xs">
+                      <span className="text-slate-400">Chỉ tiêu: {camp.targetCount} thành viên</span>
+                      <a
+                        href={`/dong-quy/${camp.slug}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="font-bold text-[#078FE0] hover:underline flex items-center space-x-1"
+                      >
+                        <span>Mở cổng đóng quỹ</span>
+                        <ExternalLink className="w-3 h-3" />
+                      </a>
+                    </div>
                   </div>
-                </div>
-              ))}
+                )
+              })}
             </div>
           </div>
         </div>
@@ -706,6 +1227,69 @@ export default function FinanceView() {
                 <CheckCircle2 className="w-4 h-4 text-emerald-600 flex-shrink-0" />
                 <span>Lưu sổ quỹ (append-only)</span>
               </div>
+            </div>
+
+            {sepayStatus && (
+              <div className="mt-4 pt-3 border-t border-slate-100 space-y-2 text-[11px]">
+                <div className="flex items-center justify-between text-slate-600">
+                  <span>TK nhận SePay:</span>
+                  <span className="font-mono font-bold text-[#0B1B55]">
+                    {sepayStatus.bankCode} • {sepayStatus.bankAccount}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between text-slate-600">
+                  <span>Đồng bộ Cloud:</span>
+                  <span className="font-semibold text-emerald-700">
+                    {sepayStatus.storageMode === 'supabase' ? 'Supabase Real-time' : 'Memory'}
+                  </span>
+                </div>
+              </div>
+            )}
+
+            <div className="mt-4 pt-3 border-t border-slate-100">
+              <div className="text-[11px] font-bold text-slate-700 mb-2 flex items-center justify-between">
+                <span>Nhật ký Webhook SePay gần nhất</span>
+                <span className="text-slate-400 font-normal">{webhookLogs.length} lượt</span>
+              </div>
+              {webhookLogs.length === 0 ? (
+                <div className="text-[11px] text-slate-400 italic">
+                  Chưa có request Webhook mới gửi về cổng /api/webhooks/sepay.
+                </div>
+              ) : (
+                <div className="space-y-1.5 max-h-40 overflow-y-auto">
+                  {webhookLogs.slice(0, 5).map((log, idx) => (
+                    <div
+                      key={`${log.receivedAt}-${idx}`}
+                      className="p-2 rounded-lg bg-slate-50 border border-slate-200/70 text-[11px]"
+                    >
+                      <div className="flex items-center justify-between font-semibold">
+                        <span
+                          className={
+                            log.outcome === 'confirmed'
+                              ? 'text-emerald-700'
+                              : log.outcome === 'disputed'
+                              ? 'text-purple-700'
+                              : log.outcome === 'unauthorized' || log.outcome === 'error'
+                              ? 'text-rose-600'
+                              : 'text-slate-600'
+                          }
+                        >
+                          {log.outcome === 'confirmed'
+                            ? '✓ Đã nhận'
+                            : log.outcome === 'disputed'
+                            ? '⚠ Lệch tiền'
+                            : log.outcome}
+                          {log.paymentCode ? ` • ${log.paymentCode}` : ''}
+                        </span>
+                        <span className="text-slate-400 font-mono">
+                          {log.transferAmount ? `${log.transferAmount.toLocaleString('vi-VN')}đ` : `HTTP ${log.httpStatus}`}
+                        </span>
+                      </div>
+                      <div className="text-[10px] text-slate-500 truncate mt-0.5">{log.message}</div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
 
@@ -1088,6 +1672,193 @@ export default function FinanceView() {
                   className="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-bold"
                 >
                   Phát Webhook thử nghiệm
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ======================================================== */}
+      {/* MODAL: ADJUST LEDGER ENTRY (+ / -)                       */}
+      {/* ======================================================== */}
+      {showAdjustModal && (
+        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-slate-200">
+            <h3 className="text-lg font-bold text-[#0B1B55] mb-1">
+              Ghi bút toán điều chỉnh Sổ cái
+            </h3>
+            <p className="text-xs text-slate-500 mb-4">
+              Bút toán điều chỉnh sẽ được nối trực tiếp vào Sổ cái bất biến và tự động nhảy Tổng thu / Số dư quỹ tương ứng.
+            </p>
+            <form onSubmit={handleAdjustLedger} className="space-y-4 text-xs">
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Loại điều chỉnh</label>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setAdjustForm({ ...adjustForm, direction: 'increase' })}
+                    className={`py-2 px-3 rounded-xl font-bold border transition-all ${
+                      adjustForm.direction === 'increase'
+                        ? 'bg-emerald-600 text-white border-emerald-600'
+                        : 'bg-slate-50 text-slate-600 border-slate-200'
+                    }`}
+                  >
+                    + Cộng bổ sung quỹ
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setAdjustForm({ ...adjustForm, direction: 'decrease' })}
+                    className={`py-2 px-3 rounded-xl font-bold border transition-all ${
+                      adjustForm.direction === 'decrease'
+                        ? 'bg-rose-600 text-white border-rose-600'
+                        : 'bg-slate-50 text-slate-600 border-slate-200'
+                    }`}
+                  >
+                    - Điều chỉnh giảm quỹ
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Số tiền điều chỉnh (VNĐ)</label>
+                <input
+                  type="number"
+                  required
+                  min={1}
+                  value={adjustForm.amount}
+                  onChange={(e) =>
+                    setAdjustForm({ ...adjustForm, amount: Number(e.target.value) })
+                  }
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 font-bold text-xs"
+                />
+              </div>
+
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Lý do điều chỉnh</label>
+                <input
+                  type="text"
+                  required
+                  value={adjustForm.reason}
+                  onChange={(e) => setAdjustForm({ ...adjustForm, reason: e.target.value })}
+                  placeholder="VD: Bổ sung khoản thu quỹ thành viên / Chênh lệch SePay"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">
+                    Mã thành viên (tùy chọn)
+                  </label>
+                  <input
+                    type="text"
+                    value={adjustForm.memberCode}
+                    onChange={(e) => setAdjustForm({ ...adjustForm, memberCode: e.target.value })}
+                    placeholder="TV-002"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 font-mono text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">
+                    Mã bút toán gốc (tùy chọn)
+                  </label>
+                  <input
+                    type="text"
+                    value={adjustForm.referenceEntryId}
+                    onChange={(e) =>
+                      setAdjustForm({ ...adjustForm, referenceEntryId: e.target.value })
+                    }
+                    placeholder="BT-00128"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 font-mono text-xs"
+                  />
+                </div>
+              </div>
+
+              <div className="pt-3 flex items-center justify-end space-x-2">
+                <button
+                  type="button"
+                  onClick={() => setShowAdjustModal(false)}
+                  className="px-4 py-2 rounded-xl border border-slate-200 text-slate-600 font-bold"
+                >
+                  Hủy
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSubmittingAction}
+                  className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold disabled:opacity-50"
+                >
+                  {isSubmittingAction ? 'Đang lưu...' : 'Xác nhận & Cộng vào sổ cái'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ======================================================== */}
+      {/* MODAL: RECONCILE & ADJUST PAYMENT INTENT                 */}
+      {/* ======================================================== */}
+      {reconcilingIntent && (
+        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-slate-200">
+            <h3 className="text-lg font-bold text-[#0B1B55] mb-1">
+              Đối soát &amp; Điều chỉnh vào Sổ cái
+            </h3>
+            <p className="text-xs text-slate-500 mb-4">
+              Thành viên <strong>{reconcilingIntent.fullName}</strong> ({reconcilingIntent.studentId}) • Mã{' '}
+              <span className="font-mono font-bold text-[#0B1B55]">
+                {reconcilingIntent.paymentCode}
+              </span>
+            </p>
+            <form onSubmit={handleReconcileSubmit} className="space-y-4 text-xs">
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">
+                  Số tiền xác nhận cộng vào sổ quỹ (VNĐ)
+                </label>
+                <input
+                  type="number"
+                  required
+                  min={1}
+                  value={reconcileForm.adjustedAmount}
+                  onChange={(e) =>
+                    setReconcileForm({ ...reconcileForm, adjustedAmount: Number(e.target.value) })
+                  }
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 font-bold text-xs"
+                />
+                <p className="text-[11px] text-slate-400 mt-1">
+                  Mức thu chiến dịch: {reconcilingIntent.amount.toLocaleString('vi-VN')}đ
+                  {reconcilingIntent.paidAmount !== undefined
+                    ? ` • SePay thực nhận: ${reconcilingIntent.paidAmount.toLocaleString('vi-VN')}đ`
+                    : ''}
+                </p>
+              </div>
+
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Ghi chú đối soát</label>
+                <input
+                  type="text"
+                  required
+                  value={reconcileForm.reason}
+                  onChange={(e) => setReconcileForm({ ...reconcileForm, reason: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs"
+                />
+              </div>
+
+              <div className="pt-3 flex items-center justify-end space-x-2">
+                <button
+                  type="button"
+                  onClick={() => setReconcilingIntent(null)}
+                  className="px-4 py-2 rounded-xl border border-slate-200 text-slate-600 font-bold"
+                >
+                  Hủy
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSubmittingAction}
+                  className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold disabled:opacity-50"
+                >
+                  {isSubmittingAction ? 'Đang xử lý...' : 'Xác nhận & Cộng vào sổ cái'}
                 </button>
               </div>
             </form>

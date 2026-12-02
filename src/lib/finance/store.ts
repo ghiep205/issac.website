@@ -18,6 +18,7 @@ import type {
   LedgerEntryType,
   PaymentEvidence,
   PaymentIntent,
+  PaymentIntentSummary,
   PaymentStatus,
 } from '@/types/finance'
 
@@ -426,6 +427,7 @@ export function mergeFinanceStates(
           paymentCode: localEntry.paymentCode,
           sepayTransactionId: localEntry.sepayTransactionId,
           referenceEntryId: localEntry.referenceEntryId,
+          adjustmentDirection: localEntry.adjustmentDirection,
           status: localEntry.status,
           actor: localEntry.actor,
           timestamp: localEntry.timestamp,
@@ -779,6 +781,156 @@ export class FinancialStore {
     return entry
   }
 
+  /**
+   * Direct Admin Ledger Adjustment (Increase '+' or Decrease '-').
+   * Uses INCOME/EXPENSE with status 'adjusted' so ledger, totalIncome/totalExpense, and balance update immediately.
+   */
+  static async addManualLedgerAdjustment(params: {
+    direction: 'increase' | 'decrease'
+    amount: number
+    reason: string
+    referenceEntryId?: string
+    memberCode?: string
+    memberName?: string
+    actor: string
+  }): Promise<FinancialLedgerEntry> {
+    await ensureFinanceStoreLoaded()
+    const cleanAmount = Math.round(Number(params.amount))
+    if (!Number.isFinite(cleanAmount) || cleanAmount <= 0) {
+      throw new Error('Số tiền điều chỉnh phải lớn hơn 0.')
+    }
+    const trimmedReason = params.reason.trim()
+    if (!trimmedReason) {
+      throw new Error('Vui lòng nhập lý do điều chỉnh sổ cái.')
+    }
+
+    const refId = params.referenceEntryId?.trim() || undefined
+    if (refId) {
+      const refEntry = store.ledger.find((e) => e.id === refId)
+      if (!refEntry) {
+        throw new Error(`Không tìm thấy bút toán gốc ${refId} để tham chiếu.`)
+      }
+    }
+
+    const isIncrease = params.direction === 'increase'
+    const prefix = refId ? `Điều chỉnh [${refId}]` : 'Điều chỉnh sổ quỹ'
+    const entry = await this.addLedgerEntry({
+      type: isIncrease ? 'INCOME' : 'EXPENSE',
+      category: isIncrease ? 'fund_collection' : 'reversal',
+      categoryLabel: isIncrease ? 'Điều chỉnh tăng quỹ (+)' : 'Điều chỉnh giảm quỹ (-)',
+      amount: cleanAmount,
+      description: `${prefix}: ${trimmedReason}`,
+      memberCode: params.memberCode?.trim() || undefined,
+      memberName: params.memberName?.trim() || undefined,
+      referenceEntryId: refId,
+      adjustmentDirection: params.direction,
+      status: 'adjusted',
+      actor: params.actor,
+      timestamp: new Date().toISOString().replace('T', ' ').slice(0, 19),
+    })
+
+    return entry
+  }
+
+  /**
+   * Reconciles/adjusts a disputed (or unconfirmed) payment intent:
+   * marks it as 'success', posts an INCOME entry into the immutable ledger, and jumps club balance.
+   */
+  static async reconcilePaymentIntent(params: {
+    intentId: string
+    adjustedAmount?: number
+    reason?: string
+    actor: string
+  }): Promise<{ intent: PaymentIntent; ledgerEntry: FinancialLedgerEntry }> {
+    await ensureFinanceStoreLoaded()
+    const idx = store.intents.findIndex(
+      (p) => p.id === params.intentId || p.paymentCode === params.intentId
+    )
+    if (idx < 0) {
+      throw new Error('Không tìm thấy yêu cầu thanh toán cần đối soát / điều chỉnh.')
+    }
+
+    const current = store.intents[idx]
+    if (current.status === 'success') {
+      throw new Error(`Giao dịch ${current.paymentCode} đã được xác nhận thành công trước đó.`)
+    }
+
+    const finalAmount = Math.round(
+      Number(params.adjustedAmount ?? current.paidAmount ?? current.amount)
+    )
+    if (!Number.isFinite(finalAmount) || finalAmount <= 0) {
+      throw new Error('Số tiền điều chỉnh phải lớn hơn 0.')
+    }
+
+    const nowIso = new Date().toISOString()
+    const updatedIntent: PaymentIntent = {
+      ...current,
+      status: 'success',
+      paidAmount: finalAmount,
+      paidAt: current.paidAt || nowIso,
+      disputeReason: params.reason?.trim()
+        ? `Đã điều chỉnh (${params.reason.trim()})`
+        : current.disputeReason,
+      updatedAt: nowIso,
+    }
+    store.intents[idx] = updatedIntent
+
+    const reasonSuffix = params.reason?.trim() ? ` • Điều chỉnh: ${params.reason.trim()}` : ' • Đối soát & điều chỉnh thủ công'
+    const sepayRef = updatedIntent.sepayTransactionId
+      ? updatedIntent.sepayTransactionId.startsWith('SP-')
+        ? updatedIntent.sepayTransactionId
+        : `SP-${updatedIntent.sepayTransactionId}`
+      : `ADJ-${updatedIntent.paymentCode}`
+
+    const ledgerEntry = await this.addLedgerEntry({
+      type: 'INCOME',
+      category: 'fund_collection',
+      categoryLabel: `${updatedIntent.campaignTitle} (Điều chỉnh)`,
+      amount: finalAmount,
+      description: `Đối soát ${updatedIntent.campaignTitle} - ${updatedIntent.fullName} (${updatedIntent.studentId})${reasonSuffix}`,
+      memberCode: updatedIntent.memberCode,
+      memberName: updatedIntent.fullName,
+      campaignId: updatedIntent.campaignId,
+      campaignTitle: updatedIntent.campaignTitle,
+      paymentCode: updatedIntent.paymentCode,
+      sepayTransactionId: sepayRef,
+      adjustmentDirection: 'increase',
+      status: 'adjusted',
+      actor: params.actor,
+      timestamp: nowIso.replace('T', ' ').slice(0, 19),
+    })
+
+    return { intent: updatedIntent, ledgerEntry }
+  }
+
+  static async getPaymentIntentSummaries(): Promise<PaymentIntentSummary[]> {
+    await ensureFinanceStoreLoaded()
+    return store.intents
+      .map((p) => ({
+        id: p.id,
+        campaignId: p.campaignId,
+        campaignSlug: p.campaignSlug,
+        campaignTitle: p.campaignTitle,
+        memberCode: p.memberCode,
+        fullName: p.fullName,
+        studentId: p.studentId,
+        amount: p.amount,
+        paymentCode: p.paymentCode,
+        status: p.status,
+        sepayTransactionId: p.sepayTransactionId,
+        paidAmount: p.paidAmount,
+        paidAt: p.paidAt,
+        disputeReason: p.disputeReason,
+        hasEvidence: Boolean(p.evidenceUrl),
+        evidenceFileName: p.evidenceFileName,
+        evidenceUploadedAt: p.evidenceUploadedAt,
+        expiresAt: p.expiresAt,
+        createdAt: p.createdAt,
+        updatedAt: p.updatedAt,
+      }))
+      .sort((a, b) => (b.paidAt || b.updatedAt || b.createdAt).localeCompare(a.paidAt || a.updatedAt || a.createdAt))
+  }
+
   // Expense Management
   static async getExpenses(): Promise<ExpenseRequest[]> {
     await ensureFinanceStoreLoaded()
@@ -1025,8 +1177,11 @@ export class FinancialStore {
       } else if (entry.type === 'EXPENSE') {
         totalExpense += entry.amount
       } else if (entry.type === 'ADJUSTMENT') {
-        // Handled based on context, default to balance effect
-        totalExpense += entry.amount
+        if (entry.adjustmentDirection === 'increase') {
+          totalIncome += entry.amount
+        } else {
+          totalExpense += entry.amount
+        }
       }
     }
 

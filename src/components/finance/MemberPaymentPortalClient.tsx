@@ -70,6 +70,7 @@ export default function MemberPaymentPortalClient({
 
   // Polling & Timer
   const [isCheckingStatus, setIsCheckingStatus] = useState(false)
+  const [statusFeedback, setStatusFeedback] = useState<string | null>(null)
   const [secondsRemaining, setSecondsRemaining] = useState<number>(900)
   const [copyNotice, setCopyNotice] = useState(false)
 
@@ -214,6 +215,7 @@ export default function MemberPaymentPortalClient({
   const handleManualCheck = async () => {
     if (!paymentData?.paymentCode) return
     setIsCheckingStatus(true)
+    setStatusFeedback(null)
     try {
       const res = await fetch(`/api/finance/payment-status?code=${paymentData.paymentCode}`, {
         cache: 'no-store',
@@ -224,10 +226,21 @@ export default function MemberPaymentPortalClient({
         setPaymentData(updated)
         if (updated.status === 'success') {
           setCurrentStep(3)
+        } else if (updated.status === 'disputed') {
+          setStatusFeedback(
+            `SePay đã nhận được ${(updated.paidAmount || 0).toLocaleString('vi-VN')} VNĐ nhưng lệch số tiền dự kiến (${updated.amount.toLocaleString('vi-VN')} VNĐ). Giao dịch đang chờ Ban Chủ nhiệm đối soát & điều chỉnh cộng vào sổ quỹ.`
+          )
+        } else if (updated.status === 'expired') {
+          setStatusFeedback('Mã thanh toán đã hết hạn. Vui lòng tải lại trang để tạo mã mới.')
+        } else {
+          setStatusFeedback(
+            'Chưa nhận được tín hiệu Webhook từ SePay cho mã này. Hệ thống tiếp tục tự động kiểm tra mỗi 3 giây.'
+          )
         }
       }
     } catch (err) {
       console.error('Check status error:', err)
+      setStatusFeedback('Không thể kiểm tra trạng thái lúc này. Vui lòng thử lại sau giây lát.')
     } finally {
       setIsCheckingStatus(false)
     }
@@ -595,7 +608,28 @@ export default function MemberPaymentPortalClient({
                     </div>
                   </div>
 
-                  <div className="pt-2">
+                  <div className="pt-2 space-y-2.5">
+                    {paymentData.status === 'disputed' && (
+                      <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs flex items-start space-x-2">
+                        <AlertCircle className="w-4 h-4 text-amber-600 flex-shrink-0 mt-0.5" />
+                        <span>
+                          SePay đã ghi nhận khoản chuyển{' '}
+                          <strong>{(paymentData.paidAmount || 0).toLocaleString('vi-VN')} VNĐ</strong> (khác mức{' '}
+                          {paymentData.amount.toLocaleString('vi-VN')} VNĐ). Đang chờ Ban Chủ nhiệm đối soát &amp; điều chỉnh cộng vào quỹ.
+                        </span>
+                      </div>
+                    )}
+                    {paymentData.status === 'expired' && (
+                      <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-start space-x-2">
+                        <AlertCircle className="w-4 h-4 text-rose-600 flex-shrink-0 mt-0.5" />
+                        <span>Mã giữ giao dịch đã hết hạn. Vui lòng tải lại trang để tạo mã QR mới nếu bạn chưa chuyển khoản.</span>
+                      </div>
+                    )}
+                    {statusFeedback && paymentData.status === 'pending' && (
+                      <div className="p-2.5 rounded-xl bg-sky-50 border border-sky-200 text-sky-800 text-xs text-center">
+                        {statusFeedback}
+                      </div>
+                    )}
                     <button
                       type="button"
                       onClick={handleManualCheck}
@@ -605,8 +639,8 @@ export default function MemberPaymentPortalClient({
                       <RefreshCw className={`w-4 h-4 ${isCheckingStatus ? 'animate-spin' : ''}`} />
                       <span>{isCheckingStatus ? 'Đang kiểm tra giao dịch...' : 'TÔI ĐÃ CHUYỂN KHOẢN'}</span>
                     </button>
-                    <p className="text-[11px] text-slate-400 text-center mt-2">
-                      Hệ thống tự động lắng nghe SePay Webhook mỗi 3 giây. Nút trên dùng để làm mới trạng thái lập tức.
+                    <p className="text-[11px] text-slate-400 text-center">
+                      Hệ thống tự động lắng nghe SePay Webhook mỗi 3 giây và báo ngay khi nhận được tiền.
                     </p>
                   </div>
                 </div>
@@ -630,13 +664,17 @@ export default function MemberPaymentPortalClient({
                   <CheckCircle2 className="w-10 h-10" />
                 </div>
                 <span className="text-xs font-extrabold tracking-widest text-emerald-600 uppercase bg-emerald-50 px-3 py-1 rounded-full border border-emerald-200">
-                  Xác nhận giao dịch thành công
+                  Đã nhận được tiền qua SePay
                 </span>
                 <h2 className="text-2xl sm:text-3xl font-extrabold text-[#0B1B55] mt-2">
-                  THANH TOÁN THÀNH CÔNG!
+                  ĐÃ NHẬN ĐƯỢC • THANH TOÁN THÀNH CÔNG!
                 </h2>
                 <p className="text-xs sm:text-sm text-slate-500 mt-1">
-                  Khoản đóng quỹ của bạn đã được đối soát tự động qua SePay và ghi vào Sổ cái CLB iSSAC.
+                  Hệ thống đã nhận được{' '}
+                  <strong className="text-emerald-600">
+                    {(paymentData.paidAmount || paymentData.amount).toLocaleString('vi-VN')} VNĐ
+                  </strong>{' '}
+                  và tự động ghi nhận vào Sổ cái quỹ CLB iSSAC.
                 </p>
               </div>
 
@@ -658,9 +696,9 @@ export default function MemberPaymentPortalClient({
                 </div>
 
                 <div className="p-3 bg-slate-50 rounded-xl">
-                  <div className="text-xs text-slate-400">Số tiền đã nộp:</div>
+                  <div className="text-xs text-slate-400">Số tiền đã nhận:</div>
                   <div className="font-bold text-emerald-600 text-lg">
-                    {paymentData.amount.toLocaleString('vi-VN')} VNĐ
+                    {(paymentData.paidAmount || paymentData.amount).toLocaleString('vi-VN')} VNĐ
                   </div>
                 </div>
 

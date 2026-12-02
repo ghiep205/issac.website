@@ -85,6 +85,7 @@ export interface FinancialLedgerEntry {
   paymentCode?: string
   sepayTransactionId?: string
   referenceEntryId?: string // For adjustments/reversals
+  adjustmentDirection?: 'increase' | 'decrease' // Distinguishes fund-increasing vs decreasing adjustments
   status: 'confirmed' | 'approved' | 'reconciled' | 'adjusted'
   actor: string
   timestamp: string
@@ -186,5 +187,47 @@ export interface FinancialDashboardStats {
   unpaidMembersCount: number
   pendingReconciliationCount: number
   activeCampaignsCount: number
+}
+
+export interface PaymentIntentSummary {
+  id: string
+  campaignId: string
+  campaignSlug: string
+  campaignTitle: string
+  memberCode: string
+  fullName: string
+  studentId: string
+  amount: number
+  paymentCode: string
+  status: PaymentStatus
+  sepayTransactionId?: string
+  paidAmount?: number
+  paidAt?: string
+  disputeReason?: string
+  hasEvidence: boolean
+  evidenceFileName?: string
+  evidenceUploadedAt?: string
+  expiresAt: string
+  createdAt: string
+  updatedAt: string
+}
+
+export interface SePayWebhookLogSummary {
+  receivedAt: string
+  httpStatus: number
+  outcome:
+    | 'confirmed'
+    | 'disputed'
+    | 'unmatched'
+    | 'ignored_outgoing'
+    | 'duplicate'
+    | 'unauthorized'
+    | 'bad_request'
+    | 'error'
+  transferType?: string
+  transferAmount?: number
+  paymentCode?: string | null
+  sepayId?: string | number
+  message: string
 }
 

@@ -375,3 +375,94 @@ describe('6. SePay Real-Time Code Extraction & Cloud State Merge', () => {
   })
 })
 
+describe('7. Ledger Adjustment & Disputed SePay Reconciliation', () => {
+  it('adds manual increase/decrease ledger adjustment, updates club balance, and keeps hash chain intact', async () => {
+    const beforeStats = await FinancialStore.getDashboardStats()
+
+    const incEntry = await FinancialStore.addManualLedgerAdjustment({
+      direction: 'increase',
+      amount: 50000,
+      reason: 'Bổ sung thu quỹ sau đối soát',
+      memberCode: 'TV-002',
+      memberName: 'Giang Lê Hiệp',
+      actor: 'Giang Lê Hiệp (BCN)',
+    })
+
+    expect(incEntry.type).toBe('INCOME')
+    expect(incEntry.status).toBe('adjusted')
+
+    const afterIncStats = await FinancialStore.getDashboardStats()
+    expect(afterIncStats.totalIncome).toBe(beforeStats.totalIncome + 50000)
+    expect(afterIncStats.balance).toBe(beforeStats.balance + 50000)
+    expect(afterIncStats.totalTransactions).toBe(beforeStats.totalTransactions + 1)
+
+    const decEntry = await FinancialStore.addManualLedgerAdjustment({
+      direction: 'decrease',
+      amount: 20000,
+      reason: 'Hoàn nhầm khoản chuyển thừa',
+      actor: 'Giang Lê Hiệp (BCN)',
+    })
+
+    expect(decEntry.type).toBe('EXPENSE')
+    expect(decEntry.status).toBe('adjusted')
+
+    const afterDecStats = await FinancialStore.getDashboardStats()
+    expect(afterDecStats.totalExpense).toBe(beforeStats.totalExpense + 20000)
+    expect(afterDecStats.balance).toBe(beforeStats.balance + 30000)
+
+    const audit = await FinancialStore.verifyLedgerIntegrity()
+    expect(audit.valid).toBe(true)
+  })
+
+  it('reconciles a disputed SePay payment intent into paid member list, posts INCOME to ledger, and increases balance', async () => {
+    const code = 'ISSACRECON99'
+    await FinancialStore.savePaymentIntent({
+      id: 'PI-DISPUTED-1',
+      campaignId: 'camp-nov-2026',
+      campaignSlug: 'quy-thang-11-2026',
+      campaignTitle: 'Quỹ sinh hoạt tháng 11/2026',
+      memberCode: 'TV-009',
+      fullName: 'Thành Viên Đối Soát',
+      studentId: '23079999',
+      email: 'test@vnuis.edu.vn',
+      phone: '0370009999',
+      amount: 100000,
+      paymentCode: code,
+      qrUrl: 'https://vietqr.app/test',
+      status: 'disputed',
+      paidAmount: 2000,
+      sepayTransactionId: 'SP-991122',
+      disputeReason: 'Sai lệch số tiền',
+      expiresAt: '2026-12-31T23:59:59Z',
+      createdAt: '2026-12-01T10:00:00Z',
+      updatedAt: '2026-12-01T10:05:00Z',
+    })
+
+    const beforeStats = await FinancialStore.getDashboardStats()
+    const { intent, ledgerEntry } = await FinancialStore.reconcilePaymentIntent({
+      intentId: 'PI-DISPUTED-1',
+      adjustedAmount: 2000,
+      reason: 'Chấp nhận số tiền test 2.000đ',
+      actor: 'Giang Lê Hiệp (BCN)',
+    })
+
+    expect(intent.status).toBe('success')
+    expect(intent.paidAmount).toBe(2000)
+    expect(ledgerEntry.type).toBe('INCOME')
+    expect(ledgerEntry.status).toBe('adjusted')
+    expect(ledgerEntry.amount).toBe(2000)
+    expect(ledgerEntry.paymentCode).toBe(code)
+
+    const afterStats = await FinancialStore.getDashboardStats()
+    expect(afterStats.totalIncome).toBe(beforeStats.totalIncome + 2000)
+    expect(afterStats.balance).toBe(beforeStats.balance + 2000)
+    expect(afterStats.paidMembersCount).toBe(beforeStats.paidMembersCount + 1)
+    expect(afterStats.pendingReconciliationCount).toBe(beforeStats.pendingReconciliationCount - 1)
+
+    const summaries = await FinancialStore.getPaymentIntentSummaries()
+    const matchedSummary = summaries.find((s) => s.paymentCode === code)
+    expect(matchedSummary?.status).toBe('success')
+    expect(matchedSummary?.paidAmount).toBe(2000)
+  })
+})
+
