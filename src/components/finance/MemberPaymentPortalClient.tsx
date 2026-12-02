@@ -453,8 +453,8 @@ export default function MemberPaymentPortalClient({
                 <span>
                   {campaignInfo?.campaignType === 'event' ||
                   campaignSlug.startsWith('su-kien-')
-                    ? 'Không Cần Đăng Nhập Mật Khẩu • Cổng Thanh Toán Sự Kiện CLB'
-                    : 'Không Cần Đăng Nhập Mật Khẩu • Cổng Đóng Quỹ Thành Viên'}
+                    ? 'Cổng Thanh Toán Sự Kiện CLB'
+                    : 'Cổng Đóng Quỹ Thành Viên'}
                 </span>
               </div>
 
