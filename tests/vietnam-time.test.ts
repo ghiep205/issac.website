@@ -6,8 +6,10 @@ import { describe, it, expect } from 'vitest'
 import {
   getVietnamTimeParts,
   formatVietnamDateTime,
+  formatVietnamDateTimeWithSeconds,
   formatVietnamTime,
   formatVietnamDate,
+  getVietnamSqlDateTime,
   normalizeHistoryTimestamp,
   VIETNAM_TIMEZONE,
 } from '@/lib/vietnamTime'
@@ -63,5 +65,17 @@ describe('Vietnam Real-Time Clock & History Formatter Engine', () => {
     expect(parts.day).toBe('17')
     expect(parts.month).toBe('10')
     expect(parts.year).toBe('2026')
+  })
+
+  it('9. Chuẩn hoá SQL datetime sang giờ Việt Nam (UTC+7)', () => {
+    expect(getVietnamSqlDateTime('2026-12-02T13:14:15.000Z')).toBe('2026-12-02 20:14:15')
+  })
+
+  it('10. Format đầy đủ giây DD/MM/YYYY từ chuỗi ISO UTC sang giờ Việt Nam', () => {
+    expect(formatVietnamDateTimeWithSeconds('2026-12-02T13:14:15.000Z')).toBe('20:14:15 02/12/2026')
+  })
+
+  it('11. Giữ nguyên giờ Việt Nam (UTC+7) với chuỗi SQL naive từ sổ cái', () => {
+    expect(formatVietnamDateTimeWithSeconds('2026-11-07 10:43:00')).toBe('10:43:00 07/11/2026')
   })
 })

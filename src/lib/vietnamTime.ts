@@ -54,9 +54,20 @@ export function getVietnamTimeParts(inputDate?: Date | string | number): Vietnam
           const parsed = new Date(iso)
           d = isNaN(parsed.getTime()) ? new Date() : parsed
         } else {
-          // 3. Fallback cho ISO datetime hoặc dạng khác
-          const parsed = new Date(trimmed)
-          d = isNaN(parsed.getTime()) ? new Date() : parsed
+          // 3. Phân tích chuỗi dạng SQL / Sổ cái không kèm múi giờ ("YYYY-MM-DD HH:mm:ss" hoặc "YYYY-MM-DD HH:mm")
+          // Mặc định chuỗi nội bộ không có hậu tố múi giờ là giờ Việt Nam (UTC+7), tránh bị server UTC cộng sai +7h
+          const sqlMatch = trimmed.match(/^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2}))?$/)
+          if (sqlMatch) {
+            const [, year, month, day, hour, minute, second] = sqlMatch
+            const s = second ? second.padStart(2, '0') : '00'
+            const iso = `${year}-${month}-${day}T${hour}:${minute}:${s}+07:00`
+            const parsed = new Date(iso)
+            d = isNaN(parsed.getTime()) ? new Date() : parsed
+          } else {
+            // 4. Fallback cho ISO datetime có múi giờ (Z / +07:00 / ...) hoặc dạng chuẩn khác
+            const parsed = new Date(trimmed)
+            d = isNaN(parsed.getTime()) ? new Date() : parsed
+          }
         }
       }
     }
@@ -153,8 +164,22 @@ export function formatVietnamDateTime(input?: Date | string | number): string {
  * Định dạng ngày giờ kèm giây theo giờ Việt Nam: "HH:mm:ss DD/MM/YYYY"
  */
 export function formatVietnamDateTimeWithSeconds(input?: Date | string | number): string {
+  if (typeof input === 'string') {
+    const trimmed = input.trim()
+    if (/^\d{2}:\d{2}:\d{2}\s+\d{2}\/\d{2}\/\d{4}$/.test(trimmed)) {
+      return trimmed
+    }
+  }
   const p = getVietnamTimeParts(input)
   return `${p.hour}:${p.minute}:${p.second} ${p.day}/${p.month}/${p.year}`
+}
+
+/**
+ * Chuỗi ngày giờ chuẩn SQL/Sổ cái theo múi giờ Việt Nam (UTC+7): "YYYY-MM-DD HH:mm:ss"
+ */
+export function getVietnamSqlDateTime(inputDate?: Date | string | number): string {
+  const p = getVietnamTimeParts(inputDate)
+  return `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}:${p.second}`
 }
 
 /**

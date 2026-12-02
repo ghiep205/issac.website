@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import crypto from 'crypto'
 import { getSePayConfig } from '@/lib/finance/sepay'
 import { FinancialStore } from '@/lib/finance/store'
+import { getVietnamSqlDateTime } from '@/lib/vietnamTime'
 
 /**
  * Demo / Simulation endpoint for Administrators to test SePay Webhook without external banking calls.
@@ -29,7 +30,7 @@ export async function POST(request: Request) {
     const amount = transferAmount ? Number(transferAmount) : intent.amount
     const config = getSePayConfig()
     const simulatedSePayId = Math.floor(100000 + Math.random() * 900000)
-    const simulatedDate = new Date().toISOString().replace('T', ' ').slice(0, 19)
+    const simulatedDate = getVietnamSqlDateTime()
 
     // Build mock SePay payload
     const mockPayload = {

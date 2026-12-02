@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useRef } from 'react'
 import Link from 'next/link'
 import { createClient as createSupabaseBrowserClient } from '@/lib/supabase/client'
+import { formatVietnamDateTimeWithSeconds } from '@/lib/vietnamTime'
 import {
   ShieldCheck,
   QrCode,
@@ -1083,7 +1084,7 @@ export default function MemberPaymentPortalClient({
                       <div className="p-4 sm:col-span-2">
                         <div className="text-xs text-slate-400">Thời gian ghi nhận</div>
                         <div className="font-medium text-slate-800 mt-0.5">
-                          {paymentData.paidAt || new Date().toLocaleString('vi-VN')}
+                          {formatVietnamDateTimeWithSeconds(paymentData.paidAt || undefined)}
                         </div>
                       </div>
                     </div>

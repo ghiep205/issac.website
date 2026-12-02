@@ -6,6 +6,7 @@ import {
 } from './hashChain'
 import { INITIAL_MEMBERS } from '@/lib/clubData'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { getVietnamSqlDateTime } from '@/lib/vietnamTime'
 import type {
   CampaignStatus,
   ExpenseRequest,
@@ -1199,7 +1200,7 @@ export class FinancialStore {
         referenceEntryId: params.referenceEntryId,
         status: 'adjusted',
         actor: params.actor,
-        timestamp: new Date().toISOString().replace('T', ' ').slice(0, 19),
+        timestamp: getVietnamSqlDateTime(),
       })
       await persistFinanceStore()
       return fullEntry
@@ -1251,7 +1252,7 @@ export class FinancialStore {
         adjustmentDirection: params.direction,
         status: 'adjusted',
         actor: params.actor,
-        timestamp: new Date().toISOString().replace('T', ' ').slice(0, 19),
+        timestamp: getVietnamSqlDateTime(),
       })
 
       await persistFinanceStore()
@@ -1333,7 +1334,7 @@ export class FinancialStore {
           adjustmentDirection: 'increase',
           status: 'adjusted',
           actor: params.actor,
-          timestamp: nowIso.replace('T', ' ').slice(0, 19),
+          timestamp: getVietnamSqlDateTime(nowIso),
         })
 
       await persistFinanceStore()
@@ -1487,7 +1488,7 @@ export class FinancialStore {
       sepayTransactionId: sepayTxRef,
       status: 'confirmed',
       actor: sourceLabel,
-      timestamp: nowIso.replace('T', ' ').slice(0, 19),
+      timestamp: getVietnamSqlDateTime(params.transactionDate || nowIso),
     })
 
     return {
@@ -1679,7 +1680,7 @@ export class FinancialStore {
         description: `Chi: ${expense.reason} (${expense.recipient})`,
         status: 'approved',
         actor: `${params.approverName} (${params.approverRole})`,
-        timestamp: new Date().toISOString().replace('T', ' ').slice(0, 19),
+        timestamp: getVietnamSqlDateTime(),
       })
 
       expense.ledgerEntryId = ledgerEntry.id
@@ -1741,7 +1742,7 @@ export class FinancialStore {
         : GENESIS_HASH
 
     const id = `AUD-${String(store.auditLogs.length + 1).padStart(3, '0')}`
-    const timestamp = new Date().toISOString().replace('T', ' ').slice(0, 19)
+    const timestamp = getVietnamSqlDateTime()
 
     const rawLog = {
       ...log,

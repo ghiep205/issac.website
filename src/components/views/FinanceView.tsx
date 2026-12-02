@@ -37,6 +37,7 @@ import { HanoiWeatherCard } from '@/components/dashboard/HanoiWeatherCard'
 import { useAuth } from '@/lib/auth/AuthContext'
 import { createClient as createSupabaseBrowserClient } from '@/lib/supabase/client'
 import { useClub } from '@/lib/context/ClubContext'
+import { formatVietnamDateTimeWithSeconds } from '@/lib/vietnamTime'
 import type {
   ExpenseRequest,
   FinancialAuditLog,
@@ -655,7 +656,7 @@ export default function FinanceView() {
             ? p.sepayTransactionId
             : `SP-${p.sepayTransactionId}`
           : 'SePay Verified',
-        paidAt: (p.paidAt || p.updatedAt || p.createdAt).replace('T', ' ').slice(0, 19),
+        paidAt: formatVietnamDateTimeWithSeconds(p.paidAt || p.updatedAt || p.createdAt),
         sourceLabel: isAdjusted ? 'Đã điều chỉnh & cộng quỹ' : 'Đã nhận qua SePay',
       })
     }
@@ -677,7 +678,7 @@ export default function FinanceView() {
         amount: entry.amount,
         paymentCode: entry.paymentCode || entry.id,
         sepayTransactionId: entry.sepayTransactionId || entry.id,
-        paidAt: entry.timestamp,
+        paidAt: formatVietnamDateTimeWithSeconds(entry.timestamp),
         sourceLabel: entry.status === 'adjusted' ? 'Đã điều chỉnh & cộng quỹ' : 'Đã ghi sổ quỹ',
       })
     }
@@ -1185,7 +1186,7 @@ export default function FinanceView() {
                           {idx + 1}
                         </td>
                         <td className="py-3.5 px-3 text-slate-600 whitespace-nowrap">
-                          {entry.timestamp}
+                          {formatVietnamDateTimeWithSeconds(entry.timestamp)}
                         </td>
                         <td className="py-3.5 px-3 font-semibold text-slate-700 whitespace-nowrap">
                           {entry.memberCode || 'TV-0**'}
@@ -1632,7 +1633,12 @@ export default function FinanceView() {
                           {log.transferAmount ? `${log.transferAmount.toLocaleString('vi-VN')}đ` : `HTTP ${log.httpStatus}`}
                         </span>
                       </div>
-                      <div className="text-[10px] text-slate-500 truncate mt-0.5">{log.message}</div>
+                      <div className="flex items-center justify-between gap-2 mt-0.5 text-[10px] text-slate-500">
+                        <span className="truncate">{log.message}</span>
+                        <span className="text-slate-400 font-mono shrink-0">
+                          {formatVietnamDateTimeWithSeconds(log.receivedAt)}
+                        </span>
+                      </div>
                     </div>
                   ))}
                 </div>
