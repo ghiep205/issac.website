@@ -104,7 +104,7 @@ export async function POST(request: Request) {
 
     await FinancialStore.savePaymentIntent(newIntent)
 
-    FinancialStore.addAuditLog({
+    await FinancialStore.addAuditLogAndPersist({
       actor: `${verification.member.fullName} (${verification.member.studentId})`,
       actorRole: 'MEMBER',
       action: 'TẠO_MÃ_THANH_TOÁN',

@@ -295,6 +295,205 @@ if (!global.__ISSAC_FINANCE_STORE__) {
 const store = global.__ISSAC_FINANCE_STORE__
 
 const FINANCE_SETTINGS_KEY = 'issac_finance_store_v1'
+const SEPAY_WEBHOOK_LOGS_KEY = 'issac_sepay_webhook_logs_v1'
+
+export interface SePayWebhookDiagnosticLog {
+  receivedAt: string
+  httpStatus: number
+  outcome: 'confirmed' | 'disputed' | 'unmatched' | 'ignored_outgoing' | 'duplicate' | 'unauthorized' | 'bad_request' | 'error'
+  transferType?: string
+  transferAmount?: number
+  paymentCode?: string | null
+  sepayId?: string | number
+  message: string
+}
+
+const INTENT_STATUS_PRIORITY: Record<PaymentStatus, number> = {
+  pending: 0,
+  expired: 1,
+  confirming: 2,
+  waived: 3,
+  disputed: 4,
+  success: 5,
+}
+
+const EXPENSE_STATUS_PRIORITY: Record<ExpenseStatus, number> = {
+  pending: 0,
+  rejected: 2,
+  approved: 3,
+}
+
+export function mergeFinanceStates(
+  cloud: Partial<FinanceStoreState> | null | undefined,
+  local: FinanceStoreState
+): FinanceStoreState {
+  if (!cloud) return local
+
+  // 1. Campaigns: union by id, preferring newer updatedAt
+  const campMap = new Map<string, FundCampaign>()
+  for (const c of Array.isArray(cloud.campaigns) ? cloud.campaigns : []) {
+    if (c?.id) campMap.set(c.id, c)
+  }
+  for (const c of local.campaigns) {
+    if (!c?.id) continue
+    const existing = campMap.get(c.id)
+    if (!existing || (c.updatedAt || '') >= (existing.updatedAt || '')) {
+      campMap.set(c.id, c)
+    }
+  }
+  const campaigns = Array.from(campMap.values())
+
+  // 2. Payment Intents: union by id, preferring higher status priority (success > disputed > confirming > expired > pending)
+  const intentMap = new Map<string, PaymentIntent>()
+  const mergeOneIntent = (a: PaymentIntent, b: PaymentIntent): PaymentIntent => {
+    const priA = INTENT_STATUS_PRIORITY[a.status] ?? 0
+    const priB = INTENT_STATUS_PRIORITY[b.status] ?? 0
+    const primary = priB > priA || (priB === priA && (b.updatedAt || '') >= (a.updatedAt || '')) ? b : a
+    const secondary = primary === b ? a : b
+    return {
+      ...secondary,
+      ...primary,
+      evidenceUrl: primary.evidenceUrl || secondary.evidenceUrl,
+      evidenceFileName: primary.evidenceFileName || secondary.evidenceFileName,
+      evidenceUploadedAt: primary.evidenceUploadedAt || secondary.evidenceUploadedAt,
+    }
+  }
+  for (const intent of Array.isArray(cloud.intents) ? cloud.intents : []) {
+    if (intent?.id) intentMap.set(intent.id, intent)
+  }
+  for (const intent of local.intents) {
+    if (!intent?.id) continue
+    const existing = intentMap.get(intent.id)
+    intentMap.set(intent.id, existing ? mergeOneIntent(existing, intent) : intent)
+  }
+  const intents = Array.from(intentMap.values())
+
+  // 3. Expenses: union by id, preferring terminal state (approved / rejected)
+  const expMap = new Map<string, ExpenseRequest>()
+  for (const exp of Array.isArray(cloud.expenses) ? cloud.expenses : []) {
+    if (exp?.id) expMap.set(exp.id, exp)
+  }
+  for (const exp of local.expenses) {
+    if (!exp?.id) continue
+    const existing = expMap.get(exp.id)
+    if (!existing) {
+      expMap.set(exp.id, exp)
+    } else {
+      const priE = EXPENSE_STATUS_PRIORITY[existing.status] ?? 0
+      const priL = EXPENSE_STATUS_PRIORITY[exp.status] ?? 0
+      if (priL > priE || (priL === priE && (exp.approvedAt || exp.createdAt || '') >= (existing.approvedAt || existing.createdAt || ''))) {
+        expMap.set(exp.id, exp)
+      }
+    }
+  }
+  const expenses = Array.from(expMap.values())
+
+  // 4. Ledger: append-only hash-chained entries (cloud prefix preserved, append any new local entries safely)
+  const cloudLedger = Array.isArray(cloud.ledger) ? cloud.ledger : []
+  let ledger: FinancialLedgerEntry[] = cloudLedger.length > 0 ? [...cloudLedger] : [...local.ledger]
+  if (cloudLedger.length > 0 && local.ledger.length > 0) {
+    const cloudIds = new Set(cloudLedger.map((e) => e.id))
+    const cloudPayKeys = new Set(
+      cloudLedger
+        .map((e) => e.paymentCode || e.sepayTransactionId)
+        .filter((k): k is string => Boolean(k))
+    )
+    const isCloudStrictPrefix =
+      local.ledger.length >= cloudLedger.length &&
+      cloudLedger.every((e, i) => local.ledger[i]?.id === e.id)
+
+    if (isCloudStrictPrefix) {
+      ledger = [...local.ledger]
+    } else {
+      for (const localEntry of local.ledger) {
+        const payKey = localEntry.paymentCode || localEntry.sepayTransactionId
+        if (cloudIds.has(localEntry.id) || (payKey && cloudPayKeys.has(payKey))) {
+          continue
+        }
+        const prevHash = ledger.length > 0 ? ledger[ledger.length - 1].currentHash : GENESIS_HASH
+        const entryNumber = ledger.length + 1
+        const id = `BT-${String(127 + entryNumber).padStart(5, '0')}`
+        const base = {
+          type: localEntry.type,
+          category: localEntry.category,
+          categoryLabel: localEntry.categoryLabel,
+          amount: localEntry.amount,
+          description: localEntry.description,
+          memberCode: localEntry.memberCode,
+          memberName: localEntry.memberName,
+          campaignId: localEntry.campaignId,
+          campaignTitle: localEntry.campaignTitle,
+          paymentCode: localEntry.paymentCode,
+          sepayTransactionId: localEntry.sepayTransactionId,
+          referenceEntryId: localEntry.referenceEntryId,
+          status: localEntry.status,
+          actor: localEntry.actor,
+          timestamp: localEntry.timestamp,
+          id,
+          entryNumber,
+        }
+        ledger.push({
+          ...base,
+          previousHash: prevHash,
+          currentHash: calculateEntryHash(prevHash, base),
+        })
+        cloudIds.add(id)
+        if (payKey) cloudPayKeys.add(payKey)
+      }
+    }
+  }
+
+  // 5. Evidence: union by id
+  const evMap = new Map<string, PaymentEvidence>()
+  for (const ev of Array.isArray(cloud.evidence) ? cloud.evidence : []) {
+    if (ev?.id) evMap.set(ev.id, ev)
+  }
+  for (const ev of local.evidence) {
+    if (ev?.id && !evMap.has(ev.id)) evMap.set(ev.id, ev)
+  }
+  const evidence = Array.from(evMap.values())
+
+  // 6. Audit logs: preserve cloud history and append new local logs
+  const cloudLogs = Array.isArray(cloud.auditLogs) ? cloud.auditLogs : []
+  let auditLogs: FinancialAuditLog[] = cloudLogs.length > 0 ? [...cloudLogs] : [...local.auditLogs]
+  if (cloudLogs.length > 0 && local.auditLogs.length > 0) {
+    const isPrefix =
+      local.auditLogs.length >= cloudLogs.length &&
+      cloudLogs.every((l, i) => local.auditLogs[i]?.id === l.id)
+    if (isPrefix) {
+      auditLogs = [...local.auditLogs]
+    } else {
+      const seenKeys = new Set(
+        cloudLogs.map((l) => `${l.action}|${l.targetRecord}|${l.timestamp}|${l.details || ''}`)
+      )
+      for (const log of local.auditLogs) {
+        const key = `${log.action}|${log.targetRecord}|${log.timestamp}|${log.details || ''}`
+        if (seenKeys.has(key)) continue
+        const prevHash =
+          auditLogs.length > 0 ? auditLogs[auditLogs.length - 1].currentHash : GENESIS_HASH
+        const id = `AUD-${String(auditLogs.length + 1).padStart(3, '0')}`
+        const raw = {
+          actor: log.actor,
+          actorRole: log.actorRole,
+          action: log.action,
+          targetRecord: log.targetRecord,
+          details: log.details,
+          metadata: log.metadata,
+          id,
+          timestamp: log.timestamp,
+        }
+        auditLogs.push({
+          ...raw,
+          previousHash: prevHash,
+          currentHash: calculateAuditHash(prevHash, raw),
+        })
+        seenKeys.add(key)
+      }
+    }
+  }
+
+  return { campaigns, intents, ledger, expenses, evidence, auditLogs }
+}
 
 function canUseFinanceSupabase(): boolean {
   if (typeof process === 'undefined') return false
@@ -305,6 +504,15 @@ function canUseFinanceSupabase(): boolean {
         process.env.SUPABASE_SECRET_KEY ||
         process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY)
   )
+}
+
+function applyFinanceStateToMemory(next: FinanceStoreState): void {
+  store.campaigns = next.campaigns
+  store.intents = next.intents
+  store.ledger = next.ledger
+  store.expenses = next.expenses
+  store.evidence = next.evidence
+  store.auditLogs = next.auditLogs
 }
 
 async function ensureFinanceStoreLoaded(): Promise<void> {
@@ -340,6 +548,21 @@ async function persistFinanceStore(): Promise<void> {
   if (!canUseFinanceSupabase()) return
   try {
     const supabase = createAdminClient()
+    // Re-read latest cloud state right before writing and union-merge so concurrent serverless functions never clobber one another
+    const { data: latestRow } = await supabase
+      .from('settings')
+      .select('value')
+      .eq('key', FINANCE_SETTINGS_KEY)
+      .maybeSingle()
+
+    if (latestRow?.value) {
+      try {
+        const cloudParsed = JSON.parse(latestRow.value) as Partial<FinanceStoreState>
+        const merged = mergeFinanceStates(cloudParsed, store)
+        applyFinanceStateToMemory(merged)
+      } catch {}
+    }
+
     const { error } = await supabase.from('settings').upsert(
       {
         key: FINANCE_SETTINGS_KEY,
@@ -409,7 +632,7 @@ export class FinancialStore {
     }
     store.campaigns.unshift(newCamp)
 
-    this.addAuditLog({
+    this.pushAuditLog({
       actor: campaign.createdBy,
       actorRole: 'MANAGER',
       action: 'TẠO_CHIẾN_DỊCH_THU',
@@ -512,7 +735,7 @@ export class FinancialStore {
 
     store.ledger.push(fullEntry)
 
-    this.addAuditLog({
+    this.pushAuditLog({
       actor: rawEntry.actor,
       actorRole: 'SYSTEM_LEDGER',
       action: rawEntry.type === 'INCOME' ? 'GHI_SỔ_THU' : 'GHI_SỔ_CHI',
@@ -574,7 +797,7 @@ export class FinancialStore {
     }
     store.expenses.unshift(newExpense)
 
-    this.addAuditLog({
+    this.pushAuditLog({
       actor: data.creatorName,
       actorRole: data.creatorRole,
       action: 'ĐỀ_XUẤT_CHI',
@@ -655,7 +878,7 @@ export class FinancialStore {
     expense.approverRole = params.approverRole
     expense.rejectionReason = params.reason
 
-    this.addAuditLog({
+    this.pushAuditLog({
       actor: params.approverName,
       actorRole: params.approverRole,
       action: 'TỪ_CHỐI_CHI',
@@ -673,7 +896,7 @@ export class FinancialStore {
     return [...store.auditLogs]
   }
 
-  static addAuditLog(log: {
+  private static pushAuditLog(log: {
     actor: string
     actorRole: string
     action: string
@@ -704,8 +927,90 @@ export class FinancialStore {
     }
 
     store.auditLogs.push(fullLog)
+    return fullLog
+  }
+
+  static addAuditLog(log: {
+    actor: string
+    actorRole: string
+    action: string
+    targetRecord: string
+    details?: string
+    metadata?: Record<string, any>
+  }): FinancialAuditLog {
+    const fullLog = this.pushAuditLog(log)
     void persistFinanceStore()
     return fullLog
+  }
+
+  static async addAuditLogAndPersist(log: {
+    actor: string
+    actorRole: string
+    action: string
+    targetRecord: string
+    details?: string
+    metadata?: Record<string, any>
+  }): Promise<FinancialAuditLog> {
+    await ensureFinanceStoreLoaded()
+    const fullLog = this.pushAuditLog(log)
+    await persistFinanceStore()
+    return fullLog
+  }
+
+  static isSupabasePersistent(): boolean {
+    return canUseFinanceSupabase()
+  }
+
+  static async recordWebhookLog(entry: SePayWebhookDiagnosticLog): Promise<void> {
+    if (!canUseFinanceSupabase()) return
+    try {
+      const supabase = createAdminClient()
+      const { data } = await supabase
+        .from('settings')
+        .select('value')
+        .eq('key', SEPAY_WEBHOOK_LOGS_KEY)
+        .maybeSingle()
+
+      let logs: SePayWebhookDiagnosticLog[] = []
+      if (data?.value) {
+        try {
+          const parsed = JSON.parse(data.value)
+          if (Array.isArray(parsed)) logs = parsed
+        } catch {}
+      }
+
+      logs.unshift(entry)
+      const trimmed = logs.slice(0, 20)
+
+      await supabase.from('settings').upsert(
+        {
+          key: SEPAY_WEBHOOK_LOGS_KEY,
+          value: JSON.stringify(trimmed),
+          description: 'Recent incoming SePay webhook delivery logs (sanitized)',
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: 'key' }
+      )
+    } catch (err) {
+      console.warn('SePay webhook log error:', err)
+    }
+  }
+
+  static async getWebhookLogs(): Promise<SePayWebhookDiagnosticLog[]> {
+    if (!canUseFinanceSupabase()) return []
+    try {
+      const supabase = createAdminClient()
+      const { data, error } = await supabase
+        .from('settings')
+        .select('value')
+        .eq('key', SEPAY_WEBHOOK_LOGS_KEY)
+        .maybeSingle()
+      if (!error && data?.value) {
+        const parsed = JSON.parse(data.value)
+        if (Array.isArray(parsed)) return parsed
+      }
+    } catch {}
+    return []
   }
 
   // Dashboard Stats

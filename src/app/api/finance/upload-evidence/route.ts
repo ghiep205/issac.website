@@ -56,7 +56,7 @@ export async function POST(request: Request) {
     intent.evidenceUploadedAt = new Date().toISOString()
     await FinancialStore.savePaymentIntent(intent)
 
-    FinancialStore.addAuditLog({
+    await FinancialStore.addAuditLogAndPersist({
       actor: `${intent.fullName} (${intent.studentId})`,
       actorRole: 'MEMBER',
       action: 'TẢI_MINH_CHỨNG_THANH_TOÁN',

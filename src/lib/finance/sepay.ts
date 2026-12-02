@@ -9,14 +9,30 @@ export interface SePayConfig {
   isTestMode: boolean
 }
 
+function cleanEnv(val?: string): string {
+  const trimmed = (val || '').trim()
+  if (
+    (trimmed.startsWith('"') && trimmed.endsWith('"')) ||
+    (trimmed.startsWith("'") && trimmed.endsWith("'"))
+  ) {
+    return trimmed.slice(1, -1).trim()
+  }
+  return trimmed
+}
+
 export function getSePayConfig(): SePayConfig {
+  const apiKey = cleanEnv(process.env.SEPAY_API_KEY) || 'demo_sepay_api_key'
+  const webhookSecret = cleanEnv(process.env.SEPAY_WEBHOOK_SECRET) || 'issac_sepay_webhook_secret_2026'
+  const testModeEnv = cleanEnv(process.env.SEPAY_TEST_MODE).toLowerCase()
   return {
-    apiKey: process.env.SEPAY_API_KEY || 'demo_sepay_api_key',
-    webhookSecret: process.env.SEPAY_WEBHOOK_SECRET || 'issac_sepay_webhook_secret_2026',
-    bankAccount: process.env.SEPAY_BANK_ACCOUNT || '0374140705',
-    bankCode: process.env.SEPAY_BANK_CODE || 'MB',
-    accountHolder: process.env.SEPAY_ACCOUNT_HOLDER || 'GIANG LE HIEP',
-    isTestMode: process.env.SEPAY_TEST_MODE === 'true' || !process.env.SEPAY_WEBHOOK_SECRET,
+    apiKey,
+    webhookSecret,
+    bankAccount: cleanEnv(process.env.SEPAY_BANK_ACCOUNT) || '0374140705',
+    bankCode: cleanEnv(process.env.SEPAY_BANK_CODE) || 'MB',
+    accountHolder: cleanEnv(process.env.SEPAY_ACCOUNT_HOLDER) || 'GIANG LE HIEP',
+    isTestMode:
+      testModeEnv === 'true' ||
+      (testModeEnv !== 'false' && webhookSecret === 'issac_sepay_webhook_secret_2026'),
   }
 }
 
@@ -57,12 +73,19 @@ export function generateVietQrUrl(params: {
 }
 
 /**
- * Extracts a payment code matching format ISSAC[A-Z0-9]{6,12} from transaction content.
+ * Extracts a payment code matching format ISSAC[2-9A-Z]{6,12} from transaction content.
+ * Prefers a word-boundary match, and falls back to exact 8-char suffix when banks concatenate
+ * suffixes like "Ma giao dich" or "FT..." immediately after the payment code.
  */
 export function extractPaymentCode(content: string): string | null {
   if (!content) return null
-  const match = content.toUpperCase().match(/ISSAC[2-9A-Z]{6,12}/)
-  return match ? match[0] : null
+  const upper = content.toUpperCase()
+  const boundaryMatch = upper.match(/\b(ISSAC[2-9A-Z]{6,12})\b/)
+  if (boundaryMatch) return boundaryMatch[1]
+  const exactEightMatch = upper.match(/ISSAC[2-9A-Z]{8}/)
+  if (exactEightMatch) return exactEightMatch[0]
+  const looseMatch = upper.match(/ISSAC[2-9A-Z]{6,12}/)
+  return looseMatch ? looseMatch[0] : null
 }
 
 /**

@@ -1,7 +1,5 @@
-import { NextResponse } from 'next/server'
+import { connection, NextResponse } from 'next/server'
 import { FinancialStore } from '@/lib/finance/store'
-
-export const dynamic = 'force-dynamic'
 
 const NO_STORE_HEADERS = {
   'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
@@ -10,6 +8,7 @@ const NO_STORE_HEADERS = {
 }
 
 export async function GET(request: Request) {
+  await connection()
   try {
     const { searchParams } = new URL(request.url)
     const code = searchParams.get('code')

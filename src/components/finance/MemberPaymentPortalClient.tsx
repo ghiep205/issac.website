@@ -182,10 +182,21 @@ export default function MemberPaymentPortalClient({
       }
     }
 
-    const intervalId = setInterval(checkStatus, 5000)
+    const handleVisibilityOrFocus = () => {
+      if (document.visibilityState === 'visible') {
+        void checkStatus()
+      }
+    }
+
+    void checkStatus()
+    const intervalId = setInterval(checkStatus, 3000)
+    window.addEventListener('focus', handleVisibilityOrFocus)
+    document.addEventListener('visibilitychange', handleVisibilityOrFocus)
     return () => {
       isSubscribed = false
       clearInterval(intervalId)
+      window.removeEventListener('focus', handleVisibilityOrFocus)
+      document.removeEventListener('visibilitychange', handleVisibilityOrFocus)
     }
   }, [currentStep, paymentData?.paymentCode])
 

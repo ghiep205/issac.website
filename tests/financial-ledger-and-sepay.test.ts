@@ -11,7 +11,7 @@ import {
   generateVietQrUrl,
   verifySePayWebhookSignature,
 } from '../src/lib/finance/sepay'
-import { FinancialStore } from '../src/lib/finance/store'
+import { FinancialStore, mergeFinanceStates } from '../src/lib/finance/store'
 import {
   normalizeEmail,
   normalizePhoneNumber,
@@ -269,6 +269,109 @@ describe('5. Segregation of Duties in Expense Management', () => {
     const entries = await FinancialStore.getLedgerEntries()
     const audit = verifyLedgerIntegrity(entries)
     expect(audit.valid).toBe(true)
+  })
+})
+
+describe('6. SePay Real-Time Code Extraction & Cloud State Merge', () => {
+  it('extracts exact 8-char ISSAC code even when banks append trace tokens without spaces', () => {
+    expect(extractPaymentCode('MBVCB.123456.ISSAC7BH99SP9.CT tu 0374')).toBe('ISSAC7BH99SP9')
+    expect(extractPaymentCode('ISSAC7BH99SP9-Ma giao dich Trace123')).toBe('ISSAC7BH99SP9')
+    expect(extractPaymentCode('ISSAC7BH99SP9FT2633500123')).toBe('ISSAC7BH99SP9')
+  })
+
+  it('merges cloud and local finance states without overwriting new campaigns, paid intents, or ledger entries', () => {
+    const cloud = {
+      campaigns: [
+        {
+          id: 'camp-1',
+          slug: 'quy',
+          title: 'Quy 1',
+          description: '',
+          defaultAmount: 2000,
+          startDate: '2026-12-01T00:00:00Z',
+          endDate: '2026-12-31T00:00:00Z',
+          targetCount: 47,
+          status: 'active' as const,
+          isFrozen: false,
+          createdBy: 'Admin',
+          createdAt: '2026-12-01T10:00:00Z',
+          updatedAt: '2026-12-01T10:00:00Z',
+        },
+      ],
+      intents: [
+        {
+          id: 'PI-1',
+          campaignId: 'camp-1',
+          campaignSlug: 'quy',
+          campaignTitle: 'Quy 1',
+          memberCode: 'TV-002',
+          fullName: 'Giang Le Hiep',
+          studentId: '23070691',
+          email: 'glhiep@vnuis.edu.vn',
+          phone: '0374140705',
+          amount: 2000,
+          paymentCode: 'ISSAC7BH99SP9',
+          qrUrl: 'https://vietqr.app/test',
+          status: 'pending' as const,
+          expiresAt: '2026-12-01T12:15:00Z',
+          createdAt: '2026-12-01T12:00:00Z',
+          updatedAt: '2026-12-01T12:00:00Z',
+        },
+        {
+          id: 'PI-2',
+          campaignId: 'camp-1',
+          campaignSlug: 'quy',
+          campaignTitle: 'Quy 1',
+          memberCode: 'TV-005',
+          fullName: 'Vu Dinh Hai',
+          studentId: '25070407',
+          email: 'hai@vnuis.edu.vn',
+          phone: '0911111111',
+          amount: 2000,
+          paymentCode: 'ISSAC9D4L2M8E',
+          qrUrl: 'https://vietqr.app/test2',
+          status: 'pending' as const,
+          expiresAt: '2026-12-01T12:20:00Z',
+          createdAt: '2026-12-01T12:05:00Z',
+          updatedAt: '2026-12-01T12:05:00Z',
+        },
+      ],
+      ledger: [],
+      expenses: [],
+      evidence: [],
+      auditLogs: [],
+    }
+
+    // Stale local state only knows PI-1, which webhook just confirmed as success
+    const local = {
+      campaigns: [],
+      intents: [
+        {
+          ...cloud.intents[0],
+          status: 'success' as const,
+          paidAmount: 2000,
+          sepayTransactionId: '998877',
+          updatedAt: '2026-12-01T12:01:00Z',
+        },
+      ],
+      ledger: [],
+      expenses: [],
+      evidence: [],
+      auditLogs: [],
+    }
+
+    const merged = mergeFinanceStates(cloud, local)
+    expect(merged.campaigns.map((c) => c.id)).toContain('camp-1')
+    expect(merged.intents).toHaveLength(2)
+    expect(merged.intents.find((i) => i.id === 'PI-1')?.status).toBe('success')
+    expect(merged.intents.find((i) => i.id === 'PI-2')?.paymentCode).toBe('ISSAC9D4L2M8E')
+
+    // Even if cloud later writes stale 'pending' PI-1 while local has 'success', 'success' wins
+    const reverseMerged = mergeFinanceStates(
+      { ...cloud, intents: [cloud.intents[0]] },
+      merged
+    )
+    expect(reverseMerged.intents.find((i) => i.id === 'PI-1')?.status).toBe('success')
   })
 })
 

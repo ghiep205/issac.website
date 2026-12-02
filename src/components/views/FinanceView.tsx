@@ -94,11 +94,11 @@ export default function FinanceView() {
     content: 'Chuyen khoan dong quy iSSAC ISSAC8F3K9P2A',
   })
 
-  // Fetch initial data
-  const fetchData = async () => {
-    setIsLoading(true)
+  // Fetch initial data & real-time background sync
+  const fetchData = async (silent = false) => {
+    if (!silent) setIsLoading(true)
     try {
-      const res = await fetch('/api/finance/dashboard')
+      const res = await fetch('/api/finance/dashboard', { cache: 'no-store' })
       const json = await res.json()
       if (res.ok && json.success) {
         setStats(json.data.stats)
@@ -108,14 +108,20 @@ export default function FinanceView() {
         setAuditLogs(json.data.auditLogs)
       }
     } catch (err) {
-      console.error('Error fetching finance data:', err)
+      if (!silent) console.error('Error fetching finance data:', err)
     } finally {
-      setIsLoading(false)
+      if (!silent) setIsLoading(false)
     }
   }
 
   useEffect(() => {
-    fetchData()
+    void fetchData()
+    const pollId = setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void fetchData(true)
+      }
+    }, 5000)
+    return () => clearInterval(pollId)
   }, [])
 
   // Create Campaign
