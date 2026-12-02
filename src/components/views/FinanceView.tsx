@@ -80,7 +80,23 @@ export default function FinanceView() {
     accountHolder: string
     apiKeyConfigured: boolean
     webhookSecretConfigured: boolean
+    apiSyncStatus?: {
+      lastPullAt: string | null
+      httpStatus: number | null
+      endpointUsed: string | null
+      transactionsFetched: number
+      matchedCount: number
+      error: string | null
+    }
   } | null>(null)
+  const [integrityAudit, setIntegrityAudit] = useState<{
+    valid: boolean
+    totalEntries: number
+    firstHash: string
+    lastHash: string
+    reason?: string
+  }>({ valid: true, totalEntries: 0, firstHash: '', lastHash: '' })
+  const [isSyncingSePay, setIsSyncingSePay] = useState(false)
 
   // Real-time diff tracking
   const knownLedgerIdsRef = useRef<Set<string>>(new Set())
@@ -183,6 +199,9 @@ export default function FinanceView() {
         setAuditLogs(json.data.auditLogs || [])
         setPaymentIntents(nextIntents)
         setWebhookLogs(json.data.webhookLogs || [])
+        if (json.data.integrityAudit) {
+          setIntegrityAudit(json.data.integrityAudit)
+        }
         if (json.data.sepayStatus) {
           setSepayStatus(json.data.sepayStatus)
         }
@@ -191,6 +210,23 @@ export default function FinanceView() {
       if (!silent) console.error('Error fetching finance data:', err)
     } finally {
       if (!silent) setIsLoading(false)
+    }
+  }
+
+  const handleSyncSePayNow = async () => {
+    if (isSyncingSePay) return
+    setIsSyncingSePay(true)
+    try {
+      const res = await fetch('/api/finance/sync-sepay', { method: 'POST', cache: 'no-store' })
+      const json = await res.json()
+      if (json.message) {
+        setActionMessage(json.message)
+      }
+      await fetchData()
+    } catch (err: any) {
+      alert(err?.message || 'Lỗi kết nối SePay API')
+    } finally {
+      setIsSyncingSePay(false)
     }
   }
 
@@ -847,11 +883,27 @@ export default function FinanceView() {
                   <Lock className="w-4 h-4" />
                 </div>
                 <div>
-                  <h3 className="text-base font-extrabold text-[#0B1B55]">
-                    Sổ cái bất biến • Append-only Ledger
-                  </h3>
-                  <p className="text-xs text-slate-400">
-                    Mỗi giao dịch ghi nhận một lần – không sửa / không xóa.
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="text-base font-extrabold text-[#0B1B55]">
+                      Sổ cái bất biến • Chuỗi khối SHA-256
+                    </h3>
+                    <span
+                      className={`inline-flex items-center space-x-1 px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                        integrityAudit.valid
+                          ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                          : 'bg-rose-50 text-rose-700 border-rose-200'
+                      }`}
+                    >
+                      <ShieldCheck className="w-3 h-3" />
+                      <span>
+                        {integrityAudit.valid
+                          ? `Bất biến • ${ledgerEntries.length} khối hợp lệ`
+                          : 'Phát hiện sai lệch chuỗi hash'}
+                      </span>
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-400 mt-0.5">
+                    Chỉ nối thêm khối mới (Append-only) – không ai có thể chỉnh sửa hay xóa dữ liệu đã ghi.
                   </p>
                 </div>
               </div>
@@ -910,6 +962,7 @@ export default function FinanceView() {
                     <th className="py-3 px-3">Nội dung giao dịch</th>
                     <th className="py-3 px-3 text-right">Thu / Chi</th>
                     <th className="py-3 px-3">SePay ID</th>
+                    <th className="py-3 px-3">Khối SHA-256</th>
                     <th className="py-3 px-3 text-center">Trạng thái</th>
                   </tr>
                 </thead>
@@ -930,24 +983,7 @@ export default function FinanceView() {
                           {entry.memberCode || 'TV-0**'}
                         </td>
                         <td className="py-3.5 px-3 font-mono font-bold text-[#0B1B55] whitespace-nowrap">
-                          <button
-                            type="button"
-                            title="Điều chỉnh tham chiếu bút toán này"
-                            onClick={() => {
-                              setAdjustForm({
-                                direction: 'increase',
-                                amount: entry.amount,
-                                reason: '',
-                                referenceEntryId: entry.id,
-                                memberCode: entry.memberCode || '',
-                                memberName: entry.memberName || '',
-                              })
-                              setShowAdjustModal(true)
-                            }}
-                            className="hover:underline"
-                          >
-                            {entry.id}
-                          </button>
+                          {entry.id}
                         </td>
                         <td className="py-3.5 px-3">
                           <span
@@ -973,6 +1009,14 @@ export default function FinanceView() {
                         </td>
                         <td className="py-3.5 px-3 font-mono text-slate-500 whitespace-nowrap">
                           {entry.sepayTransactionId || 'SP-****582'}
+                        </td>
+                        <td className="py-3.5 px-3 font-mono text-[10px] text-slate-500 whitespace-nowrap">
+                          <div className="inline-flex items-center space-x-1 px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-semibold">
+                            <Lock className="w-2.5 h-2.5 text-emerald-600" />
+                            <span>#{entry.entryNumber}</span>
+                            <span className="text-slate-400">•</span>
+                            <span>{entry.currentHash.slice(0, 8)}…</span>
+                          </div>
                         </td>
                         <td className="py-3.5 px-3 text-center">
                           {entry.status === 'confirmed' && (
@@ -1243,6 +1287,33 @@ export default function FinanceView() {
                     {sepayStatus.storageMode === 'supabase' ? 'Supabase Real-time' : 'Memory'}
                   </span>
                 </div>
+                <div className="flex items-center justify-between text-slate-600">
+                  <span>SePay API Sync:</span>
+                  <span
+                    className={`font-semibold ${
+                      sepayStatus.apiSyncStatus?.error
+                        ? 'text-rose-600'
+                        : sepayStatus.apiSyncStatus?.httpStatus === 200
+                        ? 'text-emerald-700'
+                        : 'text-slate-500'
+                    }`}
+                  >
+                    {sepayStatus.apiSyncStatus?.error
+                      ? `Lỗi: ${sepayStatus.apiSyncStatus.error}`
+                      : sepayStatus.apiSyncStatus?.httpStatus === 200
+                      ? `OK • ${sepayStatus.apiSyncStatus.transactionsFetched} GD`
+                      : 'Sẵn sàng kéo giao dịch'}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleSyncSePayNow}
+                  disabled={isSyncingSePay}
+                  className="w-full mt-1 py-1.5 px-3 rounded-lg bg-sky-50 hover:bg-sky-100 text-[#078FE0] border border-sky-200 font-bold flex items-center justify-center space-x-1.5 transition-all disabled:opacity-50"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${isSyncingSePay ? 'animate-spin' : ''}`} />
+                  <span>{isSyncingSePay ? 'Đang quét SePay API...' : 'Đồng bộ SePay real-time ngay'}</span>
+                </button>
               </div>
             )}
 

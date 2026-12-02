@@ -42,6 +42,13 @@ interface PaymentStatusData {
   evidenceUploaded: boolean
   evidenceFileName?: string | null
   evidenceUploadedAt?: string | null
+  ledgerBlock?: {
+    id: string
+    entryNumber: number
+    currentHash: string
+    previousHash: string
+    timestamp: string
+  } | null
 }
 
 export default function MemberPaymentPortalClient({
@@ -720,6 +727,26 @@ export default function MemberPaymentPortalClient({
                     {paymentData.paidAt || new Date().toLocaleString('vi-VN')}
                   </div>
                 </div>
+
+                {paymentData.ledgerBlock && (
+                  <div className="p-3.5 bg-emerald-50/70 rounded-xl border border-emerald-200/80 sm:col-span-2 space-y-1.5">
+                    <div className="flex items-center justify-between text-xs font-bold text-emerald-800">
+                      <span className="flex items-center space-x-1.5">
+                        <Lock className="w-3.5 h-3.5 text-emerald-600" />
+                        <span>Chứng thực Chuỗi khối Bất biến (Blockchain SHA-256)</span>
+                      </span>
+                      <span className="font-mono text-[11px] bg-white px-2 py-0.5 rounded border border-emerald-200">
+                        Khối #{paymentData.ledgerBlock.entryNumber} • {paymentData.ledgerBlock.id}
+                      </span>
+                    </div>
+                    <div className="font-mono text-[10px] text-slate-600 break-all">
+                      Hash: {paymentData.ledgerBlock.currentHash}
+                    </div>
+                    <div className="text-[11px] text-emerald-700">
+                      Giao dịch đã niêm phong mật mã nối chuỗi vào Sổ cái — không ai có thể chỉnh sửa hoặc xóa.
+                    </div>
+                  </div>
+                )}
               </div>
 
               {/* Receipt Action Buttons */}

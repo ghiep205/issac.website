@@ -1,4 +1,5 @@
 import { connection, NextResponse } from 'next/server'
+import { syncRecentSePayTransactions } from '@/lib/finance/sepaySync'
 import { FinancialStore } from '@/lib/finance/store'
 
 const NO_STORE_HEADERS = {
@@ -20,7 +21,7 @@ export async function GET(request: Request) {
       )
     }
 
-    const intent = await FinancialStore.getPaymentIntentByCode(code)
+    let intent = await FinancialStore.getPaymentIntentByCode(code)
     if (!intent) {
       return NextResponse.json(
         { success: false, error: 'Không tìm thấy giao dịch với mã này' },
@@ -28,12 +29,24 @@ export async function GET(request: Request) {
       )
     }
 
-    // Check expiration if still pending
+    // Real-time dual-channel sync: check SePay REST API directly if not yet confirmed (handles missed/unconfigured webhooks!)
+    if (intent.status !== 'success') {
+      await syncRecentSePayTransactions()
+      const refreshed = await FinancialStore.getPaymentIntentByCode(code)
+      if (refreshed) intent = refreshed
+    }
+
+    // Check expiration only if still pending AFTER live SePay sync
     const now = new Date().toISOString()
     if (intent.status === 'pending' && intent.expiresAt < now) {
       intent.status = 'expired'
       await FinancialStore.savePaymentIntent(intent)
     }
+
+    const ledgerEntry =
+      intent.status === 'success'
+        ? await FinancialStore.getLedgerEntryByPaymentCode(intent.paymentCode)
+        : null
 
     // Return only safe fields for member payment portal - NEVER leak full club ledger or totals!
     return NextResponse.json(
@@ -53,6 +66,15 @@ export async function GET(request: Request) {
           evidenceUploaded: Boolean(intent.evidenceUrl),
           evidenceFileName: intent.evidenceFileName || null,
           evidenceUploadedAt: intent.evidenceUploadedAt || null,
+          ledgerBlock: ledgerEntry
+            ? {
+                id: ledgerEntry.id,
+                entryNumber: ledgerEntry.entryNumber,
+                currentHash: ledgerEntry.currentHash,
+                previousHash: ledgerEntry.previousHash,
+                timestamp: ledgerEntry.timestamp,
+              }
+            : null,
         },
       },
       { headers: NO_STORE_HEADERS }

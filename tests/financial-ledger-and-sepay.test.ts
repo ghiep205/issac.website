@@ -12,6 +12,7 @@ import {
   verifySePayWebhookSignature,
 } from '../src/lib/finance/sepay'
 import { FinancialStore, mergeFinanceStates } from '../src/lib/finance/store'
+import { normalizeSePayTransaction } from '../src/lib/finance/sepaySync'
 import {
   normalizeEmail,
   normalizePhoneNumber,
@@ -463,6 +464,101 @@ describe('7. Ledger Adjustment & Disputed SePay Reconciliation', () => {
     const matchedSummary = summaries.find((s) => s.paymentCode === code)
     expect(matchedSummary?.status).toBe('success')
     expect(matchedSummary?.paidAmount).toBe(2000)
+  })
+})
+
+describe('8. Unified SePay Real-Time Processor, Blockchain Link & API v1/v2 Normalization', () => {
+  it('normalizes both SePay UserAPI v1 and v2 transaction payloads cleanly', () => {
+    const v1 = normalizeSePayTransaction({
+      id: '49682',
+      bank_brand_name: 'MB',
+      account_number: '1472058888',
+      transaction_date: '2026-12-02 09:30:00',
+      amount_out: '0.00',
+      amount_in: '2000.00',
+      transaction_content: 'ISSACABC23456 chuyen quy',
+      reference_number: 'FT26336',
+      code: null,
+    })
+    expect(v1?.id).toBe('49682')
+    expect(v1?.transferType).toBe('in')
+    expect(v1?.amount).toBe(2000)
+    expect(v1?.content).toContain('ISSACABC23456')
+
+    const v2 = normalizeSePayTransaction({
+      id: 'uuid-tx-222',
+      transfer_type: 'in',
+      amount_in: 5000,
+      amount_out: 0,
+      transaction_content: 'ISSACXYZ89234',
+      transaction_date: '2026-12-02 09:35:00',
+      account_number: '1472058888',
+    })
+    expect(v2?.id).toBe('uuid-tx-222')
+    expect(v2?.transferType).toBe('in')
+    expect(v2?.amount).toBe(5000)
+  })
+
+  it('atomically confirms matching SePay transfer, chains SHA-256 ledger block, and blocks duplicate replays', async () => {
+    const code = 'ISSACLIVE8899'
+    await FinancialStore.savePaymentIntent({
+      id: 'PI-LIVE-8899',
+      campaignId: 'camp-nov-2026',
+      campaignSlug: 'quy-thang-11-2026',
+      campaignTitle: 'Quỹ sinh hoạt tháng 11/2026',
+      memberCode: 'TV-002',
+      fullName: 'Giang Lê Hiệp',
+      studentId: '23070691',
+      email: 'glhiep@vnuis.edu.vn',
+      phone: '0374140705',
+      amount: 2000,
+      paymentCode: code,
+      qrUrl: 'https://vietqr.app/test-live',
+      status: 'pending',
+      expiresAt: '2026-12-31T23:59:59Z',
+      createdAt: '2026-12-02T02:00:00Z',
+      updatedAt: '2026-12-02T02:00:00Z',
+    })
+
+    const beforeStats = await FinancialStore.getDashboardStats()
+
+    const first = await FinancialStore.processIncomingSePayPayment({
+      sepayId: 'SP-889911',
+      paymentCode: code,
+      transferAmount: 2000,
+      content: `Chuyen tien ${code}`,
+      sourceLabel: 'SePay API Real-time',
+      fromApiPull: true,
+    })
+
+    expect(first.outcome).toBe('confirmed')
+    expect(first.intent?.status).toBe('success')
+    expect(first.ledgerEntry?.type).toBe('INCOME')
+    expect(first.ledgerEntry?.paymentCode).toBe(code)
+    expect(first.ledgerEntry?.currentHash).toMatch(/^[0-9a-f]{64}$/)
+
+    // Ledger lookup returns exact blockchain block
+    const block = await FinancialStore.getLedgerEntryByPaymentCode(code)
+    expect(block?.id).toBe(first.ledgerEntry?.id)
+    expect(block?.currentHash).toBe(first.ledgerEntry?.currentHash)
+
+    // Repeat call is strictly idempotent
+    const replay = await FinancialStore.processIncomingSePayPayment({
+      sepayId: 'SP-889911',
+      paymentCode: code,
+      transferAmount: 2000,
+      content: `Chuyen tien ${code}`,
+      sourceLabel: 'SePay API Real-time',
+      fromApiPull: true,
+    })
+    expect(replay.outcome).toBe('duplicate')
+
+    const afterStats = await FinancialStore.getDashboardStats()
+    expect(afterStats.totalIncome).toBe(beforeStats.totalIncome + 2000)
+    expect(afterStats.balance).toBe(beforeStats.balance + 2000)
+
+    const audit = await FinancialStore.verifyLedgerIntegrity()
+    expect(audit.valid).toBe(true)
   })
 })
 

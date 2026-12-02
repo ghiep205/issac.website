@@ -494,7 +494,28 @@ export function mergeFinanceStates(
     }
   }
 
-  return { campaigns, intents, ledger, expenses, evidence, auditLogs }
+  // Self-heal: if ledger already recorded confirmed/adjusted INCOME for a paymentCode, guarantee intent reflects 'success'
+  const incomeByPaymentCode = new Map<string, FinancialLedgerEntry>()
+  for (const entry of ledger) {
+    if (entry.type === 'INCOME' && entry.paymentCode) {
+      incomeByPaymentCode.set(entry.paymentCode.toUpperCase(), entry)
+    }
+  }
+  const healedIntents = intents.map((intent) => {
+    const matchedLedger = incomeByPaymentCode.get((intent.paymentCode || '').toUpperCase())
+    if (matchedLedger && intent.status !== 'success') {
+      return {
+        ...intent,
+        status: 'success' as const,
+        paidAmount: intent.paidAmount || matchedLedger.amount,
+        sepayTransactionId: intent.sepayTransactionId || matchedLedger.sepayTransactionId,
+        paidAt: intent.paidAt || matchedLedger.timestamp,
+      }
+    }
+    return intent
+  })
+
+  return { campaigns, intents: healedIntents, ledger, expenses, evidence, auditLogs }
 }
 
 function canUseFinanceSupabase(): boolean {
@@ -540,6 +561,27 @@ async function ensureFinanceStoreLoaded(): Promise<void> {
       if (Array.isArray(parsed.expenses)) store.expenses = parsed.expenses
       if (Array.isArray(parsed.evidence)) store.evidence = parsed.evidence
       if (Array.isArray(parsed.auditLogs)) store.auditLogs = parsed.auditLogs
+
+      // Self-heal in memory if ledger already has confirmed/adjusted INCOME for an intent still marked non-success
+      const incomeByCode = new Map<string, FinancialLedgerEntry>()
+      for (const entry of store.ledger) {
+        if (entry.type === 'INCOME' && entry.paymentCode) {
+          incomeByCode.set(entry.paymentCode.toUpperCase(), entry)
+        }
+      }
+      store.intents = store.intents.map((intent) => {
+        const matched = incomeByCode.get((intent.paymentCode || '').toUpperCase())
+        if (matched && intent.status !== 'success') {
+          return {
+            ...intent,
+            status: 'success' as const,
+            paidAmount: intent.paidAmount || matched.amount,
+            sepayTransactionId: intent.sepayTransactionId || matched.sepayTransactionId,
+            paidAt: intent.paidAt || matched.timestamp,
+          }
+        }
+        return intent
+      })
     }
   } catch (err) {
     console.warn('Finance cloud load notice:', err)
@@ -708,13 +750,12 @@ export class FinancialStore {
   }
 
   /**
-   * Append-only insertion into ledger.
-   * Absolutely no updating or deleting existing records.
+   * Appends a cryptographically hash-chained block into `store.ledger` in memory without re-reading Supabase.
+   * Callers MUST invoke `await ensureFinanceStoreLoaded()` before mutating in-memory state and `await persistFinanceStore()` after.
    */
-  static async addLedgerEntry(
+  private static appendLedgerEntryInMemory(
     rawEntry: Omit<FinancialLedgerEntry, 'id' | 'entryNumber' | 'previousHash' | 'currentHash'>
-  ): Promise<FinancialLedgerEntry> {
-    await ensureFinanceStoreLoaded()
+  ): FinancialLedgerEntry {
     const nextEntryNumber = store.ledger.length + 1
     const nextId = `BT-${String(127 + nextEntryNumber).padStart(5, '0')}`
 
@@ -745,8 +786,31 @@ export class FinancialStore {
       details: `${rawEntry.type}: ${rawEntry.amount.toLocaleString('vi-VN')}đ - ${rawEntry.description} (Hash: ${currentHash.slice(0, 10)}...)`,
     })
 
+    return fullEntry
+  }
+
+  /**
+   * Append-only insertion into ledger.
+   * Absolutely no updating or deleting existing records.
+   */
+  static async addLedgerEntry(
+    rawEntry: Omit<FinancialLedgerEntry, 'id' | 'entryNumber' | 'previousHash' | 'currentHash'>
+  ): Promise<FinancialLedgerEntry> {
+    await ensureFinanceStoreLoaded()
+    const fullEntry = this.appendLedgerEntryInMemory(rawEntry)
     await persistFinanceStore()
     return fullEntry
+  }
+
+  static async getLedgerEntryByPaymentCode(
+    paymentCode: string
+  ): Promise<FinancialLedgerEntry | null> {
+    await ensureFinanceStoreLoaded()
+    const upper = paymentCode.trim().toUpperCase()
+    const found = [...store.ledger]
+      .reverse()
+      .find((e) => e.type === 'INCOME' && (e.paymentCode || '').toUpperCase() === upper)
+    return found ? { ...found } : null
   }
 
   /**
@@ -882,25 +946,181 @@ export class FinancialStore {
         : `SP-${updatedIntent.sepayTransactionId}`
       : `ADJ-${updatedIntent.paymentCode}`
 
-    const ledgerEntry = await this.addLedgerEntry({
+    // Reuse existing ledger block if already appended for this paymentCode, otherwise append atomically
+    const existingLedger = store.ledger.find(
+      (e) => e.type === 'INCOME' && (e.paymentCode || '').toUpperCase() === updatedIntent.paymentCode.toUpperCase()
+    )
+    const ledgerEntry =
+      existingLedger ||
+      this.appendLedgerEntryInMemory({
+        type: 'INCOME',
+        category: 'fund_collection',
+        categoryLabel: `${updatedIntent.campaignTitle} (Điều chỉnh)`,
+        amount: finalAmount,
+        description: `Đối soát ${updatedIntent.campaignTitle} - ${updatedIntent.fullName} (${updatedIntent.studentId})${reasonSuffix}`,
+        memberCode: updatedIntent.memberCode,
+        memberName: updatedIntent.fullName,
+        campaignId: updatedIntent.campaignId,
+        campaignTitle: updatedIntent.campaignTitle,
+        paymentCode: updatedIntent.paymentCode,
+        sepayTransactionId: sepayRef,
+        adjustmentDirection: 'increase',
+        status: 'adjusted',
+        actor: params.actor,
+        timestamp: nowIso.replace('T', ' ').slice(0, 19),
+      })
+
+    await persistFinanceStore()
+    return { intent: updatedIntent, ledgerEntry }
+  }
+
+  /**
+   * Shared atomic handler for incoming SePay bank transfers (called by both Webhook Push & SePay API Pull).
+   */
+  static async processIncomingSePayPayment(params: {
+    sepayId: string | number
+    paymentCode: string
+    transferAmount: number
+    content?: string
+    transactionDate?: string
+    sourceLabel?: string
+    fromApiPull?: boolean
+  }): Promise<{
+    outcome: 'confirmed' | 'disputed' | 'unmatched' | 'duplicate'
+    message: string
+    intent?: PaymentIntent
+    ledgerEntry?: FinancialLedgerEntry
+  }> {
+    await ensureFinanceStoreLoaded()
+
+    const cleanCode = params.paymentCode.trim().toUpperCase()
+    const receivedAmount = Math.round(Number(params.transferAmount) || 0)
+    const sepayTxRef = `SP-${params.sepayId}`
+    const sourceLabel = params.sourceLabel || 'SePay Webhook'
+
+    // Check ledger-level idempotency first
+    const alreadyInLedger = store.ledger.find(
+      (e) =>
+        e.type === 'INCOME' &&
+        (e.sepayTransactionId === sepayTxRef ||
+          (e.paymentCode || '').toUpperCase() === cleanCode)
+    )
+
+    const idx = store.intents.findIndex(
+      (p) => (p.paymentCode || '').toUpperCase() === cleanCode
+    )
+
+    if (idx < 0) {
+      if (!params.fromApiPull) {
+        this.pushAuditLog({
+          actor: sourceLabel,
+          actorRole: 'GATEWAY',
+          action: 'GIAO_DỊCH_KHÔNG_KHỚP_MÃ',
+          targetRecord: sepayTxRef,
+          details: `Nhận ${receivedAmount.toLocaleString('vi-VN')}đ với nội dung "${params.content || ''}" nhưng mã ${cleanCode} không có trong hệ thống.`,
+        })
+        await persistFinanceStore()
+      }
+      return {
+        outcome: 'unmatched',
+        message: 'Không tìm thấy yêu cầu thanh toán tương ứng. Đã lưu nhật ký đối soát.',
+      }
+    }
+
+    const intent = store.intents[idx]
+
+    if (intent.status === 'success' || alreadyInLedger) {
+      if (intent.status !== 'success' && alreadyInLedger) {
+        store.intents[idx] = {
+          ...intent,
+          status: 'success',
+          sepayTransactionId: intent.sepayTransactionId || String(params.sepayId),
+          paidAmount: intent.paidAmount || alreadyInLedger.amount,
+          paidAt: intent.paidAt || alreadyInLedger.timestamp,
+          updatedAt: new Date().toISOString(),
+        }
+        await persistFinanceStore()
+      }
+      return {
+        outcome: 'duplicate',
+        message: 'Giao dịch đã được ghi nhận thành công trước đó (Idempotent response).',
+        intent: store.intents[idx],
+        ledgerEntry: alreadyInLedger,
+      }
+    }
+
+    const expectedAmount = Math.round(Number(intent.amount))
+    const nowIso = new Date().toISOString()
+
+    if (receivedAmount !== expectedAmount) {
+      if (intent.status === 'disputed' && intent.sepayTransactionId === String(params.sepayId)) {
+        return {
+          outcome: 'duplicate',
+          message: 'Giao dịch lệch số tiền đã được ghi nhận chờ đối soát trước đó.',
+          intent,
+        }
+      }
+
+      const updatedDisputed: PaymentIntent = {
+        ...intent,
+        status: 'disputed',
+        sepayTransactionId: String(params.sepayId),
+        paidAmount: receivedAmount,
+        disputeReason: `Sai lệch số tiền: Thực nhận ${receivedAmount.toLocaleString('vi-VN')}đ, dự kiến ${expectedAmount.toLocaleString('vi-VN')}đ`,
+        updatedAt: nowIso,
+      }
+      store.intents[idx] = updatedDisputed
+
+      this.pushAuditLog({
+        actor: sourceLabel,
+        actorRole: 'GATEWAY',
+        action: 'LỆCH_SỐ_TIỀN_THANH_TOÁN',
+        targetRecord: intent.id,
+        details: `Thành viên ${intent.fullName} (${intent.studentId}) chuyển ${receivedAmount.toLocaleString('vi-VN')}đ thay vì ${expectedAmount.toLocaleString('vi-VN')}đ. Trạng thái: Cần đối soát.`,
+      })
+
+      await persistFinanceStore()
+      return {
+        outcome: 'disputed',
+        message: 'Giao dịch sai lệch số tiền. Đã chuyển sang trạng thái chờ đối soát.',
+        intent: updatedDisputed,
+      }
+    }
+
+    const updatedSuccess: PaymentIntent = {
+      ...intent,
+      status: 'success',
+      sepayTransactionId: String(params.sepayId),
+      paidAmount: receivedAmount,
+      paidAt: nowIso,
+      updatedAt: nowIso,
+    }
+    store.intents[idx] = updatedSuccess
+
+    const ledgerEntry = this.appendLedgerEntryInMemory({
       type: 'INCOME',
       category: 'fund_collection',
-      categoryLabel: `${updatedIntent.campaignTitle} (Điều chỉnh)`,
-      amount: finalAmount,
-      description: `Đối soát ${updatedIntent.campaignTitle} - ${updatedIntent.fullName} (${updatedIntent.studentId})${reasonSuffix}`,
-      memberCode: updatedIntent.memberCode,
-      memberName: updatedIntent.fullName,
-      campaignId: updatedIntent.campaignId,
-      campaignTitle: updatedIntent.campaignTitle,
-      paymentCode: updatedIntent.paymentCode,
-      sepayTransactionId: sepayRef,
-      adjustmentDirection: 'increase',
-      status: 'adjusted',
-      actor: params.actor,
+      categoryLabel: intent.campaignTitle,
+      amount: receivedAmount,
+      description: `${intent.campaignTitle} - ${intent.fullName} (${intent.studentId})`,
+      memberCode: intent.memberCode,
+      memberName: intent.fullName,
+      campaignId: intent.campaignId,
+      campaignTitle: intent.campaignTitle,
+      paymentCode: intent.paymentCode,
+      sepayTransactionId: sepayTxRef,
+      status: 'confirmed',
+      actor: sourceLabel,
       timestamp: nowIso.replace('T', ' ').slice(0, 19),
     })
 
-    return { intent: updatedIntent, ledgerEntry }
+    await persistFinanceStore()
+    return {
+      outcome: 'confirmed',
+      message: 'Thanh toán đã được xác nhận tự động và ghi vào sổ cái bất biến thành công.',
+      intent: updatedSuccess,
+      ledgerEntry,
+    }
   }
 
   static async getPaymentIntentSummaries(): Promise<PaymentIntentSummary[]> {
@@ -993,8 +1213,8 @@ export class FinancialStore {
     expense.approverRole = params.approverRole
     expense.approvedAt = new Date().toISOString()
 
-    // Post to append-only ledger automatically
-    const ledgerEntry = await this.addLedgerEntry({
+    // Post to append-only ledger atomically
+    const ledgerEntry = this.appendLedgerEntryInMemory({
       type: 'EXPENSE',
       category: expense.category,
       categoryLabel: expense.categoryLabel,

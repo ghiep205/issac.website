@@ -1,5 +1,6 @@
 import { connection, NextResponse } from 'next/server'
 import { getSePayConfig } from '@/lib/finance/sepay'
+import { syncRecentSePayTransactions } from '@/lib/finance/sepaySync'
 import { FinancialStore } from '@/lib/finance/store'
 
 const NO_STORE_HEADERS = {
@@ -11,15 +12,20 @@ const NO_STORE_HEADERS = {
 export async function GET() {
   await connection()
   try {
-    const [stats, ledger, campaigns, expenses, auditLogs, intents, webhookLogs] = await Promise.all([
-      FinancialStore.getDashboardStats(),
-      FinancialStore.getLedgerEntries(),
-      FinancialStore.getCampaigns(),
-      FinancialStore.getExpenses(),
-      FinancialStore.getAuditLogs(),
-      FinancialStore.getPaymentIntentSummaries(),
-      FinancialStore.getWebhookLogs(),
-    ])
+    // Sync latest SePay transactions automatically (throttled internally to 3s cooldown)
+    const apiSyncStatus = await syncRecentSePayTransactions()
+
+    const [stats, ledger, campaigns, expenses, auditLogs, intents, webhookLogs, integrityAudit] =
+      await Promise.all([
+        FinancialStore.getDashboardStats(),
+        FinancialStore.getLedgerEntries(),
+        FinancialStore.getCampaigns(),
+        FinancialStore.getExpenses(),
+        FinancialStore.getAuditLogs(),
+        FinancialStore.getPaymentIntentSummaries(),
+        FinancialStore.getWebhookLogs(),
+        FinancialStore.verifyLedgerIntegrity(),
+      ])
 
     const sepayConfig = getSePayConfig()
 
@@ -34,6 +40,7 @@ export async function GET() {
           auditLogs,
           intents,
           webhookLogs,
+          integrityAudit,
           sepayStatus: {
             storageMode: FinancialStore.isSupabasePersistent() ? 'supabase' : 'memory',
             bankAccount: sepayConfig.bankAccount,
@@ -46,6 +53,7 @@ export async function GET() {
               sepayConfig.webhookSecret &&
                 sepayConfig.webhookSecret !== 'issac_sepay_webhook_secret_2026'
             ),
+            apiSyncStatus,
           },
         },
       },

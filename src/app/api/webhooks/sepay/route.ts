@@ -4,6 +4,7 @@ import {
   getSePayConfig,
   verifySePayWebhookSignature,
 } from '@/lib/finance/sepay'
+import { getLastSePayApiSyncStatus } from '@/lib/finance/sepaySync'
 import { FinancialStore } from '@/lib/finance/store'
 import type { SePayWebhookPayload } from '@/types/finance'
 
@@ -16,7 +17,10 @@ const NO_STORE_HEADERS = {
 export async function GET() {
   await connection()
   const config = getSePayConfig()
-  const recentWebhookLogs = await FinancialStore.getWebhookLogs()
+  const [recentWebhookLogs, apiSyncStatus] = await Promise.all([
+    FinancialStore.getWebhookLogs(),
+    getLastSePayApiSyncStatus(),
+  ])
 
   return NextResponse.json(
     {
@@ -31,6 +35,7 @@ export async function GET() {
       ),
       bankAccountConfigured: config.bankAccount,
       bankCodeConfigured: config.bankCode,
+      apiSyncStatus,
       recentWebhookLogsCount: recentWebhookLogs.length,
       recentWebhookLogs,
       timestamp: new Date().toISOString(),
@@ -180,139 +185,36 @@ export async function POST(request: Request) {
       )
     }
 
-    // 7. Find payment intent
-    const intent = await FinancialStore.getPaymentIntentByCode(paymentCode)
-    if (!intent) {
-      // Record unmatched transaction into audit log for bookkeeping
-      await FinancialStore.addAuditLogAndPersist({
-        actor: 'SePay Webhook',
-        actorRole: 'GATEWAY',
-        action: 'GIAO_DỊCH_KHÔNG_KHỚP_MÃ',
-        targetRecord: `SP-${payload.id}`,
-        details: `Nhận ${receivedAmount.toLocaleString('vi-VN')}đ với nội dung "${payload.content || ''}" nhưng mã ${paymentCode} không có trong hệ thống.`,
-      })
-
-      await FinancialStore.recordWebhookLog({
-        receivedAt: new Date().toISOString(),
-        httpStatus: 200,
-        outcome: 'unmatched',
-        transferType,
-        transferAmount: receivedAmount,
-        paymentCode,
-        sepayId: payload.id,
-        message: `Không tìm thấy yêu cầu thanh toán với mã ${paymentCode}.`,
-      })
-
-      return NextResponse.json(
-        {
-          success: true,
-          message: 'Không tìm thấy yêu cầu thanh toán tương ứng. Đã lưu nhật ký đối soát.',
-        },
-        { status: 200, headers: NO_STORE_HEADERS }
-      )
-    }
-
-    // 8. Idempotency Check: if already confirmed, acknowledge without duplicate ledger entry
-    if (intent.status === 'success') {
-      await FinancialStore.recordWebhookLog({
-        receivedAt: new Date().toISOString(),
-        httpStatus: 200,
-        outcome: 'duplicate',
-        transferType,
-        transferAmount: receivedAmount,
-        paymentCode,
-        sepayId: payload.id,
-        message: `Giao dịch ${paymentCode} đã được xác nhận trước đó (Idempotent).`,
-      })
-      return NextResponse.json(
-        {
-          success: true,
-          message: 'Giao dịch đã được ghi nhận thành công trước đó (Idempotent response).',
-        },
-        { status: 200, headers: NO_STORE_HEADERS }
-      )
-    }
-
-    // 9. Exact amount verification
-    const expectedAmount = Number(intent.amount)
-
-    if (receivedAmount !== expectedAmount) {
-      // Amount mismatch -> Route to manual reconciliation (disputed)
-      intent.status = 'disputed'
-      intent.sepayTransactionId = String(payload.id)
-      intent.paidAmount = receivedAmount
-      intent.disputeReason = `Sai lệch số tiền: Thực nhận ${receivedAmount.toLocaleString('vi-VN')}đ, dự kiến ${expectedAmount.toLocaleString('vi-VN')}đ`
-      await FinancialStore.savePaymentIntent(intent)
-
-      await FinancialStore.addAuditLogAndPersist({
-        actor: 'SePay Webhook',
-        actorRole: 'GATEWAY',
-        action: 'LỆCH_SỐ_TIỀN_THANH_TOÁN',
-        targetRecord: intent.id,
-        details: `Thành viên ${intent.fullName} (${intent.studentId}) chuyển ${receivedAmount.toLocaleString('vi-VN')}đ thay vì ${expectedAmount.toLocaleString('vi-VN')}đ. Trạng thái: Cần đối soát.`,
-      })
-
-      await FinancialStore.recordWebhookLog({
-        receivedAt: new Date().toISOString(),
-        httpStatus: 200,
-        outcome: 'disputed',
-        transferType,
-        transferAmount: receivedAmount,
-        paymentCode,
-        sepayId: payload.id,
-        message: `Lệch số tiền: nhận ${receivedAmount}, dự kiến ${expectedAmount}.`,
-      })
-
-      return NextResponse.json(
-        {
-          success: true,
-          message: 'Giao dịch sai lệch số tiền. Đã chuyển sang trạng thái chờ đối soát.',
-        },
-        { status: 200, headers: NO_STORE_HEADERS }
-      )
-    }
-
-    // 10. Confirm payment intent
-    intent.status = 'success'
-    intent.sepayTransactionId = String(payload.id)
-    intent.paidAmount = receivedAmount
-    intent.paidAt = new Date().toISOString()
-    await FinancialStore.savePaymentIntent(intent)
-
-    // 11. Append-only ledger posting
-    const ledgerEntry = await FinancialStore.addLedgerEntry({
-      type: 'INCOME',
-      category: 'fund_collection',
-      categoryLabel: intent.campaignTitle,
-      amount: receivedAmount,
-      description: `${intent.campaignTitle} - ${intent.fullName} (${intent.studentId})`,
-      memberCode: intent.memberCode,
-      memberName: intent.fullName,
-      campaignId: intent.campaignId,
-      campaignTitle: intent.campaignTitle,
-      paymentCode: intent.paymentCode,
-      sepayTransactionId: `SP-${payload.id}`,
-      status: 'confirmed',
-      actor: 'SePay Webhook',
-      timestamp: new Date().toISOString().replace('T', ' ').slice(0, 19),
+    // 7-11. Process atomically via shared FinancialStore processor
+    const result = await FinancialStore.processIncomingSePayPayment({
+      sepayId: payload.id,
+      paymentCode,
+      transferAmount: receivedAmount,
+      content: payload.content || payload.description || '',
+      transactionDate: payload.transactionDate,
+      sourceLabel: 'SePay Webhook',
+      fromApiPull: false,
     })
 
     await FinancialStore.recordWebhookLog({
       receivedAt: new Date().toISOString(),
       httpStatus: 200,
-      outcome: 'confirmed',
+      outcome: result.outcome,
       transferType,
       transferAmount: receivedAmount,
       paymentCode,
       sepayId: payload.id,
-      message: `Xác nhận thành công ${receivedAmount.toLocaleString('vi-VN')}đ -> ${ledgerEntry.id}`,
+      message:
+        result.outcome === 'confirmed' && result.ledgerEntry
+          ? `Xác nhận thành công ${receivedAmount.toLocaleString('vi-VN')}đ -> ${result.ledgerEntry.id}`
+          : result.message,
     })
 
     return NextResponse.json(
       {
         success: true,
-        message: 'Thanh toán đã được xác nhận tự động và ghi vào sổ cái bất biến thành công.',
-        ledgerId: ledgerEntry.id,
+        message: result.message,
+        ...(result.ledgerEntry ? { ledgerId: result.ledgerEntry.id } : {}),
       },
       { status: 200, headers: NO_STORE_HEADERS }
     )
