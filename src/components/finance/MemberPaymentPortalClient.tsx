@@ -99,6 +99,25 @@ export default function MemberPaymentPortalClient({
   const [isCampaignLoading, setIsCampaignLoading] = useState(true)
   const [campaignLoadError, setCampaignLoadError] = useState<string | null>(null)
 
+  // Interactive mascot state matching Checkin portal banner
+  const [isMascotCheering, setIsMascotCheering] = useState(false)
+  const [mascotQuoteIdx, setMascotQuoteIdx] = useState(0)
+  const [showMascotBubble, setShowMascotBubble] = useState(false)
+
+  const paymentMascotQuotes = [
+    'Quét VietQR là hệ thống SePay tự xác nhận ngay!',
+    'Không cần đăng nhập, chỉ cần điền đúng 4 thông tin danh bạ!',
+    'Chuyển đúng số tiền & nội dung để nhận biên lai Blockchain nhé!',
+    'iSSAC Gen 3.0 minh bạch từng giao dịch theo thời gian thực!',
+  ]
+
+  const handleMascotClick = () => {
+    setIsMascotCheering(true)
+    setShowMascotBubble(true)
+    setMascotQuoteIdx((prev) => (prev + 1) % paymentMascotQuotes.length)
+    setTimeout(() => setIsMascotCheering(false), 850)
+  }
+
   // Ref for receipt download
   const receiptRef = useRef<HTMLDivElement>(null)
 
@@ -418,36 +437,92 @@ export default function MemberPaymentPortalClient({
         </div>
       </header>
 
-      {/* Main Container matching MembersView */}
+      {/* Main Container matching Checkin & MembersView */}
       <main className="max-w-7xl mx-auto px-3 sm:px-6 md:px-10 pt-5 sm:pt-6 space-y-5">
-        {/* Clean Light Header Row matching MembersView */}
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-          <div className="min-w-0">
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white border border-slate-200/90 text-[#0284C7] text-[11px] font-bold shadow-2xs mb-2">
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>
-                {campaignInfo?.campaignType === 'event' ||
-                campaignSlug.startsWith('su-kien-')
-                  ? 'CỔNG THANH TOÁN SỰ KIỆN CLB'
-                  : 'CỔNG ĐÓNG QUỸ THÀNH VIÊN'}
-              </span>
-            </div>
-            <h1 className="text-2xl sm:text-[28px] font-extrabold text-[#061651] tracking-tight leading-tight">
-              {isCampaignLoading
-                ? 'Đang tải thông tin chiến dịch...'
-                : campaignInfo?.title || 'Chiến dịch thu quỹ iSSAC'}
-            </h1>
-            <p className="text-xs sm:text-[13px] text-[#64748B] mt-1 font-normal max-w-2xl">
-              {campaignInfo?.description
-                ? campaignInfo.description
-                : 'Dành cho thành viên iSSAC – Xác minh thông tin để tạo mã thanh toán riêng. Hệ thống tự động xác nhận ngay khi tài khoản ngân hàng nhận tiền.'}
-            </p>
+        {/* Hero Info Banner matching Checkin Portal with Campaign Amount Box */}
+        <div className="relative rounded-3xl bg-gradient-to-r from-[#061651] via-[#0B2559] to-[#0284C7] p-6 sm:p-7 text-white shadow-xl shadow-[#0284C7]/10 border border-white/10">
+          {/* Ambient background glow decoration */}
+          <div className="absolute inset-0 overflow-hidden rounded-3xl pointer-events-none">
+            <div className="absolute -right-16 -top-16 w-64 h-64 rounded-full bg-sky-400/20 blur-3xl" />
+            <div className="absolute right-1/3 -bottom-16 w-56 h-56 rounded-full bg-amber-400/10 blur-3xl" />
           </div>
 
-          <div className="flex items-center gap-2.5 shrink-0 self-start sm:self-auto">
-            <div className="px-3.5 py-2 rounded-xl bg-white border border-slate-200/90 text-[#061651] font-bold text-xs shadow-2xs flex items-center gap-2">
-              <span className="w-2 h-2 rounded-full bg-[#16A34A] animate-pulse" />
-              <span>Ghi nhận SePay Real-time</span>
+          <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
+            <div className="space-y-2 max-w-2xl">
+              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 text-xs font-bold text-sky-100 backdrop-blur-md border border-white/20">
+                <Sparkles className="w-3.5 h-3.5 text-emerald-300" />
+                <span>
+                  {campaignInfo?.campaignType === 'event' ||
+                  campaignSlug.startsWith('su-kien-')
+                    ? 'Không Cần Đăng Nhập • Cổng Thanh Toán Sự Kiện CLB'
+                    : 'Không Cần Đăng Nhập Mật Khẩu • Cổng Đóng Quỹ Thành Viên'}
+                </span>
+              </div>
+
+              <h1 className="text-xl sm:text-2xl font-black tracking-tight text-white leading-tight">
+                {isCampaignLoading
+                  ? 'Đang tải thông tin chiến dịch...'
+                  : campaignInfo?.title || 'Chiến dịch thu quỹ iSSAC'}
+              </h1>
+
+              <p className="text-xs sm:text-[13px] text-sky-100/90 leading-relaxed">
+                {campaignInfo?.description ? (
+                  campaignInfo.description
+                ) : (
+                  <>
+                    Dành cho thành viên iSSAC – Không cần tài khoản riêng. Xác minh{' '}
+                    <strong>4 thông tin danh bạ</strong> để tạo mã VietQR riêng và nhận xác nhận
+                    SePay tự động ngay khi chuyển khoản thành công.
+                  </>
+                )}
+              </p>
+            </div>
+
+            <div className="flex items-center gap-4 shrink-0 self-start md:self-auto">
+              {/* Interactive Mascot Chibi matching Checkin Portal */}
+              <div
+                onClick={handleMascotClick}
+                className="relative group cursor-pointer flex items-center shrink-0 select-none"
+                title="Bấm vào tớ nhé!"
+              >
+                <img
+                  src="/checkin-chibi-mascot.png"
+                  alt="iSSAC Mascot"
+                  className={`w-16 h-16 sm:w-20 sm:h-20 object-contain drop-shadow-[0_4px_12px_rgba(0,0,0,0.25)] transition-all duration-300 ${
+                    isMascotCheering
+                      ? 'animate-mascot-pop drop-shadow-[0_8px_20px_rgba(2,132,199,0.5)]'
+                      : 'animate-mascot-fly hover:scale-115 hover:rotate-3'
+                  }`}
+                />
+
+                <div
+                  className={`absolute bottom-full mb-3 -left-9 w-max max-w-[260px] sm:max-w-[290px] px-4 py-2 rounded-2xl bg-white text-[#061651] text-xs font-bold shadow-xl z-40 transition-all duration-200 border border-slate-100 ${
+                    isMascotCheering || showMascotBubble
+                      ? 'opacity-100 scale-100 pointer-events-auto'
+                      : 'opacity-0 scale-95 pointer-events-none group-hover:opacity-100 group-hover:scale-100'
+                  }`}
+                >
+                  <div className="absolute -bottom-1.5 left-14 w-3 h-3 bg-white rotate-45 border-r border-b border-slate-100" />
+                  <span className="block leading-tight text-center">
+                    {paymentMascotQuotes[mascotQuoteIdx]}
+                  </span>
+                </div>
+              </div>
+
+              {/* Campaign Required Amount Box replacing Members Count */}
+              <div className="px-5 py-3.5 rounded-2xl bg-white/10 border border-white/20 backdrop-blur-md text-center shadow-inner min-w-[155px]">
+                <div className="text-2xl font-black text-[#FFCD38] whitespace-nowrap">
+                  {campaignInfo
+                    ? `${campaignInfo.defaultAmount.toLocaleString('vi-VN')}đ`
+                    : '...'}
+                </div>
+                <div className="text-[10px] text-sky-100 uppercase tracking-wider font-bold mt-0.5 whitespace-nowrap">
+                  {campaignInfo?.campaignType === 'event' ||
+                  campaignSlug.startsWith('su-kien-')
+                    ? 'Phí cần đóng lần này'
+                    : 'Số tiền phải đóng'}
+                </div>
+              </div>
             </div>
           </div>
         </div>
