@@ -32,6 +32,7 @@ import {
   Copy,
   Trash2,
   Clock,
+  X,
 } from 'lucide-react'
 import { useAuth } from '@/lib/auth/AuthContext'
 import { createClient as createSupabaseBrowserClient } from '@/lib/supabase/client'
@@ -130,7 +131,6 @@ export default function FinanceView() {
   const [showCreateCampaignModal, setShowCreateCampaignModal] = useState(false)
   const [showExpenseModal, setShowExpenseModal] = useState(false)
   const [showAuditModal, setShowAuditModal] = useState(false)
-  const [showSimulateModal, setShowSimulateModal] = useState(false)
   const [showAdjustModal, setShowAdjustModal] = useState(false)
   const [reconcilingIntent, setReconcilingIntent] = useState<PaymentIntentSummary | null>(null)
   const [auditResult, setAuditResult] = useState<any>(null)
@@ -160,11 +160,6 @@ export default function FinanceView() {
     reason: '',
     recipient: '',
     relatedEvent: '',
-  })
-  const [simulateForm, setSimulateForm] = useState({
-    paymentCode: 'ISSAC8F3K9P2A',
-    amount: 100000,
-    content: 'Chuyen khoan dong quy iSSAC ISSAC8F3K9P2A',
   })
   const [adjustForm, setAdjustForm] = useState<{
     direction: 'increase' | 'decrease'
@@ -423,30 +418,6 @@ export default function FinanceView() {
       const json = await res.json()
       setAuditResult(json)
       setShowAuditModal(true)
-    } catch (err: any) {
-      alert(err.message)
-    }
-  }
-
-  // Simulate SePay Webhook
-  const handleSimulateWebhook = async (e: React.FormEvent) => {
-    e.preventDefault()
-    try {
-      const res = await fetch('/api/finance/simulate-webhook', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(simulateForm),
-      })
-      const json = await res.json()
-      if (res.ok && json.success) {
-        setActionMessage(
-          `Giả lập Webhook SePay thành công! Giao dịch SP-${json.simulatedSePayId} đã xác nhận.`
-        )
-        setShowSimulateModal(false)
-        fetchData()
-      } else {
-        alert(json.error || 'Lỗi giả lập Webhook')
-      }
     } catch (err: any) {
       alert(err.message)
     }
@@ -746,95 +717,22 @@ export default function FinanceView() {
       )}
 
       {/* ======================================================== */}
-      {/* 1. TOP HEADER                                            */}
+      {/* 1. TOP HEADER & ACTION TRIGGERS (MembersView Style 3)    */}
       {/* ======================================================== */}
-      <div className="pb-1">
-        <h1 className="text-2xl sm:text-[28px] font-extrabold text-[#061651] tracking-tight leading-tight">
-          Sổ quỹ & Kiểm toán giao dịch
-        </h1>
-        <p className="text-xs sm:text-[13px] text-[#64748B] mt-1 font-normal">
-          Quản lý thu, chi nội bộ.
-        </p>
-      </div>
-
-      {/* ======================================================== */}
-      {/* 2. HORIZONTAL TAB PILLS                                   */}
-      {/* ======================================================== */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
-          <button
-            onClick={() => setActiveTab('fund')}
-            className={`px-4 py-1.5 rounded-full text-xs flex items-center space-x-2 transition-all flex-shrink-0 ${
-              activeTab === 'fund'
-                ? 'bg-[#0284C7] text-white font-bold shadow-xs'
-                : 'bg-white text-slate-700 hover:bg-slate-100 border border-slate-200/90 font-semibold'
-            }`}
-          >
-            <Coins className="w-3.5 h-3.5" />
-            <span>Quỹ CLB</span>
-          </button>
-
-          <button
-            onClick={() => setActiveTab('events')}
-            className={`px-4 py-1.5 rounded-full text-xs flex items-center space-x-2 transition-all flex-shrink-0 ${
-              activeTab === 'events'
-                ? 'bg-[#0284C7] text-white font-bold shadow-xs'
-                : 'bg-white text-slate-700 hover:bg-slate-100 border border-slate-200/90 font-semibold'
-            }`}
-          >
-            <Calendar className="w-3.5 h-3.5" />
-            <span>Thanh toán sự kiện</span>
-          </button>
-
-          <button
-            onClick={() => {
-              setActiveTab('ledger')
-              document.getElementById('finance-ledger-section')?.scrollIntoView({ behavior: 'smooth' })
-            }}
-            className={`px-4 py-1.5 rounded-full text-xs flex items-center space-x-2 transition-all flex-shrink-0 ${
-              activeTab === 'ledger'
-                ? 'bg-[#0284C7] text-white font-bold shadow-xs'
-                : 'bg-white text-slate-700 hover:bg-slate-100 border border-slate-200/90 font-semibold'
-            }`}
-          >
-            <BookOpen className="w-3.5 h-3.5" />
-            <span>Sổ cái giao dịch</span>
-          </button>
-
-          <button
-            onClick={() => {
-              setActiveTab('permissions')
-              document.getElementById('finance-permissions-section')?.scrollIntoView({ behavior: 'smooth' })
-            }}
-            className={`px-4 py-1.5 rounded-full text-xs flex items-center space-x-2 transition-all flex-shrink-0 ${
-              activeTab === 'permissions'
-                ? 'bg-[#0284C7] text-white font-bold shadow-xs'
-                : 'bg-white text-slate-700 hover:bg-slate-100 border border-slate-200/90 font-semibold'
-            }`}
-          >
-            <Users className="w-3.5 h-3.5" />
-            <span>Phân quyền</span>
-          </button>
-
-          <button
-            onClick={() => {
-              setActiveTab('audit')
-              void handleVerifyLedger()
-            }}
-            className={`px-4 py-1.5 rounded-full text-xs flex items-center space-x-2 transition-all flex-shrink-0 ${
-              activeTab === 'audit'
-                ? 'bg-[#0284C7] text-white font-bold shadow-xs'
-                : 'bg-white text-slate-700 hover:bg-slate-100 border border-slate-200/90 font-semibold'
-            }`}
-          >
-            <ShieldCheck className="w-3.5 h-3.5" />
-            <span>Kiểm toán</span>
-          </button>
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-1">
+        <div>
+          <h1 className="text-2xl sm:text-[28px] font-extrabold text-[#061651] tracking-tight leading-tight">
+            Sổ quỹ &amp; Kiểm toán giao dịch
+          </h1>
+          <p className="text-xs sm:text-[13px] text-[#64748B] mt-1 font-normal">
+            Quản lý thu, chi nội bộ CLB Đại sứ sinh viên iSSAC.
+          </p>
         </div>
 
         {/* Action Triggers */}
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap sm:flex-nowrap items-center gap-2.5 flex-shrink-0 self-start md:self-center">
           <button
+            type="button"
             onClick={() => {
               setAdjustForm({
                 direction: 'increase',
@@ -846,133 +744,204 @@ export default function FinanceView() {
               })
               setShowAdjustModal(true)
             }}
-            className="px-3.5 py-2 rounded-xl bg-white hover:bg-slate-50 text-[#061651] border border-slate-200/90 hover:border-slate-300 text-xs font-bold flex items-center space-x-1.5 transition shadow-2xs flex-shrink-0"
+            className="px-3.5 py-2.5 rounded-xl bg-white hover:bg-slate-50 text-[#061651] border border-slate-200/90 hover:border-slate-300 font-bold text-xs sm:text-[13px] transition shadow-2xs hover:shadow-xs flex items-center gap-1.5 whitespace-nowrap active:scale-95 cursor-pointer"
           >
-            <SlidersHorizontal className="w-3.5 h-3.5 text-[#16A34A]" />
+            <SlidersHorizontal className="w-4 h-4 text-[#16A34A] flex-shrink-0" />
             <span>Điều chỉnh sổ cái</span>
           </button>
+
           <button
+            type="button"
             onClick={() => setShowExpenseModal(true)}
-            className="px-3.5 py-2 rounded-xl bg-white hover:bg-slate-50 text-[#061651] border border-slate-200/90 hover:border-slate-300 text-xs font-bold flex items-center space-x-1.5 transition shadow-2xs flex-shrink-0"
+            className="px-3.5 py-2.5 rounded-xl bg-white hover:bg-slate-50 text-[#061651] border border-slate-200/90 hover:border-slate-300 font-bold text-xs sm:text-[13px] transition shadow-2xs hover:shadow-xs flex items-center gap-1.5 whitespace-nowrap active:scale-95 cursor-pointer"
           >
-            <Plus className="w-3.5 h-3.5 text-[#D97706]" />
+            <Plus className="w-4 h-4 text-[#D97706] flex-shrink-0" />
             <span>Đề xuất chi</span>
           </button>
+
           <button
-            onClick={() => setShowSimulateModal(true)}
-            className="px-3.5 py-2 rounded-xl bg-white hover:bg-slate-50 text-[#061651] border border-slate-200/90 hover:border-slate-300 text-xs font-bold flex items-center space-x-1.5 transition shadow-2xs flex-shrink-0"
-          >
-            <Zap className="w-3.5 h-3.5 text-[#9333EA]" />
-            <span>Giả lập SePay</span>
-          </button>
-          <button
+            type="button"
             onClick={() => setShowCreateCampaignModal(true)}
-            className="px-4 py-2 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] text-white text-xs font-bold flex items-center space-x-1.5 transition shadow-xs hover:shadow flex-shrink-0"
+            className="px-4 py-2.5 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] text-white font-bold text-xs sm:text-[13px] transition shadow-xs hover:shadow flex items-center gap-1.5 whitespace-nowrap active:scale-95 cursor-pointer"
           >
-            <Plus className="w-3.5 h-3.5" />
+            <Plus className="w-4 h-4 stroke-[2.2] flex-shrink-0" />
             <span>Tạo chiến dịch</span>
           </button>
         </div>
       </div>
 
       {/* ======================================================== */}
-      {/* 3. 4 KPI STATS CARDS (MembersView Pastel Aesthetic)       */}
+      {/* 2. 4 KPI STATS CARDS (MembersView Pastel Aesthetic)       */}
       {/* ======================================================== */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         {/* Card 1: Tổng thu */}
-        <div className="p-4 sm:p-5 rounded-2xl bg-[#F0F9FF] flex items-center justify-between border border-slate-200/70 shadow-[0_2px_8px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.04)] transition">
-          <div className="space-y-0.5 min-w-0 pr-2">
-            <span className="text-xs font-medium text-slate-600 block">
+        <div className="p-4 sm:p-5 rounded-2xl bg-[#F0F9FF] flex items-center justify-between border border-slate-200/70 shadow-[0_2px_8px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.04)] hover:shadow-[0_4px_14px_rgba(0,0,0,0.1)] hover:-translate-y-0.5 transition-all duration-200">
+          <div className="space-y-1 min-w-0 pr-2">
+            <span className="text-xs sm:text-[13px] font-medium text-slate-600 block">
               Tổng thu
             </span>
-            <div className="text-xl sm:text-[26px] font-black text-[#0284C7] tracking-tight leading-none py-0.5 truncate">
+            <div className="text-2xl sm:text-[28px] font-black text-[#0284C7] tracking-tight leading-none py-0.5 whitespace-nowrap truncate">
               {stats.totalIncome.toLocaleString('vi-VN')}đ
             </div>
           </div>
           <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-full border border-sky-300/70 bg-white/70 flex items-center justify-center text-[#0284C7] shrink-0">
-            <ArrowUpRight className="w-4 h-4 sm:w-5 sm:h-5" />
+            <ArrowUpRight className="w-4.5 h-4.5 stroke-[1.75]" />
           </div>
         </div>
 
         {/* Card 2: Tổng chi */}
-        <div className="p-4 sm:p-5 rounded-2xl bg-[#FFFBEB] flex items-center justify-between border border-slate-200/70 shadow-[0_2px_8px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.04)] transition">
-          <div className="space-y-0.5 min-w-0 pr-2">
-            <span className="text-xs font-medium text-slate-600 block">
+        <div className="p-4 sm:p-5 rounded-2xl bg-[#FFFBEB] flex items-center justify-between border border-slate-200/70 shadow-[0_2px_8px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.04)] hover:shadow-[0_4px_14px_rgba(0,0,0,0.1)] hover:-translate-y-0.5 transition-all duration-200">
+          <div className="space-y-1 min-w-0 pr-2">
+            <span className="text-xs sm:text-[13px] font-medium text-slate-600 block">
               Tổng chi
             </span>
-            <div className="text-xl sm:text-[26px] font-black text-[#D97706] tracking-tight leading-none py-0.5 truncate">
+            <div className="text-2xl sm:text-[28px] font-black text-[#D97706] tracking-tight leading-none py-0.5 whitespace-nowrap truncate">
               {stats.totalExpense.toLocaleString('vi-VN')}đ
             </div>
           </div>
           <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-full border border-amber-300/70 bg-white/70 flex items-center justify-center text-[#D97706] shrink-0">
-            <ArrowDownRight className="w-4 h-4 sm:w-5 sm:h-5" />
+            <ArrowDownRight className="w-4.5 h-4.5 stroke-[1.75]" />
           </div>
         </div>
 
         {/* Card 3: Số dư ghi sổ */}
-        <div className="p-4 sm:p-5 rounded-2xl bg-[#F0FDF4] flex items-center justify-between border border-slate-200/70 shadow-[0_2px_8px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.04)] transition">
-          <div className="space-y-0.5 min-w-0 pr-2">
-            <span className="text-xs font-medium text-slate-600 block">
+        <div className="p-4 sm:p-5 rounded-2xl bg-[#F0FDF4] flex items-center justify-between border border-slate-200/70 shadow-[0_2px_8px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.04)] hover:shadow-[0_4px_14px_rgba(0,0,0,0.1)] hover:-translate-y-0.5 transition-all duration-200">
+          <div className="space-y-1 min-w-0 pr-2">
+            <span className="text-xs sm:text-[13px] font-medium text-slate-600 block">
               Số dư ghi sổ
             </span>
-            <div className="text-xl sm:text-[26px] font-black text-[#16A34A] tracking-tight leading-none py-0.5 truncate">
+            <div className="text-2xl sm:text-[28px] font-black text-[#16A34A] tracking-tight leading-none py-0.5 whitespace-nowrap truncate">
               {stats.balance.toLocaleString('vi-VN')}đ
             </div>
           </div>
           <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-full border border-emerald-300/70 bg-white/70 flex items-center justify-center text-[#16A34A] shrink-0">
-            <Wallet className="w-4 h-4 sm:w-5 sm:h-5" />
+            <Wallet className="w-4.5 h-4.5 stroke-[1.75]" />
           </div>
         </div>
 
         {/* Card 4: Chờ đối soát */}
         <a
           href="#finance-reconcile-section"
-          className="p-4 sm:p-5 rounded-2xl bg-[#FAF5FF] flex items-center justify-between border border-slate-200/70 hover:border-purple-300 shadow-[0_2px_8px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.04)] transition"
+          className="p-4 sm:p-5 rounded-2xl bg-[#FAF5FF] flex items-center justify-between border border-slate-200/70 hover:border-purple-300 shadow-[0_2px_8px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.04)] hover:shadow-[0_4px_14px_rgba(0,0,0,0.1)] hover:-translate-y-0.5 transition-all duration-200"
         >
-          <div className="space-y-0.5 min-w-0 pr-2">
-            <span className="text-xs font-medium text-slate-600 block">
+          <div className="space-y-1 min-w-0 pr-2">
+            <span className="text-xs sm:text-[13px] font-medium text-slate-600 block">
               Chờ đối soát
             </span>
-            <div className="text-xl sm:text-[26px] font-black text-[#9333EA] tracking-tight leading-none py-0.5">
+            <div className="text-2xl sm:text-[28px] font-black text-[#9333EA] tracking-tight leading-none py-0.5 whitespace-nowrap">
               {stats.pendingReconciliationCount}
             </div>
           </div>
           <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-full border border-purple-300/70 bg-white/70 flex items-center justify-center text-[#9333EA] shrink-0">
-            <Hourglass className="w-4 h-4 sm:w-5 sm:h-5" />
+            <Hourglass className="w-4.5 h-4.5 stroke-[1.75]" />
           </div>
         </a>
       </div>
 
       {/* ======================================================== */}
-      {/* 3B. RECONCILIATION & PENDING ADJUSTMENT BANNER           */}
+      {/* 3. SUBTABS BAR (MembersView Pill Bar Aesthetic)          */}
+      {/* ======================================================== */}
+      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-[0_2px_12px_rgba(0,0,0,0.04)] px-4 sm:px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto max-w-full pb-1 sm:pb-0">
+          {[
+            { id: 'fund' as const, label: 'Quỹ CLB', icon: Coins, count: paidMemberRecords.length },
+            {
+              id: 'events' as const,
+              label: 'Thanh toán sự kiện',
+              icon: Calendar,
+              count: campaigns.filter(isEventCampaign).length,
+            },
+            {
+              id: 'ledger' as const,
+              label: 'Sổ cái giao dịch',
+              icon: BookOpen,
+              count: ledgerEntries.length,
+              targetId: 'finance-ledger-section',
+            },
+            {
+              id: 'permissions' as const,
+              label: 'Phân quyền',
+              icon: Users,
+              targetId: 'finance-permissions-section',
+            },
+            { id: 'audit' as const, label: 'Kiểm toán', icon: ShieldCheck },
+          ].map((tab) => {
+            const isSelected = activeTab === tab.id
+            const TabIcon = tab.icon
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => {
+                  setActiveTab(tab.id)
+                  if (tab.id === 'audit') {
+                    void handleVerifyLedger()
+                  } else if (tab.targetId) {
+                    document.getElementById(tab.targetId)?.scrollIntoView({ behavior: 'smooth' })
+                  }
+                }}
+                className={`px-3 sm:px-3.5 py-1.5 rounded-full text-xs transition-all whitespace-nowrap flex items-center gap-1.5 flex-shrink-0 cursor-pointer ${
+                  isSelected
+                    ? 'bg-[#0284C7] text-white font-bold shadow-xs'
+                    : 'bg-slate-100 text-slate-700 hover:bg-slate-200/80 font-medium'
+                }`}
+              >
+                <TabIcon className="w-3.5 h-3.5 flex-shrink-0" />
+                <span>{tab.label}</span>
+                {tab.count !== undefined && (
+                  <span
+                    className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${
+                      isSelected ? 'bg-white/20 text-white' : 'bg-slate-200/90 text-slate-700'
+                    }`}
+                  >
+                    {tab.count}
+                  </span>
+                )}
+              </button>
+            )
+          })}
+        </div>
+
+        <div className="text-xs text-slate-500 font-medium whitespace-nowrap flex items-center gap-1.5 self-end sm:self-auto px-1">
+          <span>Hiển thị:</span>
+          <strong className="text-[#061651] font-bold">{filteredPaidMembers.length}</strong>
+          <span>đã nhận</span>
+          <span className="text-slate-300">•</span>
+          <strong className="text-[#061651] font-bold">{filteredEntries.length}</strong>
+          <span>bút toán</span>
+        </div>
+      </div>
+
+      {/* ======================================================== */}
+      {/* 3B. RECONCILIATION & PENDING ADJUSTMENT BANNER (FULL W)  */}
       {/* ======================================================== */}
       {(disputedIntents.length > 0 || pendingIntents.length > 0) && (
         <div
           id="finance-reconcile-section"
-          className="bg-white rounded-2xl p-5 shadow-sm border border-purple-200/80 space-y-4"
+          className="bg-white rounded-2xl p-4 sm:p-5 border border-purple-200/80 shadow-[0_2px_12px_rgba(0,0,0,0.04)] space-y-4"
         >
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-            <div className="flex items-center space-x-2.5">
-              <div className="w-9 h-9 rounded-xl bg-purple-50 text-purple-700 flex items-center justify-center">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-9 h-9 rounded-full border border-purple-200 bg-purple-50 text-purple-700 flex items-center justify-center shrink-0">
                 <AlertTriangle className="w-4 h-4" />
               </div>
-              <div>
-                <h3 className="text-sm font-extrabold text-[#0B1B55]">
+              <div className="min-w-0">
+                <h3 className="text-sm sm:text-base font-extrabold text-[#061651]">
                   Giao dịch SePay chờ đối soát &amp; điều chỉnh cộng sổ cái
                 </h3>
-                <p className="text-xs text-slate-500">
+                <p className="text-xs text-[#64748B] mt-0.5">
                   Các khoản lệch tiền hoặc đang chờ xác nhận: bấm <strong>Điều chỉnh &amp; Cộng vào sổ cái</strong> để ghi nhận Thu và nhảy số dư quỹ ngay.
                 </p>
               </div>
             </div>
-            <div className="flex items-center space-x-2 text-xs">
+            <div className="flex flex-wrap items-center gap-2 text-xs shrink-0">
               {disputedIntents.length > 0 && (
-                <span className="px-2.5 py-1 rounded-full bg-purple-100 text-purple-700 font-bold">
+                <span className="px-2.5 py-1 rounded-full bg-purple-100 text-purple-700 font-bold whitespace-nowrap">
                   {disputedIntents.length} lệch tiền cần đối soát
                 </span>
               )}
               {pendingIntents.length > 0 && (
-                <span className="px-2.5 py-1 rounded-full bg-amber-100 text-amber-700 font-bold">
+                <span className="px-2.5 py-1 rounded-full bg-amber-100 text-amber-700 font-bold whitespace-nowrap">
                   {pendingIntents.length} mã đang chờ CK
                 </span>
               )}
@@ -990,22 +959,22 @@ export default function FinanceView() {
               return (
                 <div
                   key={intent.id}
-                  className={`p-3.5 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs ${
+                  className={`p-3.5 sm:p-4 rounded-xl border flex flex-col lg:flex-row lg:items-center justify-between gap-3 text-xs ${
                     isDisputed
                       ? 'bg-purple-50/50 border-purple-200'
                       : 'bg-amber-50/40 border-amber-200/80'
                   }`}
                 >
-                  <div className="space-y-1">
+                  <div className="space-y-1 min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-bold text-slate-900">
+                      <span className="font-bold text-[#061651] whitespace-nowrap">
                         {intent.fullName} ({intent.studentId})
                       </span>
-                      <span className="font-mono text-[11px] px-2 py-0.5 rounded bg-white border border-slate-200 text-[#0B1B55] font-bold">
+                      <span className="font-mono text-[11px] px-2 py-0.5 rounded bg-white border border-slate-200 text-[#061651] font-bold whitespace-nowrap">
                         {intent.paymentCode}
                       </span>
                       <span
-                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                        className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold whitespace-nowrap ${
                           isDisputed
                             ? 'bg-purple-100 text-purple-700'
                             : 'bg-amber-100 text-amber-700'
@@ -1014,7 +983,7 @@ export default function FinanceView() {
                         {isDisputed ? 'Lệch số tiền' : 'Đang chờ chuyển khoản'}
                       </span>
                       {!isDisputed && intent.expiresAt && (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-white border border-amber-200 text-rose-600">
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold bg-white border border-amber-200 text-rose-600 whitespace-nowrap">
                           <Clock className="w-3 h-3" />
                           <span>Còn {remMin}:{remSec}</span>
                         </span>
@@ -1044,7 +1013,7 @@ export default function FinanceView() {
                     <button
                       type="button"
                       onClick={() => handleOpenReconcile(intent)}
-                      className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center justify-center space-x-1.5 shadow-sm"
+                      className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-2xs whitespace-nowrap cursor-pointer"
                     >
                       <Check className="w-3.5 h-3.5" />
                       <span>Điều chỉnh &amp; Cộng vào sổ cái</span>
@@ -1054,7 +1023,7 @@ export default function FinanceView() {
                       onClick={() => handleDeletePendingIntent(intent)}
                       disabled={deletingIntentId === intent.id}
                       title="Hủy và xóa mã giao dịch chưa thanh toán này"
-                      className="px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 font-bold text-xs flex items-center justify-center space-x-1.5 transition disabled:opacity-50"
+                      className="px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 font-bold text-xs flex items-center justify-center gap-1.5 transition disabled:opacity-50 whitespace-nowrap cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                       <span>{deletingIntentId === intent.id ? 'Đang xóa...' : 'Xóa'}</span>
@@ -1068,497 +1037,598 @@ export default function FinanceView() {
       )}
 
       {/* ======================================================== */}
-      {/* 4. MAIN LAYOUT: LEDGER TABLE & SIDEBAR WIDGETS           */}
+      {/* 4. PAID MEMBERS LIST CARD (FULL WIDTH - STYLE 3 MATCH)   */}
       {/* ======================================================== */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* LEFT: Sổ cái bất biến (width 8 cols / ~68%) */}
-        <div id="finance-ledger-section" className="lg:col-span-8 space-y-6">
-          <div className="bg-white rounded-2xl border border-slate-200/80 shadow-[0_2px_12px_rgba(0,0,0,0.04)] overflow-hidden">
-            {/* Table Header Bar */}
-            <div className="p-5 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div className="flex items-center space-x-3">
-                <div className="w-9 h-9 rounded-full border border-sky-300/70 bg-[#F0F9FF] text-[#0284C7] flex items-center justify-center shrink-0">
-                  <Lock className="w-4 h-4" />
-                </div>
-                <div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h3 className="text-base font-extrabold text-[#061651]">
-                      Sổ cái bất biến • Chuỗi khối SHA-256
-                    </h3>
-                    <span
-                      className={`inline-flex items-center space-x-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${
-                        integrityAudit.valid
-                          ? 'bg-[#F0FDF4] text-[#16A34A] border-emerald-200'
-                          : 'bg-rose-50 text-rose-700 border-rose-200'
-                      }`}
-                    >
-                      <ShieldCheck className="w-3 h-3" />
-                      <span>
-                        {integrityAudit.valid
-                          ? `Bất biến • ${ledgerEntries.length} khối hợp lệ`
-                          : 'Phát hiện sai lệch chuỗi hash'}
-                      </span>
-                    </span>
-                  </div>
-                  <p className="text-xs text-[#64748B] mt-0.5">
-                    Chỉ nối thêm khối mới (Append-only) – không ai có thể chỉnh sửa hay xóa dữ liệu đã ghi.
-                  </p>
-                </div>
-              </div>
-
-              {/* Filters */}
-              <div className="flex flex-wrap items-center gap-2">
-                <select
-                  value={filterType}
-                  onChange={(e) => setFilterType(e.target.value)}
-                  className="px-3.5 py-2 rounded-xl border border-slate-200/90 text-xs font-bold text-[#061651] bg-slate-50/70 focus:bg-white focus:border-[#0284C7] focus:outline-none"
-                >
-                  <option value="all">Tất cả (Thu &amp; Chi)</option>
-                  <option value="income">Chỉ ghi Thu (+)</option>
-                  <option value="expense">Chỉ ghi Chi (-)</option>
-                  <option value="adjusted">Chỉ bút toán Điều chỉnh</option>
-                </select>
-
-                <button
-                  onClick={() => {
-                    setAdjustForm({
-                      direction: 'increase',
-                      amount: 100000,
-                      reason: '',
-                      referenceEntryId: '',
-                      memberCode: '',
-                      memberName: '',
-                    })
-                    setShowAdjustModal(true)
-                  }}
-                  className="px-3.5 py-2 rounded-xl bg-white hover:bg-slate-50 text-[#061651] border border-slate-200/90 hover:border-slate-300 text-xs font-bold flex items-center space-x-1.5 transition shadow-2xs"
-                >
-                  <SlidersHorizontal className="w-3.5 h-3.5 text-[#16A34A]" />
-                  <span>Ghi điều chỉnh</span>
-                </button>
-
-                <button
-                  onClick={() => alert('Đã xuất báo cáo sổ quỹ định dạng Excel/PDF.')}
-                  className="px-3.5 py-2 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] text-white text-xs font-bold flex items-center space-x-1.5 shadow-xs transition"
-                >
-                  <Download className="w-3.5 h-3.5" />
-                  <span>Xuất báo cáo</span>
-                </button>
-              </div>
+      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-[0_2px_12px_rgba(0,0,0,0.04)] p-4 sm:p-5 space-y-4">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-full border border-emerald-300/70 bg-[#F0FDF4] text-[#16A34A] flex items-center justify-center shrink-0">
+              <CheckCircle2 className="w-5 h-5" />
             </div>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="text-base sm:text-[17px] font-extrabold text-[#061651] leading-tight">
+                  Danh sách thành viên đã đóng quỹ thành công
+                </h3>
+                <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[#F0FDF4] text-[#16A34A] border border-emerald-200 whitespace-nowrap shrink-0">
+                  {filteredPaidMembers.length} đã nhận
+                </span>
+              </div>
+              <p className="text-xs text-[#64748B] mt-0.5">
+                Cập nhật real-time khi SePay xác nhận tiền vào hoặc sau khi đối soát điều chỉnh.
+              </p>
+            </div>
+          </div>
 
-            {/* Table */}
-            <div className="p-4 sm:p-5">
-              <div className="rounded-xl overflow-hidden border border-slate-200/90 shadow-2xs">
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left text-xs text-slate-700 border-collapse">
-                    <thead className="bg-[#0284C7] text-[11px] font-bold text-white uppercase tracking-wider select-none shadow-xs">
-                      <tr className="divide-x divide-white/15">
-                        <th className="py-3 px-3 w-8">#</th>
-                        <th className="py-3 px-3">Thời gian</th>
-                        <th className="py-3 px-3">Mã thành viên</th>
-                        <th className="py-3 px-3">Mã bút toán</th>
-                        <th className="py-3 px-3">Phân loại</th>
-                        <th className="py-3 px-3">Nội dung giao dịch</th>
-                        <th className="py-3 px-3 text-right">Thu / Chi</th>
-                        <th className="py-3 px-3">SePay ID</th>
-                        <th className="py-3 px-3">Khối SHA-256</th>
-                        <th className="py-3 px-3 text-center">Trạng thái</th>
-                      </tr>
-                    </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {filteredEntries.map((entry, idx) => {
-                    const isIncome =
-                      entry.type === 'INCOME' ||
-                      (entry.type === 'ADJUSTMENT' && entry.adjustmentDirection === 'increase')
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 shrink-0">
+            <select
+              value={paidCampaignFilter}
+              onChange={(e) => setPaidCampaignFilter(e.target.value)}
+              className="px-3.5 py-2 rounded-full border border-slate-200 text-xs font-bold text-[#061651] bg-white focus:border-[#0284C7] focus:ring-1 focus:ring-[#0284C7]/20 focus:outline-none whitespace-nowrap shadow-2xs"
+            >
+              <option value="all">Tất cả chiến dịch</option>
+              {campaigns.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.title}
+                </option>
+              ))}
+            </select>
+
+            <div className="relative w-full sm:w-64">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={paidSearchTerm}
+                onChange={(e) => setPaidSearchTerm(e.target.value)}
+                placeholder="Tìm tên, MSSV, mã..."
+                className="w-full pl-9 pr-8 py-2 bg-white border border-slate-200 rounded-full text-xs font-medium text-slate-900 placeholder-slate-400 focus:outline-none focus:border-[#0284C7] focus:ring-1 focus:ring-[#0284C7]/20 transition shadow-2xs"
+              />
+              {paidSearchTerm && (
+                <button
+                  type="button"
+                  onClick={() => setPaidSearchTerm('')}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {filteredPaidMembers.length === 0 ? (
+          <div className="rounded-xl border border-slate-200/80 bg-slate-50/50 py-12 text-center text-xs text-slate-400">
+            Chưa có giao dịch đóng quỹ thành công nào khớp bộ lọc.
+          </div>
+        ) : (
+          <div className="rounded-xl overflow-hidden border border-slate-200/90 shadow-2xs">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs sm:text-[13px] text-slate-700 border-collapse">
+                <thead className="bg-[#0284C7] text-xs font-bold text-white uppercase tracking-wider select-none shadow-xs">
+                  <tr className="divide-x divide-white/15">
+                    <th className="py-3 px-3 w-[56px] text-center font-bold text-sky-100 whitespace-nowrap">
+                      #
+                    </th>
+                    <th className="py-3 px-4 min-w-[240px] font-bold text-white whitespace-nowrap">
+                      Thành viên
+                    </th>
+                    <th className="py-3 px-4 min-w-[180px] font-bold text-white whitespace-nowrap">
+                      Chiến dịch / Khoản thu
+                    </th>
+                    <th className="py-3 px-4 text-right w-[130px] font-bold text-white whitespace-nowrap">
+                      Đã nhận
+                    </th>
+                    <th className="py-3 px-4 min-w-[165px] font-bold text-white whitespace-nowrap">
+                      Mã giao dịch
+                    </th>
+                    <th className="py-3 px-4 min-w-[170px] font-bold text-sky-100 whitespace-nowrap">
+                      Thời gian
+                    </th>
+                    <th className="py-3 px-4 text-center w-[190px] font-bold text-sky-100 whitespace-nowrap">
+                      Trạng thái
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 bg-white">
+                  {filteredPaidMembers.map((item, index) => {
+                    const hasStudent = Boolean(item.studentId && item.studentId !== '-')
+                    const hasMember = Boolean(item.memberCode && item.memberCode !== '-')
+                    const idLine =
+                      hasStudent && hasMember && item.studentId !== item.memberCode
+                        ? `MSSV: ${item.studentId} • ${item.memberCode}`
+                        : hasStudent
+                        ? `MSSV: ${item.studentId}`
+                        : item.memberCode
                     return (
-                      <tr key={entry.id} className="hover:bg-blue-50/40 transition-colors">
-                        <td className="py-3.5 px-3 font-mono font-medium text-slate-400">
-                          {idx + 1}
+                      <tr
+                        key={item.key}
+                        className="hover:bg-blue-50/20 transition-colors divide-x divide-slate-100"
+                      >
+                        <td className="py-3 px-3 text-center font-mono text-xs font-medium text-slate-400 align-middle whitespace-nowrap">
+                          {index + 1}
                         </td>
-                        <td className="py-3.5 px-3 text-slate-600 whitespace-nowrap">
-                          {formatVietnamDateTimeWithSeconds(entry.timestamp)}
-                        </td>
-                        <td className="py-3.5 px-3 font-semibold text-slate-700 whitespace-nowrap">
-                          {entry.memberCode || 'TV-0**'}
-                        </td>
-                        <td className="py-3.5 px-3 font-mono font-bold text-[#0B1B55] whitespace-nowrap">
-                          {entry.id}
-                        </td>
-                        <td className="py-3.5 px-3">
-                          <span
-                            className={`inline-flex items-center px-2 py-0.5 rounded text-[11px] font-bold ${
-                              isIncome
-                                ? 'bg-emerald-50 text-emerald-700'
-                                : 'bg-rose-50 text-rose-700'
-                            }`}
-                          >
-                            {isIncome ? '↑ Thu' : '↓ Chi'}
-                          </span>
-                        </td>
-                        <td className="py-3.5 px-3 font-medium text-slate-800 max-w-xs truncate">
-                          {entry.description}
-                        </td>
-                        <td
-                          className={`py-3.5 px-3 text-right font-extrabold whitespace-nowrap ${
-                            isIncome ? 'text-emerald-600' : 'text-rose-600'
-                          }`}
-                        >
-                          {isIncome ? '+' : '-'}
-                          {entry.amount.toLocaleString('vi-VN')}đ
-                        </td>
-                        <td className="py-3.5 px-3 font-mono text-slate-500 whitespace-nowrap">
-                          {entry.sepayTransactionId || 'SP-****582'}
-                        </td>
-                        <td className="py-3.5 px-3 font-mono text-[10px] text-slate-500 whitespace-nowrap">
-                          <div className="inline-flex items-center space-x-1 px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-semibold">
-                            <Lock className="w-2.5 h-2.5 text-emerald-600" />
-                            <span>#{entry.entryNumber}</span>
-                            <span className="text-slate-400">•</span>
-                            <span>{entry.currentHash.slice(0, 8)}…</span>
+                        <td className="py-3 px-4 align-middle whitespace-nowrap">
+                          <div className="flex items-center gap-3 whitespace-nowrap">
+                            <div className="w-8 h-8 rounded-full bg-[#F0F9FF] text-[#0284C7] border border-sky-200/80 font-bold flex items-center justify-center text-xs shrink-0 shadow-2xs">
+                              {item.fullName.charAt(0).toUpperCase()}
+                            </div>
+                            <div className="min-w-0">
+                              <div className="font-bold text-[#061651] text-xs sm:text-[13.5px] leading-tight whitespace-nowrap">
+                                {item.fullName}
+                              </div>
+                              <div className="text-[11px] text-slate-500 font-mono mt-0.5 whitespace-nowrap">
+                                {idLine}
+                              </div>
+                            </div>
                           </div>
                         </td>
-                        <td className="py-3.5 px-3 text-center">
-                          {entry.status === 'confirmed' && (
-                            <span className="inline-flex items-center space-x-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100/70 text-emerald-700">
-                              <Check className="w-3 h-3" />
-                              <span>Xác nhận</span>
-                            </span>
-                          )}
-                          {entry.status === 'approved' && (
-                            <span className="inline-flex items-center space-x-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-blue-100/70 text-blue-700">
-                              <Check className="w-3 h-3" />
-                              <span>Đã duyệt</span>
-                            </span>
-                          )}
-                          {entry.status === 'adjusted' && (
-                            <span className="inline-flex items-center space-x-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-sky-100 text-sky-700">
-                              <Check className="w-3 h-3" />
-                              <span>Đã điều chỉnh</span>
-                            </span>
-                          )}
-                          {entry.status === 'reconciled' && (
-                            <span className="inline-flex items-center space-x-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-700">
-                              <Hourglass className="w-3 h-3" />
-                              <span>Đối soát</span>
-                            </span>
-                          )}
+                        <td className="py-3 px-4 font-medium text-slate-700 align-middle whitespace-nowrap">
+                          {item.campaignTitle}
+                        </td>
+                        <td className="py-3 px-4 text-right font-extrabold text-[#16A34A] align-middle whitespace-nowrap">
+                          +{item.amount.toLocaleString('vi-VN')}đ
+                        </td>
+                        <td className="py-3 px-4 font-mono text-[11px] align-middle whitespace-nowrap">
+                          <div className="font-semibold text-[#061651]">{item.paymentCode}</div>
+                          <div className="text-slate-400">{item.sepayTransactionId}</div>
+                        </td>
+                        <td className="py-3 px-4 text-xs text-slate-600 align-middle whitespace-nowrap">
+                          {item.paidAt}
+                        </td>
+                        <td className="py-3 px-4 text-center align-middle whitespace-nowrap">
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-[#F0FDF4] text-[#16A34A] border border-emerald-200 whitespace-nowrap">
+                            <CheckCircle2 className="w-3 h-3 shrink-0" />
+                            <span>{item.sourceLabel}</span>
+                          </span>
                         </td>
                       </tr>
                     )
                   })}
                 </tbody>
               </table>
-                </div>
-              </div>
-            </div>
-
-            {/* Mockup Match Footer Bar: Hash & Immutable Principle */}
-            <div className="bg-slate-50 px-5 py-3 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between text-[11px] text-slate-500 gap-2">
-              <div className="flex items-center space-x-2 font-mono">
-                <Database className="w-3.5 h-3.5 text-slate-400" />
-                <span>
-                  Bản ghi #{lastEntry?.entryNumber || 128} • SHA-256:{' '}
-                  {lastEntry?.currentHash.slice(0, 10) || '7a9e'}...
-                  {lastEntry?.currentHash.slice(-4) || '32f1'} • previous_hash:{' '}
-                  {lastEntry?.previousHash.slice(0, 8) || '8d4c'}...
-                </span>
-                <button
-                  onClick={handleVerifyLedger}
-                  className="ml-2 text-[#0284C7] hover:underline font-bold"
-                >
-                  [Kiểm toán hash]
-                </button>
-              </div>
-
-              <div className="text-slate-400 italic">
-                (i) Sai sót được điều chỉnh bằng bút toán mới, tuyệt đối không ghi đè dữ liệu cũ.
-              </div>
             </div>
           </div>
+        )}
+      </div>
 
-          {/* ======================================================== */}
-          {/* PAID MEMBERS LIST CARD (Real-time Confirmed Contributions) */}
-          {/* ======================================================== */}
-          <div className="bg-white rounded-2xl border border-slate-200/80 shadow-[0_2px_12px_rgba(0,0,0,0.04)] overflow-hidden">
-            <div className="p-5 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="flex items-center space-x-3">
-                <div className="w-9 h-9 rounded-full border border-emerald-300/70 bg-[#F0FDF4] text-[#16A34A] flex items-center justify-center shrink-0">
-                  <CheckCircle2 className="w-4 h-4" />
-                </div>
-                <div>
-                  <div className="flex items-center space-x-2">
-                    <h4 className="text-base font-extrabold text-[#061651]">
-                      Danh sách thành viên đã đóng quỹ thành công
-                    </h4>
-                    <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[#F0FDF4] text-[#16A34A] border border-emerald-200">
-                      {filteredPaidMembers.length} đã nhận
-                    </span>
-                  </div>
-                  <p className="text-xs text-[#64748B] mt-0.5">
-                    Cập nhật real-time khi SePay xác nhận tiền vào hoặc sau khi đối soát điều chỉnh.
-                  </p>
-                </div>
-              </div>
-
+      {/* ======================================================== */}
+      {/* 5. IMMUTABLE SHA-256 LEDGER CARD (FULL WIDTH - STYLE 3)  */}
+      {/* ======================================================== */}
+      <div
+        id="finance-ledger-section"
+        className="bg-white rounded-2xl border border-slate-200/80 shadow-[0_2px_12px_rgba(0,0,0,0.04)] p-4 sm:p-5 space-y-4"
+      >
+        <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-full border border-sky-300/70 bg-[#F0F9FF] text-[#0284C7] flex items-center justify-center shrink-0">
+              <Lock className="w-4.5 h-4.5" />
+            </div>
+            <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <select
-                  value={paidCampaignFilter}
-                  onChange={(e) => setPaidCampaignFilter(e.target.value)}
-                  className="px-3.5 py-1.5 rounded-full border border-slate-200/90 text-xs font-bold text-[#061651] bg-slate-50/70 focus:bg-white focus:border-[#0284C7] focus:outline-none"
+                <h3 className="text-base sm:text-[17px] font-extrabold text-[#061651] leading-tight">
+                  Sổ cái bất biến • Chuỗi khối SHA-256
+                </h3>
+                <span
+                  className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold border whitespace-nowrap shrink-0 ${
+                    integrityAudit.valid
+                      ? 'bg-[#F0FDF4] text-[#16A34A] border-emerald-200'
+                      : 'bg-rose-50 text-rose-700 border-rose-200'
+                  }`}
                 >
-                  <option value="all">Tất cả chiến dịch</option>
-                  {campaigns.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.title}
-                    </option>
-                  ))}
-                </select>
-
-                <div className="relative">
-                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="text"
-                    value={paidSearchTerm}
-                    onChange={(e) => setPaidSearchTerm(e.target.value)}
-                    placeholder="Tìm tên, MSSV, mã..."
-                    className="pl-8 pr-3.5 py-1.5 rounded-full border border-slate-200/90 text-xs bg-slate-50/70 focus:bg-white focus:border-[#0284C7] focus:outline-none transition"
-                  />
-                </div>
+                  <ShieldCheck className="w-3 h-3 shrink-0" />
+                  <span>
+                    {integrityAudit.valid
+                      ? `Bất biến • ${ledgerEntries.length} khối hợp lệ`
+                      : 'Phát hiện sai lệch chuỗi hash'}
+                  </span>
+                </span>
               </div>
+              <p className="text-xs text-[#64748B] mt-0.5">
+                Chỉ nối thêm khối mới (Append-only) – không ai có thể chỉnh sửa hay xóa dữ liệu đã ghi.
+              </p>
             </div>
-
-            {filteredPaidMembers.length === 0 ? (
-              <div className="p-8 text-center text-xs text-slate-400">
-                Chưa có giao dịch đóng quỹ thành công nào khớp bộ lọc.
-              </div>
-            ) : (
-              <div className="p-4 sm:p-5">
-                <div className="rounded-xl overflow-hidden border border-slate-200/90 shadow-2xs">
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-left text-xs text-slate-700 border-collapse">
-                      <thead className="bg-[#0284C7] text-[11px] font-bold text-white uppercase tracking-wider select-none shadow-xs">
-                        <tr className="divide-x divide-white/15">
-                          <th className="py-3 px-3 w-8">#</th>
-                          <th className="py-3 px-3">Thành viên</th>
-                          <th className="py-3 px-3">Chiến dịch / Khoản thu</th>
-                          <th className="py-3 px-3 text-right">Đã nhận</th>
-                          <th className="py-3 px-3">Mã giao dịch</th>
-                          <th className="py-3 px-3">Thời gian</th>
-                          <th className="py-3 px-3 text-center">Trạng thái</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100">
-                        {filteredPaidMembers.map((item, index) => (
-                          <tr key={item.key} className="hover:bg-sky-50/40 transition-colors">
-                            <td className="py-3 px-3 font-mono text-slate-400">{index + 1}</td>
-                            <td className="py-3 px-3">
-                              <div className="font-bold text-[#061651]">{item.fullName}</div>
-                              <div className="text-[11px] text-slate-500 font-mono">
-                                {item.memberCode}
-                                {item.studentId && item.studentId !== '-' ? ` • MSSV: ${item.studentId}` : ''}
-                              </div>
-                            </td>
-                            <td className="py-3 px-3 font-medium text-slate-700 max-w-[200px] truncate">
-                              {item.campaignTitle}
-                            </td>
-                            <td className="py-3 px-3 text-right font-extrabold text-[#16A34A] whitespace-nowrap">
-                              +{item.amount.toLocaleString('vi-VN')}đ
-                            </td>
-                            <td className="py-3 px-3 font-mono text-[11px] text-slate-600 whitespace-nowrap">
-                              <div>{item.paymentCode}</div>
-                              <div className="text-slate-400">{item.sepayTransactionId}</div>
-                            </td>
-                            <td className="py-3 px-3 text-slate-500 whitespace-nowrap">
-                              {item.paidAt}
-                            </td>
-                            <td className="py-3 px-3 text-center whitespace-nowrap">
-                              <span className="inline-flex items-center space-x-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[#F0FDF4] text-[#16A34A] border border-emerald-200">
-                                <CheckCircle2 className="w-3 h-3" />
-                                <span>{item.sourceLabel}</span>
-                              </span>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-              </div>
-            )}
           </div>
 
-          {/* Active Campaigns List Card */}
-          <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-[0_2px_12px_rgba(0,0,0,0.04)]">
-            <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
-              <h4 className="text-sm font-extrabold text-[#061651] flex items-center space-x-2">
-                <Calendar className="w-4 h-4 text-[#0284C7]" />
-                <span>
-                  {activeTab === 'events'
-                    ? 'Chiến dịch thanh toán sự kiện CLB'
-                    : 'Chiến dịch thu quỹ & sự kiện đang mở'}
-                </span>
-              </h4>
-              <div className="flex items-center space-x-2">
-                {activeTab === 'events' && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setCampaignForm({
-                        title: '',
-                        slug: '',
-                        defaultAmount: 100000,
-                        description: '',
-                        campaignType: 'event',
-                        eventId: '',
-                        slugEdited: false,
-                      })
-                      setShowCreateCampaignModal(true)
-                    }}
-                    className="text-xs font-bold text-[#0284C7] hover:underline"
-                  >
-                    + Tạo thu phí sự kiện
-                  </button>
-                )}
-                <span className="text-xs text-[#64748B]">
-                  {visibleCampaigns.filter((c) => c.status === 'active').length} chiến dịch hoạt động
-                </span>
-              </div>
+          <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 shrink-0">
+            <div className="relative w-full sm:w-52">
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                placeholder="Tìm mã, nội dung..."
+                className="w-full pl-8 pr-7 py-2 rounded-full border border-slate-200 text-xs font-medium text-slate-900 placeholder-slate-400 bg-white focus:border-[#0284C7] focus:ring-1 focus:ring-[#0284C7]/20 focus:outline-none shadow-2xs"
+              />
+              {searchTerm && (
+                <button
+                  type="button"
+                  onClick={() => setSearchTerm('')}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              )}
             </div>
 
-            {visibleCampaigns.length === 0 ? (
-              <div className="p-6 text-center text-xs text-slate-400 bg-slate-50 rounded-xl border border-dashed border-slate-200">
-                Chưa có chiến dịch thu phí sự kiện nào. Bấm <strong>+ Tạo chiến dịch</strong> và chọn <strong>Phí sự kiện CLB</strong> để tạo mới.
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {visibleCampaigns.map((camp) => {
-                  const paidForCamp = paidMemberRecords.filter(
-                    (r) => r.campaignId === camp.id
-                  ).length
-                  const campIsEvent = isEventCampaign(camp)
-                  const portalPath = getCampaignPortalUrl(camp)
-                  return (
-                    <div
-                      key={camp.id}
-                      className="p-4 rounded-xl bg-slate-50/70 border border-slate-200/80 hover:border-[#0284C7] transition-all flex flex-col justify-between"
-                    >
-                      <div>
-                        <div className="flex flex-wrap items-center justify-between gap-1.5">
-                          <div className="flex items-center space-x-1.5">
-                            <span
-                              className={`text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full ${
-                                campIsEvent
-                                  ? 'bg-[#FAF5FF] text-[#9333EA] border border-purple-200/70'
-                                  : 'bg-[#F0F9FF] text-[#0284C7] border border-sky-200/70'
-                              }`}
-                            >
-                              {campIsEvent ? 'Sự kiện' : 'Quỹ CLB'}
-                            </span>
-                            <span className="text-[10px] font-bold uppercase tracking-wider text-[#0284C7] bg-[#F0F9FF] px-2.5 py-0.5 rounded-full border border-sky-200/70">
-                              {camp.defaultAmount.toLocaleString('vi-VN')}đ
-                            </span>
-                          </div>
-                          <span className="text-[10px] font-bold text-[#16A34A] bg-[#F0FDF4] px-2.5 py-0.5 rounded-full border border-emerald-200/70">
-                            Đã đóng: {paidForCamp} / {camp.targetCount}
-                          </span>
-                        </div>
-                        <h5 className="font-bold text-[#061651] text-sm mt-2.5">{camp.title}</h5>
-                        <p className="text-xs text-[#64748B] mt-1 line-clamp-2">{camp.description}</p>
-                        <div className="mt-1.5 text-[10px] font-mono text-slate-400 truncate">
-                          {portalPath}
-                        </div>
-                      </div>
+            <select
+              value={filterType}
+              onChange={(e) => setFilterType(e.target.value)}
+              className="px-3.5 py-2 rounded-full border border-slate-200 text-xs font-bold text-[#061651] bg-white focus:border-[#0284C7] focus:outline-none whitespace-nowrap shadow-2xs"
+            >
+              <option value="all">Tất cả (Thu &amp; Chi)</option>
+              <option value="income">Chỉ ghi Thu (+)</option>
+              <option value="expense">Chỉ ghi Chi (-)</option>
+              <option value="adjusted">Chỉ bút toán Điều chỉnh</option>
+            </select>
 
-                      <div className="mt-4 pt-3 border-t border-slate-200/60 flex items-center justify-between text-xs">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const fullUrl =
-                              typeof window !== 'undefined'
-                                ? `${window.location.origin}${portalPath}`
-                                : portalPath
-                            void navigator.clipboard?.writeText(fullUrl)
-                            setActionMessage(`Đã sao chép link thanh toán "${camp.title}": ${fullUrl}`)
-                          }}
-                          className="text-slate-600 hover:text-[#0284C7] font-bold flex items-center space-x-1"
-                        >
-                          <Copy className="w-3 h-3" />
-                          <span>Copy link</span>
-                        </button>
-                        <a
-                          href={portalPath}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="font-bold text-[#0284C7] hover:underline flex items-center space-x-1"
-                        >
-                          <span>Mở cổng đóng quỹ</span>
-                          <ExternalLink className="w-3 h-3" />
-                        </a>
-                      </div>
-                    </div>
-                  )
-                })}
-              </div>
-            )}
+            <button
+              type="button"
+              onClick={() => {
+                setAdjustForm({
+                  direction: 'increase',
+                  amount: 100000,
+                  reason: '',
+                  referenceEntryId: '',
+                  memberCode: '',
+                  memberName: '',
+                })
+                setShowAdjustModal(true)
+              }}
+              className="px-3.5 py-2 rounded-xl bg-white hover:bg-slate-50 text-[#061651] border border-slate-200/90 hover:border-slate-300 text-xs font-bold flex items-center gap-1.5 transition shadow-2xs whitespace-nowrap cursor-pointer"
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5 text-[#16A34A] shrink-0" />
+              <span>Ghi điều chỉnh</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => alert('Đã xuất báo cáo sổ quỹ định dạng Excel/PDF.')}
+              className="px-3.5 py-2 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] text-white text-xs font-bold flex items-center gap-1.5 shadow-xs transition whitespace-nowrap cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5 shrink-0" />
+              <span>Xuất báo cáo</span>
+            </button>
           </div>
         </div>
 
-        {/* RIGHT: WIDGETS (width 4 cols / ~32%) */}
-        <div className="lg:col-span-4 space-y-6">
-          {/* Widget 1: Xác thực SePay */}
-          <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-[0_2px_12px_rgba(0,0,0,0.04)]">
-            <div className="flex items-center justify-between mb-4 pb-3 border-b border-slate-100">
-              <div className="flex items-center space-x-2">
-                <Zap className="w-5 h-5 text-[#0284C7]" />
-                <h4 className="text-sm font-extrabold text-[#061651]">Xác thực SePay</h4>
+        <div className="rounded-xl overflow-hidden border border-slate-200/90 shadow-2xs">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs sm:text-[13px] text-slate-700 border-collapse">
+              <thead className="bg-[#0284C7] text-xs font-bold text-white uppercase tracking-wider select-none shadow-xs">
+                <tr className="divide-x divide-white/15">
+                  <th className="py-3 px-3 w-[52px] text-center font-bold text-sky-100 whitespace-nowrap">
+                    #
+                  </th>
+                  <th className="py-3 px-3.5 font-bold text-white whitespace-nowrap">
+                    Thời gian
+                  </th>
+                  <th className="py-3 px-3.5 font-bold text-white whitespace-nowrap">
+                    Mã thành viên
+                  </th>
+                  <th className="py-3 px-3.5 font-bold text-white whitespace-nowrap">
+                    Mã bút toán
+                  </th>
+                  <th className="py-3 px-3.5 text-center font-bold text-white whitespace-nowrap">
+                    Phân loại
+                  </th>
+                  <th className="py-3 px-3.5 min-w-[220px] font-bold text-white whitespace-nowrap">
+                    Nội dung giao dịch
+                  </th>
+                  <th className="py-3 px-3.5 text-right font-bold text-white whitespace-nowrap">
+                    Thu / Chi
+                  </th>
+                  <th className="py-3 px-3.5 font-bold text-sky-100 whitespace-nowrap">
+                    SePay ID
+                  </th>
+                  <th className="py-3 px-3.5 font-bold text-sky-100 whitespace-nowrap">
+                    Khối SHA-256
+                  </th>
+                  <th className="py-3 px-3.5 text-center font-bold text-sky-100 whitespace-nowrap">
+                    Trạng thái
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 bg-white">
+                {filteredEntries.map((entry, idx) => {
+                  const isIncome =
+                    entry.type === 'INCOME' ||
+                    (entry.type === 'ADJUSTMENT' && entry.adjustmentDirection === 'increase')
+                  return (
+                    <tr
+                      key={entry.id}
+                      className="hover:bg-blue-50/20 transition-colors divide-x divide-slate-100"
+                    >
+                      <td className="py-3 px-3 text-center font-mono text-xs font-medium text-slate-400 align-middle whitespace-nowrap">
+                        {idx + 1}
+                      </td>
+                      <td className="py-3 px-3.5 text-xs text-slate-600 align-middle whitespace-nowrap">
+                        {formatVietnamDateTimeWithSeconds(entry.timestamp)}
+                      </td>
+                      <td className="py-3 px-3.5 text-xs font-semibold text-slate-700 align-middle whitespace-nowrap">
+                        {entry.memberCode || 'TV-0**'}
+                      </td>
+                      <td className="py-3 px-3.5 text-xs font-mono font-bold text-[#061651] align-middle whitespace-nowrap">
+                        {entry.id}
+                      </td>
+                      <td className="py-3 px-3.5 text-center align-middle whitespace-nowrap">
+                        <span
+                          className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold whitespace-nowrap ${
+                            isIncome
+                              ? 'bg-emerald-50 text-emerald-700 border border-emerald-200/70'
+                              : 'bg-rose-50 text-rose-700 border border-rose-200/70'
+                          }`}
+                        >
+                          {isIncome ? '↑ Thu' : '↓ Chi'}
+                        </span>
+                      </td>
+                      <td className="py-3 px-3.5 text-xs font-medium text-slate-800 max-w-sm truncate align-middle">
+                        {entry.description}
+                      </td>
+                      <td
+                        className={`py-3 px-3.5 text-xs text-right font-extrabold align-middle whitespace-nowrap ${
+                          isIncome ? 'text-[#16A34A]' : 'text-rose-600'
+                        }`}
+                      >
+                        {isIncome ? '+' : '-'}
+                        {entry.amount.toLocaleString('vi-VN')}đ
+                      </td>
+                      <td className="py-3 px-3.5 text-xs font-mono text-slate-500 align-middle whitespace-nowrap">
+                        {entry.sepayTransactionId || 'SP-****582'}
+                      </td>
+                      <td className="py-3 px-3.5 font-mono text-[11px] text-slate-500 align-middle whitespace-nowrap">
+                        <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-semibold whitespace-nowrap">
+                          <Lock className="w-2.5 h-2.5 text-emerald-600 shrink-0" />
+                          <span>#{entry.entryNumber}</span>
+                          <span className="text-slate-400">•</span>
+                          <span>{entry.currentHash.slice(0, 8)}…</span>
+                        </div>
+                      </td>
+                      <td className="py-3 px-3.5 text-center align-middle whitespace-nowrap">
+                        {entry.status === 'confirmed' && (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[#F0FDF4] text-[#16A34A] border border-emerald-200 whitespace-nowrap">
+                            <Check className="w-3 h-3" />
+                            <span>Xác nhận</span>
+                          </span>
+                        )}
+                        {entry.status === 'approved' && (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[#F0F9FF] text-[#0284C7] border border-sky-200 whitespace-nowrap">
+                            <Check className="w-3 h-3" />
+                            <span>Đã duyệt</span>
+                          </span>
+                        )}
+                        {entry.status === 'adjusted' && (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-sky-100 text-sky-700 border border-sky-200 whitespace-nowrap">
+                            <Check className="w-3 h-3" />
+                            <span>Đã điều chỉnh</span>
+                          </span>
+                        )}
+                        {entry.status === 'reconciled' && (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-700 border border-amber-200 whitespace-nowrap">
+                            <Hourglass className="w-3 h-3" />
+                            <span>Đối soát</span>
+                          </span>
+                        )}
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        {/* Hash & Immutable Principle Footer */}
+        <div className="bg-slate-50 px-4 py-3 rounded-xl border border-slate-200/70 flex flex-col lg:flex-row lg:items-center justify-between text-[11px] text-slate-500 gap-2">
+          <div className="flex flex-wrap items-center gap-2 font-mono">
+            <Database className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+            <span>
+              Bản ghi #{lastEntry?.entryNumber || 128} • SHA-256:{' '}
+              {lastEntry?.currentHash.slice(0, 10) || '7a9e'}...
+              {lastEntry?.currentHash.slice(-4) || '32f1'} • previous_hash:{' '}
+              {lastEntry?.previousHash.slice(0, 8) || '8d4c'}...
+            </span>
+            <button
+              type="button"
+              onClick={handleVerifyLedger}
+              className="text-[#0284C7] hover:underline font-bold cursor-pointer whitespace-nowrap"
+            >
+              [Kiểm toán hash]
+            </button>
+          </div>
+
+          <div className="text-slate-400 italic">
+            (i) Sai sót được điều chỉnh bằng bút toán mới, tuyệt đối không ghi đè dữ liệu cũ.
+          </div>
+        </div>
+      </div>
+
+      {/* ======================================================== */}
+      {/* 6. CAMPAIGNS CARD (FULL WIDTH - BALANCED 3-COL GRID)     */}
+      {/* ======================================================== */}
+      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-[0_2px_12px_rgba(0,0,0,0.04)] p-4 sm:p-5 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-full border border-sky-300/70 bg-[#F0F9FF] text-[#0284C7] flex items-center justify-center shrink-0">
+              <Calendar className="w-4.5 h-4.5" />
+            </div>
+            <div>
+              <h3 className="text-base sm:text-[17px] font-extrabold text-[#061651] leading-tight">
+                {activeTab === 'events'
+                  ? 'Chiến dịch thanh toán sự kiện CLB'
+                  : 'Chiến dịch thu quỹ & sự kiện đang mở'}
+              </h3>
+              <p className="text-xs text-[#64748B] mt-0.5">
+                Cổng thu trực tuyến đồng bộ mã QR VietQR &amp; đối soát SePay độc lập theo từng chiến dịch.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-3 shrink-0 self-end sm:self-auto">
+            {activeTab === 'events' && (
+              <button
+                type="button"
+                onClick={() => {
+                  setCampaignForm({
+                    title: '',
+                    slug: '',
+                    defaultAmount: 100000,
+                    description: '',
+                    campaignType: 'event',
+                    eventId: '',
+                    slugEdited: false,
+                  })
+                  setShowCreateCampaignModal(true)
+                }}
+                className="text-xs font-bold text-[#0284C7] hover:underline whitespace-nowrap cursor-pointer"
+              >
+                + Tạo thu phí sự kiện
+              </button>
+            )}
+            <span className="px-3 py-1 rounded-full bg-slate-100 text-slate-700 text-xs font-bold whitespace-nowrap">
+              {visibleCampaigns.filter((c) => c.status === 'active').length} chiến dịch hoạt động
+            </span>
+          </div>
+        </div>
+
+        {visibleCampaigns.length === 0 ? (
+          <div className="p-8 text-center text-xs text-slate-400 bg-slate-50 rounded-xl border border-dashed border-slate-200">
+            Chưa có chiến dịch thu phí sự kiện nào. Bấm <strong>+ Tạo chiến dịch</strong> và chọn <strong>Phí sự kiện CLB</strong> để tạo mới.
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+            {visibleCampaigns.map((camp) => {
+              const paidForCamp = paidMemberRecords.filter(
+                (r) => r.campaignId === camp.id
+              ).length
+              const campIsEvent = isEventCampaign(camp)
+              const portalPath = getCampaignPortalUrl(camp)
+              return (
+                <div
+                  key={camp.id}
+                  className="p-4 rounded-xl bg-slate-50/70 border border-slate-200/80 hover:border-[#0284C7] hover:bg-white transition-all flex flex-col justify-between"
+                >
+                  <div>
+                    <div className="flex flex-wrap items-center justify-between gap-1.5">
+                      <div className="flex items-center gap-1.5">
+                        <span
+                          className={`text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full whitespace-nowrap ${
+                            campIsEvent
+                              ? 'bg-[#FAF5FF] text-[#9333EA] border border-purple-200/70'
+                              : 'bg-[#F0F9FF] text-[#0284C7] border border-sky-200/70'
+                          }`}
+                        >
+                          {campIsEvent ? 'Sự kiện' : 'Quỹ CLB'}
+                        </span>
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-[#0284C7] bg-[#F0F9FF] px-2.5 py-0.5 rounded-full border border-sky-200/70 whitespace-nowrap">
+                          {camp.defaultAmount.toLocaleString('vi-VN')}đ
+                        </span>
+                      </div>
+                      <span className="text-[10px] font-bold text-[#16A34A] bg-[#F0FDF4] px-2.5 py-0.5 rounded-full border border-emerald-200/70 whitespace-nowrap">
+                        Đã đóng: {paidForCamp} / {camp.targetCount}
+                      </span>
+                    </div>
+                    <h4 className="font-bold text-[#061651] text-sm mt-2.5">{camp.title}</h4>
+                    <p className="text-xs text-[#64748B] mt-1 line-clamp-2">{camp.description}</p>
+                    <div className="mt-1.5 text-[11px] font-mono text-slate-400 truncate">
+                      {portalPath}
+                    </div>
+                  </div>
+
+                  <div className="mt-4 pt-3 border-t border-slate-200/60 flex items-center justify-between gap-2 text-xs">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const fullUrl =
+                          typeof window !== 'undefined'
+                            ? `${window.location.origin}${portalPath}`
+                            : portalPath
+                        void navigator.clipboard?.writeText(fullUrl)
+                        setActionMessage(`Đã sao chép link thanh toán "${camp.title}": ${fullUrl}`)
+                      }}
+                      className="text-slate-600 hover:text-[#0284C7] font-bold flex items-center gap-1 whitespace-nowrap cursor-pointer"
+                    >
+                      <Copy className="w-3.5 h-3.5" />
+                      <span>Copy link</span>
+                    </button>
+                    <a
+                      href={portalPath}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="font-bold text-[#0284C7] hover:underline flex items-center gap-1 whitespace-nowrap"
+                    >
+                      <span>Mở cổng đóng quỹ</span>
+                      <ExternalLink className="w-3.5 h-3.5" />
+                    </a>
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* ======================================================== */}
+      {/* 7. 3-COLUMN BALANCED OPERATIONAL ROW (STYLE 3 CARDS)     */}
+      {/* ======================================================== */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-stretch">
+        {/* Card 1: Xác thực SePay */}
+        <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-[0_2px_12px_rgba(0,0,0,0.04)] flex flex-col justify-between gap-4">
+          <div>
+            <div className="flex items-center justify-between gap-2 mb-4 pb-3 border-b border-slate-100">
+              <div className="flex items-center gap-2 min-w-0">
+                <div className="w-8 h-8 rounded-full border border-sky-200 bg-[#F0F9FF] text-[#0284C7] flex items-center justify-center shrink-0">
+                  <Zap className="w-4 h-4" />
+                </div>
+                <h4 className="text-sm font-extrabold text-[#061651] whitespace-nowrap">
+                  Xác thực SePay
+                </h4>
               </div>
-              <span className="text-[10px] font-bold text-[#16A34A] bg-[#F0FDF4] px-2.5 py-0.5 rounded-full border border-emerald-200">
-                Giao dịch nhận một lần
+              <span className="text-[11px] font-bold text-[#16A34A] bg-[#F0FDF4] px-2.5 py-0.5 rounded-full border border-emerald-200 whitespace-nowrap shrink-0">
+                Nhận một lần
               </span>
             </div>
 
-            <div className="space-y-3">
-              <div className="flex items-center space-x-2.5 text-xs text-slate-700">
+            <div className="space-y-2.5">
+              <div className="flex items-center gap-2.5 text-xs text-slate-700">
                 <CheckCircle2 className="w-4 h-4 text-[#16A34A] flex-shrink-0" />
-                <span>Webhook từ SePay</span>
+                <span>Webhook real-time từ SePay</span>
               </div>
-              <div className="flex items-center space-x-2.5 text-xs text-slate-700">
+              <div className="flex items-center gap-2.5 text-xs text-slate-700">
                 <CheckCircle2 className="w-4 h-4 text-[#16A34A] flex-shrink-0" />
-                <span>Xác thực chữ ký HMAC</span>
+                <span>Xác thực chữ ký bảo mật HMAC</span>
               </div>
-              <div className="flex items-center space-x-2.5 text-xs text-slate-700">
+              <div className="flex items-center gap-2.5 text-xs text-slate-700">
                 <CheckCircle2 className="w-4 h-4 text-[#16A34A] flex-shrink-0" />
-                <span>Kiểm tra mã giao dịch & số tiền</span>
+                <span>Kiểm tra mã giao dịch &amp; số tiền</span>
               </div>
-              <div className="flex items-center space-x-2.5 text-xs text-slate-700">
+              <div className="flex items-center gap-2.5 text-xs text-slate-700">
                 <CheckCircle2 className="w-4 h-4 text-[#16A34A] flex-shrink-0" />
                 <span>Chống ghi trùng (idempotency)</span>
               </div>
-              <div className="flex items-center space-x-2.5 text-xs text-slate-700">
+              <div className="flex items-center gap-2.5 text-xs text-slate-700">
                 <CheckCircle2 className="w-4 h-4 text-[#16A34A] flex-shrink-0" />
-                <span>Lưu sổ quỹ (append-only)</span>
+                <span>Lưu sổ quỹ bất biến (append-only)</span>
               </div>
             </div>
 
             {sepayStatus && (
               <div className="mt-4 pt-3 border-t border-slate-100 space-y-2 text-[11px]">
-                <div className="flex items-center justify-between text-slate-600">
-                  <span>TK nhận SePay:</span>
-                  <span className="font-mono font-bold text-[#061651]">
+                <div className="flex items-center justify-between gap-2 text-slate-600">
+                  <span className="whitespace-nowrap">TK nhận SePay:</span>
+                  <span className="font-mono font-bold text-[#061651] whitespace-nowrap">
                     {sepayStatus.bankCode} • {sepayStatus.bankAccount}
                   </span>
                 </div>
-                <div className="flex items-center justify-between text-slate-600">
-                  <span>Đồng bộ Cloud:</span>
-                  <span className="font-bold text-[#16A34A]">
+                <div className="flex items-center justify-between gap-2 text-slate-600">
+                  <span className="whitespace-nowrap">Đồng bộ Cloud:</span>
+                  <span className="font-bold text-[#16A34A] whitespace-nowrap">
                     {sepayStatus.storageMode === 'supabase' ? 'Supabase Real-time' : 'Memory'}
                   </span>
                 </div>
-                <div className="flex items-center justify-between text-slate-600">
-                  <span>SePay API Sync:</span>
+                <div className="flex items-center justify-between gap-2 text-slate-600">
+                  <span className="whitespace-nowrap">SePay API Sync:</span>
                   <span
-                    className={`font-semibold ${
+                    className={`font-semibold whitespace-nowrap ${
                       sepayStatus.apiSyncStatus?.error
                         ? 'text-rose-600'
                         : sepayStatus.apiSyncStatus?.httpStatus === 200
@@ -1577,163 +1647,181 @@ export default function FinanceView() {
                   type="button"
                   onClick={handleSyncSePayNow}
                   disabled={isSyncingSePay}
-                  className="w-full mt-1 py-2 px-3 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] text-white font-bold flex items-center justify-center space-x-1.5 transition shadow-xs disabled:opacity-50"
+                  className="w-full mt-1 py-2 px-3 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] text-white font-bold flex items-center justify-center gap-1.5 transition shadow-xs disabled:opacity-50 whitespace-nowrap cursor-pointer"
                 >
                   <RefreshCw className={`w-3.5 h-3.5 ${isSyncingSePay ? 'animate-spin' : ''}`} />
                   <span>{isSyncingSePay ? 'Đang quét SePay API...' : 'Đồng bộ SePay real-time ngay'}</span>
                 </button>
               </div>
             )}
+          </div>
 
-            <div className="mt-4 pt-3 border-t border-slate-100">
-              <div className="text-[11px] font-bold text-slate-700 mb-2 flex items-center justify-between">
-                <span>Nhật ký Webhook SePay gần nhất</span>
-                <span className="text-slate-400 font-normal">{webhookLogs.length} lượt</span>
+          <div className="pt-3 border-t border-slate-100">
+            <div className="text-[11px] font-bold text-slate-700 mb-2 flex items-center justify-between">
+              <span>Nhật ký Webhook SePay gần nhất</span>
+              <span className="text-slate-400 font-normal whitespace-nowrap">{webhookLogs.length} lượt</span>
+            </div>
+            {webhookLogs.length === 0 ? (
+              <div className="text-[11px] text-slate-400 italic">
+                Chưa có request Webhook mới gửi về cổng /api/webhooks/sepay.
               </div>
-              {webhookLogs.length === 0 ? (
-                <div className="text-[11px] text-slate-400 italic">
-                  Chưa có request Webhook mới gửi về cổng /api/webhooks/sepay.
-                </div>
-              ) : (
-                <div className="space-y-1.5 max-h-40 overflow-y-auto">
-                  {webhookLogs.slice(0, 5).map((log, idx) => (
-                    <div
-                      key={`${log.receivedAt}-${idx}`}
-                      className="p-2 rounded-lg bg-slate-50 border border-slate-200/70 text-[11px]"
-                    >
-                      <div className="flex items-center justify-between font-semibold">
-                        <span
-                          className={
-                            log.outcome === 'confirmed'
-                              ? 'text-emerald-700'
-                              : log.outcome === 'disputed'
-                              ? 'text-purple-700'
-                              : log.outcome === 'unauthorized' || log.outcome === 'error'
-                              ? 'text-rose-600'
-                              : 'text-slate-600'
-                          }
-                        >
-                          {log.outcome === 'confirmed'
-                            ? '✓ Đã nhận'
+            ) : (
+              <div className="space-y-1.5 max-h-40 overflow-y-auto">
+                {webhookLogs.slice(0, 5).map((log, idx) => (
+                  <div
+                    key={`${log.receivedAt}-${idx}`}
+                    className="p-2 rounded-lg bg-slate-50 border border-slate-200/70 text-[11px]"
+                  >
+                    <div className="flex items-center justify-between gap-2 font-semibold">
+                      <span
+                        className={`truncate ${
+                          log.outcome === 'confirmed'
+                            ? 'text-emerald-700'
                             : log.outcome === 'disputed'
-                            ? '⚠ Lệch tiền'
-                            : log.outcome}
-                          {log.paymentCode ? ` • ${log.paymentCode}` : ''}
-                        </span>
-                        <span className="text-slate-400 font-mono">
-                          {log.transferAmount ? `${log.transferAmount.toLocaleString('vi-VN')}đ` : `HTTP ${log.httpStatus}`}
-                        </span>
-                      </div>
-                      <div className="flex items-center justify-between gap-2 mt-0.5 text-[10px] text-slate-500">
-                        <span className="truncate">{log.message}</span>
-                        <span className="text-slate-400 font-mono shrink-0">
-                          {formatVietnamDateTimeWithSeconds(log.receivedAt)}
-                        </span>
-                      </div>
+                            ? 'text-purple-700'
+                            : log.outcome === 'unauthorized' || log.outcome === 'error'
+                            ? 'text-rose-600'
+                            : 'text-slate-600'
+                        }`}
+                      >
+                        {log.outcome === 'confirmed'
+                          ? '✓ Đã nhận'
+                          : log.outcome === 'disputed'
+                          ? '⚠ Lệch tiền'
+                          : log.outcome}
+                        {log.paymentCode ? ` • ${log.paymentCode}` : ''}
+                      </span>
+                      <span className="text-slate-400 font-mono whitespace-nowrap shrink-0">
+                        {log.transferAmount ? `${log.transferAmount.toLocaleString('vi-VN')}đ` : `HTTP ${log.httpStatus}`}
+                      </span>
                     </div>
-                  ))}
-                </div>
-              )}
-            </div>
+                    <div className="flex items-center justify-between gap-2 mt-0.5 text-[10px] text-slate-500">
+                      <span className="truncate">{log.message}</span>
+                      <span className="text-slate-400 font-mono shrink-0 whitespace-nowrap">
+                        {formatVietnamDateTimeWithSeconds(log.receivedAt)}
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
+        </div>
 
-          {/* Widget 2: Phân quyền truy cập (Exact Mockup Match) */}
-          <div id="finance-permissions-section" className="bg-white rounded-2xl p-5 shadow-sm border border-slate-200/80">
-            <div className="flex items-center space-x-2 mb-4 pb-3 border-b border-slate-100">
-              <Shield className="w-4 h-4 text-[#078FE0]" />
-              <h4 className="text-sm font-bold text-[#0B1B55]">Phân quyền truy cập</h4>
-            </div>
-
-            <div className="space-y-3 text-xs">
-              <div className="flex items-center justify-between p-2 rounded-xl bg-slate-50">
-                <div className="flex items-center space-x-2">
-                  <span className="text-amber-500">👑</span>
-                  <span className="font-semibold text-slate-800">Ban Chủ nhiệm</span>
-                </div>
-                <span className="px-2 py-0.5 rounded bg-blue-50 text-[#078FE0] font-bold text-[10px]">
-                  Xem báo cáo
-                </span>
+        {/* Card 2: Phân quyền truy cập */}
+        <div
+          id="finance-permissions-section"
+          className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-[0_2px_12px_rgba(0,0,0,0.04)] flex flex-col gap-4"
+        >
+          <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-100">
+            <div className="flex items-center gap-2 min-w-0">
+              <div className="w-8 h-8 rounded-full border border-sky-200 bg-[#F0F9FF] text-[#0284C7] flex items-center justify-center shrink-0">
+                <Shield className="w-4 h-4" />
               </div>
-
-              <div className="flex items-center justify-between p-2 rounded-xl bg-slate-50">
-                <div className="flex items-center space-x-2">
-                  <span className="text-blue-500">👥</span>
-                  <span className="font-semibold text-slate-800">Trưởng / Phó ban Nhân sự</span>
-                </div>
-                <span className="px-2 py-0.5 rounded bg-blue-50 text-[#078FE0] font-bold text-[10px]">
-                  Xem sổ quỹ
-                </span>
-              </div>
-
-              <div className="flex items-center justify-between p-2 rounded-xl bg-slate-50">
-                <div className="flex items-center space-x-2">
-                  <span className="text-purple-500">📋</span>
-                  <span className="font-semibold text-slate-800">Nhân sự được ủy quyền</span>
-                </div>
-                <span className="px-2 py-0.5 rounded bg-purple-50 text-purple-700 font-bold text-[10px]">
-                  Theo phạm vi
-                </span>
-              </div>
-
-              <div className="flex items-center justify-between p-2 rounded-xl bg-slate-50">
-                <div className="flex items-center space-x-2">
-                  <span className="text-slate-400">👤</span>
-                  <span className="font-semibold text-slate-800">Thành viên</span>
-                </div>
-                <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-600 font-medium text-[10px]">
-                  Chỉ xem khoản của mình
-                </span>
-              </div>
-            </div>
-          </div>
-
-          {/* Pending Expenses & Approval Widget */}
-          <div className="bg-white rounded-2xl p-5 shadow-sm border border-slate-200/80">
-            <div className="flex items-center justify-between mb-4 pb-3 border-b border-slate-100">
-              <h4 className="text-sm font-bold text-[#0B1B55] flex items-center space-x-2">
-                <FileCheck className="w-4 h-4 text-amber-600" />
-                <span>Đề xuất chi chờ duyệt</span>
+              <h4 className="text-sm font-extrabold text-[#061651] whitespace-nowrap">
+                Phân quyền truy cập
               </h4>
-              <span className="text-[10px] font-bold bg-amber-50 text-amber-600 px-2 py-0.5 rounded-full">
-                {expenses.filter((e) => e.status === 'pending').length} chờ
+            </div>
+            <span className="text-[11px] font-bold text-[#0284C7] bg-[#F0F9FF] px-2.5 py-0.5 rounded-full border border-sky-200/70 whitespace-nowrap shrink-0">
+              RBAC iSSAC
+            </span>
+          </div>
+
+          <div className="space-y-2.5 text-xs flex-1">
+            <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-slate-50/90 border border-slate-100">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="text-amber-500 shrink-0">👑</span>
+                <span className="font-semibold text-slate-800 whitespace-nowrap">Ban Chủ nhiệm</span>
+              </div>
+              <span className="px-2.5 py-1 rounded-lg bg-[#F0F9FF] text-[#0284C7] border border-sky-200/70 font-bold text-[11px] whitespace-nowrap shrink-0">
+                Xem báo cáo
               </span>
             </div>
 
-            <div className="space-y-3">
-              {expenses.filter((e) => e.status === 'pending').length === 0 ? (
-                <div className="text-center py-4 text-xs text-slate-400">
-                  Không có đề xuất chi nào đang chờ duyệt.
-                </div>
-              ) : (
-                expenses
-                  .filter((e) => e.status === 'pending')
-                  .map((exp) => (
-                    <div
-                      key={exp.id}
-                      className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 text-xs space-y-2"
-                    >
-                      <div className="flex items-center justify-between">
-                        <span className="font-bold text-slate-900">{exp.reason}</span>
-                        <span className="font-mono font-bold text-rose-600">
-                          -{exp.amount.toLocaleString('vi-VN')}đ
-                        </span>
-                      </div>
-                      <div className="text-slate-500 text-[11px]">
-                        Người tạo: {exp.creatorName} • Chi cho: {exp.recipient}
-                      </div>
-                      <div className="pt-1 flex items-center justify-end space-x-2">
-                        <button
-                          onClick={() => handleApproveExpense(exp)}
-                          className="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[10px] flex items-center space-x-1"
-                        >
-                          <Check className="w-3 h-3" />
-                          <span>Duyệt chi</span>
-                        </button>
-                      </div>
-                    </div>
-                  ))
-              )}
+            <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-slate-50/90 border border-slate-100">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="text-blue-500 shrink-0">👥</span>
+                <span className="font-semibold text-slate-800 whitespace-nowrap">Ban Nhân sự</span>
+              </div>
+              <span className="px-2.5 py-1 rounded-lg bg-[#F0F9FF] text-[#0284C7] border border-sky-200/70 font-bold text-[11px] whitespace-nowrap shrink-0">
+                Xem sổ quỹ
+              </span>
             </div>
+
+            <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-slate-50/90 border border-slate-100">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="text-purple-500 shrink-0">📋</span>
+                <span className="font-semibold text-slate-800 whitespace-nowrap">Nhân sự ủy quyền</span>
+              </div>
+              <span className="px-2.5 py-1 rounded-lg bg-[#FAF5FF] text-[#9333EA] border border-purple-200/70 font-bold text-[11px] whitespace-nowrap shrink-0">
+                Theo phạm vi
+              </span>
+            </div>
+
+            <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-slate-50/90 border border-slate-100">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="text-slate-400 shrink-0">👤</span>
+                <span className="font-semibold text-slate-800 whitespace-nowrap">Thành viên</span>
+              </div>
+              <span className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600 border border-slate-200/70 font-semibold text-[11px] whitespace-nowrap shrink-0">
+                Chỉ xem khoản của mình
+              </span>
+            </div>
+          </div>
+        </div>
+
+        {/* Card 3: Đề xuất chi chờ duyệt */}
+        <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-[0_2px_12px_rgba(0,0,0,0.04)] flex flex-col gap-4">
+          <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-100">
+            <div className="flex items-center gap-2 min-w-0">
+              <div className="w-8 h-8 rounded-full border border-amber-200 bg-[#FFFBEB] text-[#D97706] flex items-center justify-center shrink-0">
+                <FileCheck className="w-4 h-4" />
+              </div>
+              <h4 className="text-sm font-extrabold text-[#061651] whitespace-nowrap">
+                Đề xuất chi chờ duyệt
+              </h4>
+            </div>
+            <span className="text-[11px] font-bold bg-[#FFFBEB] text-[#D97706] border border-amber-200/70 px-2.5 py-0.5 rounded-full whitespace-nowrap shrink-0">
+              {expenses.filter((e) => e.status === 'pending').length} chờ
+            </span>
+          </div>
+
+          <div className="space-y-3 flex-1 flex flex-col">
+            {expenses.filter((e) => e.status === 'pending').length === 0 ? (
+              <div className="flex-1 flex flex-col items-center justify-center py-6 text-center text-xs text-slate-400 bg-slate-50/60 rounded-xl border border-dashed border-slate-200/80">
+                <FileCheck className="w-6 h-6 text-slate-300 mb-1.5" />
+                <span>Không có đề xuất chi nào đang chờ duyệt.</span>
+              </div>
+            ) : (
+              expenses
+                .filter((e) => e.status === 'pending')
+                .map((exp) => (
+                  <div
+                    key={exp.id}
+                    className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 text-xs space-y-2"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-bold text-[#061651]">{exp.reason}</span>
+                      <span className="font-mono font-bold text-rose-600 whitespace-nowrap shrink-0">
+                        -{exp.amount.toLocaleString('vi-VN')}đ
+                      </span>
+                    </div>
+                    <div className="text-slate-500 text-[11px]">
+                      Người tạo: {exp.creatorName} • Chi cho: {exp.recipient}
+                    </div>
+                    <div className="pt-1 flex items-center justify-end">
+                      <button
+                        type="button"
+                        onClick={() => handleApproveExpense(exp)}
+                        className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] flex items-center gap-1 whitespace-nowrap cursor-pointer"
+                      >
+                        <Check className="w-3.5 h-3.5" />
+                        <span>Duyệt chi</span>
+                      </button>
+                    </div>
+                  </div>
+                ))
+            )}
           </div>
         </div>
       </div>
@@ -2061,76 +2149,6 @@ export default function FinanceView() {
                 Đóng báo cáo
               </button>
             </div>
-          </div>
-        </div>
-      )}
-
-      {/* ======================================================== */}
-      {/* MODAL: SIMULATE SEPAY WEBHOOK                            */}
-      {/* ======================================================== */}
-      {showSimulateModal && (
-        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-slate-200">
-            <h3 className="text-lg font-bold text-[#0B1B55] mb-2">Giả lập Webhook SePay</h3>
-            <p className="text-xs text-slate-500 mb-4">
-              Công cụ thử nghiệm: Phát sinh một gói tin Webhook HMAC-SHA256 chuẩn để kiểm thử quy trình xác nhận tự động.
-            </p>
-            <form onSubmit={handleSimulateWebhook} className="space-y-4 text-xs">
-              <div>
-                <label className="block font-bold text-slate-700 mb-1">Mã thanh toán (Payment Code)</label>
-                <input
-                  type="text"
-                  required
-                  value={simulateForm.paymentCode}
-                  onChange={(e) =>
-                    setSimulateForm({ ...simulateForm, paymentCode: e.target.value })
-                  }
-                  placeholder="ISSAC8F3K9P2A"
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 font-mono text-xs uppercase"
-                />
-              </div>
-
-              <div>
-                <label className="block font-bold text-slate-700 mb-1">Số tiền chuyển (VNĐ)</label>
-                <input
-                  type="number"
-                  required
-                  value={simulateForm.amount}
-                  onChange={(e) =>
-                    setSimulateForm({ ...simulateForm, amount: Number(e.target.value) })
-                  }
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 font-bold text-xs"
-                />
-              </div>
-
-              <div>
-                <label className="block font-bold text-slate-700 mb-1">Nội dung SMS/Chuyển khoản</label>
-                <input
-                  type="text"
-                  value={simulateForm.content}
-                  onChange={(e) =>
-                    setSimulateForm({ ...simulateForm, content: e.target.value })
-                  }
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs"
-                />
-              </div>
-
-              <div className="pt-3 flex items-center justify-end space-x-2">
-                <button
-                  type="button"
-                  onClick={() => setShowSimulateModal(false)}
-                  className="px-4 py-2 rounded-xl border border-slate-200 text-slate-600 font-bold"
-                >
-                  Hủy
-                </button>
-                <button
-                  type="submit"
-                  className="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-bold"
-                >
-                  Phát Webhook thử nghiệm
-                </button>
-              </div>
-            </form>
           </div>
         </div>
       )}
