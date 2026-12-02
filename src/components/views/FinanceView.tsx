@@ -22,6 +22,7 @@ import {
   FileCheck,
   Eye,
   ExternalLink,
+  ChevronLeft,
   ChevronRight,
   Calendar,
   BookOpen,
@@ -37,6 +38,13 @@ import {
 import { useAuth } from '@/lib/auth/AuthContext'
 import { createClient as createSupabaseBrowserClient } from '@/lib/supabase/client'
 import { useClub } from '@/lib/context/ClubContext'
+import {
+  buildCampaignTrackingSummary,
+  formatUnpaidCopyText,
+  normalizeMemberText,
+  type PaidTrackingItem,
+  type UnpaidTrackingItem,
+} from '@/lib/finance/memberTracking'
 import { formatVietnamDateTimeWithSeconds } from '@/lib/vietnamTime'
 import type {
   ExpenseRequest,
@@ -64,7 +72,7 @@ function toCampaignSlug(input: string): string {
 
 export default function FinanceView() {
   const { currentUser } = useAuth()
-  const { events: clubEvents } = useClub()
+  const { members: clubMembers, events: clubEvents } = useClub()
 
   // State
   const [activeTab, setActiveTab] = useState<
@@ -73,7 +81,11 @@ export default function FinanceView() {
   const [filterType, setFilterType] = useState<string>('all')
   const [searchTerm, setSearchTerm] = useState<string>('')
   const [paidCampaignFilter, setPaidCampaignFilter] = useState<string>('all')
+  const [paidStatusFilter, setPaidStatusFilter] = useState<'all' | 'paid' | 'unpaid'>('all')
+  const [paidDeptFilter, setPaidDeptFilter] = useState<string>('all')
   const [paidSearchTerm, setPaidSearchTerm] = useState<string>('')
+  const [trackingPage, setTrackingPage] = useState<number>(1)
+  const [trackingPageSize, setTrackingPageSize] = useState<number>(20)
   const [isLoading, setIsLoading] = useState(true)
   const [isSubmittingAction, setIsSubmittingAction] = useState(false)
 
@@ -675,25 +687,96 @@ export default function FinanceView() {
   const visibleCampaigns =
     activeTab === 'events' ? campaigns.filter(isEventCampaign) : campaigns
 
-  const filteredPaidMembers = paidMemberRecords.filter((item) => {
-    if (activeTab === 'events') {
-      const matchedCamp = campaigns.find((c) => c.id === item.campaignId)
-      const looksLikeEvent = matchedCamp
-        ? isEventCampaign(matchedCamp)
-        : item.campaignTitle.toLowerCase().includes('sự kiện') ||
-          item.campaignTitle.toLowerCase().includes('first meeting')
-      if (!looksLikeEvent) return false
-    }
-    if (paidCampaignFilter !== 'all' && item.campaignId !== paidCampaignFilter) {
+  const trackingSummary = buildCampaignTrackingSummary({
+    clubMembers,
+    paidRecords: paidMemberRecords,
+    campaigns,
+    activeIntents: [...disputedIntents, ...pendingIntents],
+    activeTab,
+    selectedCampaignId: paidCampaignFilter,
+    isEventCampaign,
+  })
+
+  const normalizedTrackingSearch = normalizeMemberText(paidSearchTerm)
+
+  const filteredPaidRows: PaidTrackingItem[] = trackingSummary.scopedPaidRecords.filter((item) => {
+    if (paidDeptFilter !== 'all' && item.departmentSlug !== paidDeptFilter) {
       return false
     }
-    if (paidSearchTerm.trim()) {
-      const q = paidSearchTerm.toLowerCase().trim()
-      const text = `${item.fullName} ${item.studentId} ${item.memberCode} ${item.campaignTitle} ${item.paymentCode} ${item.sepayTransactionId}`.toLowerCase()
-      if (!text.includes(q)) return false
+    if (normalizedTrackingSearch) {
+      const text = normalizeMemberText(
+        `${item.fullName} ${item.studentId} ${item.memberCode} ${item.departmentName || ''} ${item.campaignTitle} ${item.paymentCode} ${item.sepayTransactionId}`
+      )
+      if (!text.includes(normalizedTrackingSearch)) return false
     }
     return true
   })
+
+  const filteredUnpaidRows: UnpaidTrackingItem[] = trackingSummary.unpaidMembers.filter((item) => {
+    if (paidDeptFilter !== 'all' && item.departmentSlug !== paidDeptFilter) {
+      return false
+    }
+    if (normalizedTrackingSearch) {
+      const text = normalizeMemberText(
+        `${item.fullName} ${item.studentId} ${item.memberCode} ${item.departmentName} ${item.position} ${item.phone || ''} ${item.allMissingTitles.join(' ')} ${item.pendingPaymentCode || ''} ${item.statusLabel}`
+      )
+      if (!text.includes(normalizedTrackingSearch)) return false
+    }
+    return true
+  })
+
+  type UnifiedTrackingRow =
+    | { kind: 'paid'; item: PaidTrackingItem }
+    | { kind: 'unpaid'; item: UnpaidTrackingItem }
+
+  const displayedTrackingRows: UnifiedTrackingRow[] =
+    paidStatusFilter === 'paid'
+      ? filteredPaidRows.map((item) => ({ kind: 'paid', item }))
+      : paidStatusFilter === 'unpaid'
+      ? filteredUnpaidRows.map((item) => ({ kind: 'unpaid', item }))
+      : [
+          ...filteredPaidRows.map((item) => ({ kind: 'paid' as const, item })),
+          ...filteredUnpaidRows.map((item) => ({ kind: 'unpaid' as const, item })),
+        ]
+
+  const trackingTotalPages =
+    trackingPageSize === 0
+      ? 1
+      : Math.max(1, Math.ceil(displayedTrackingRows.length / trackingPageSize))
+  const safeTrackingPage = Math.min(trackingPage, trackingTotalPages)
+  const trackingStartIdx = trackingPageSize === 0 ? 0 : (safeTrackingPage - 1) * trackingPageSize
+  const paginatedTrackingRows =
+    trackingPageSize === 0
+      ? displayedTrackingRows
+      : displayedTrackingRows.slice(trackingStartIdx, trackingStartIdx + trackingPageSize)
+
+  const selectedTrackingCampaign =
+    paidCampaignFilter !== 'all'
+      ? campaigns.find((c) => c.id === paidCampaignFilter) || null
+      : trackingSummary.targetCampaigns.length === 1
+      ? trackingSummary.targetCampaigns[0]
+      : null
+
+  const trackingProgressPercent =
+    trackingSummary.totalRosterCount > 0
+      ? Math.min(
+          100,
+          Math.round((trackingSummary.rosterPaidCount / trackingSummary.totalRosterCount) * 100)
+        )
+      : 0
+
+  const handleCopyUnpaidList = () => {
+    const campaignLabel =
+      selectedTrackingCampaign?.title ||
+      (activeTab === 'events' ? 'Chiến dịch sự kiện' : 'Tất cả chiến dịch đang mở')
+    const text = formatUnpaidCopyText(filteredUnpaidRows, campaignLabel)
+    if (typeof navigator !== 'undefined' && navigator.clipboard) {
+      void navigator.clipboard.writeText(text)
+    }
+    setActionMessage(
+      `Đã sao chép danh sách ${filteredUnpaidRows.length} thành viên chưa đóng (${campaignLabel}) vào bộ nhớ tạm.`
+    )
+  }
 
   // Hash info of last entry for footer
   const lastEntry = ledgerEntries.length > 0 ? ledgerEntries[ledgerEntries.length - 1] : null
@@ -874,6 +957,9 @@ export default function FinanceView() {
                 type="button"
                 onClick={() => {
                   setActiveTab(tab.id)
+                  if (tab.id === 'fund' || tab.id === 'events') {
+                    setTrackingPage(1)
+                  }
                   if (tab.id === 'audit') {
                     void handleVerifyLedger()
                   } else if (tab.targetId) {
@@ -904,8 +990,11 @@ export default function FinanceView() {
 
         <div className="text-xs text-slate-500 font-medium whitespace-nowrap flex items-center gap-1.5 self-end sm:self-auto px-1">
           <span>Hiển thị:</span>
-          <strong className="text-[#061651] font-bold">{filteredPaidMembers.length}</strong>
-          <span>đã nhận</span>
+          <strong className="text-[#061651] font-bold">{filteredPaidRows.length}</strong>
+          <span>đã đóng</span>
+          <span className="text-slate-300">•</span>
+          <strong className="text-[#D97706] font-bold">{filteredUnpaidRows.length}</strong>
+          <span>chưa đóng</span>
           <span className="text-slate-300">•</span>
           <strong className="text-[#061651] font-bold">{filteredEntries.length}</strong>
           <span>bút toán</span>
@@ -1037,10 +1126,11 @@ export default function FinanceView() {
       )}
 
       {/* ======================================================== */}
-      {/* 4. PAID MEMBERS LIST CARD (FULL WIDTH - STYLE 3 MATCH)   */}
+      {/* 4. PAID & UNPAID MEMBERS TRACKING CARD (STYLE 3 MATCH)   */}
       {/* ======================================================== */}
       <div className="bg-white rounded-2xl border border-slate-200/80 shadow-[0_2px_12px_rgba(0,0,0,0.04)] p-4 sm:p-5 space-y-4">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        {/* Header & Primary Filters */}
+        <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-10 h-10 rounded-full border border-emerald-300/70 bg-[#F0FDF4] text-[#16A34A] flex items-center justify-center shrink-0">
               <CheckCircle2 className="w-5 h-5" />
@@ -1048,22 +1138,30 @@ export default function FinanceView() {
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
                 <h3 className="text-base sm:text-[17px] font-extrabold text-[#061651] leading-tight">
-                  Danh sách thành viên đã đóng quỹ thành công
+                  Theo dõi thành viên đóng quỹ &amp; sự kiện
                 </h3>
                 <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[#F0FDF4] text-[#16A34A] border border-emerald-200 whitespace-nowrap shrink-0">
-                  {filteredPaidMembers.length} đã nhận
+                  {filteredPaidRows.length} đã đóng
+                </span>
+                <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-50 text-rose-600 border border-rose-200 whitespace-nowrap shrink-0">
+                  {filteredUnpaidRows.length} chưa đóng
                 </span>
               </div>
               <p className="text-xs text-[#64748B] mt-0.5">
-                Cập nhật real-time khi SePay xác nhận tiền vào hoặc sau khi đối soát điều chỉnh.
+                {selectedTrackingCampaign
+                  ? `Chiến dịch "${selectedTrackingCampaign.title}" (${selectedTrackingCampaign.defaultAmount.toLocaleString('vi-VN')}đ) • Đối chiếu real-time với ${trackingSummary.totalRosterCount} thành viên CLB.`
+                  : `Cập nhật real-time khi SePay xác nhận tiền vào và tự động đối chiếu ${trackingSummary.totalRosterCount} thành viên CLB chưa hoàn thành.`}
               </p>
             </div>
           </div>
 
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 shrink-0">
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 shrink-0">
             <select
               value={paidCampaignFilter}
-              onChange={(e) => setPaidCampaignFilter(e.target.value)}
+              onChange={(e) => {
+                setPaidCampaignFilter(e.target.value)
+                setTrackingPage(1)
+              }}
               className="px-3.5 py-2 rounded-full border border-slate-200 text-xs font-bold text-[#061651] bg-white focus:border-[#0284C7] focus:ring-1 focus:ring-[#0284C7]/20 focus:outline-none whitespace-nowrap shadow-2xs"
             >
               <option value="all">Tất cả chiến dịch</option>
@@ -1074,19 +1172,40 @@ export default function FinanceView() {
               ))}
             </select>
 
-            <div className="relative w-full sm:w-64">
+            <select
+              value={paidDeptFilter}
+              onChange={(e) => {
+                setPaidDeptFilter(e.target.value)
+                setTrackingPage(1)
+              }}
+              className="px-3.5 py-2 rounded-full border border-slate-200 text-xs font-bold text-[#061651] bg-white focus:border-[#0284C7] focus:ring-1 focus:ring-[#0284C7]/20 focus:outline-none whitespace-nowrap shadow-2xs"
+            >
+              <option value="all">Tất cả ban</option>
+              <option value="bcn">Ban Chủ nhiệm</option>
+              <option value="truyen-thong">Ban Truyền thông</option>
+              <option value="tu-van">Ban Tư vấn</option>
+              <option value="nhan-su">Ban Nhân sự</option>
+            </select>
+
+            <div className="relative w-full sm:w-56">
               <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
                 value={paidSearchTerm}
-                onChange={(e) => setPaidSearchTerm(e.target.value)}
+                onChange={(e) => {
+                  setPaidSearchTerm(e.target.value)
+                  setTrackingPage(1)
+                }}
                 placeholder="Tìm tên, MSSV, mã..."
                 className="w-full pl-9 pr-8 py-2 bg-white border border-slate-200 rounded-full text-xs font-medium text-slate-900 placeholder-slate-400 focus:outline-none focus:border-[#0284C7] focus:ring-1 focus:ring-[#0284C7]/20 transition shadow-2xs"
               />
               {paidSearchTerm && (
                 <button
                   type="button"
-                  onClick={() => setPaidSearchTerm('')}
+                  onClick={() => {
+                    setPaidSearchTerm('')
+                    setTrackingPage(1)
+                  }}
                   className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
                 >
                   <X className="w-3.5 h-3.5" />
@@ -1096,9 +1215,97 @@ export default function FinanceView() {
           </div>
         </div>
 
-        {filteredPaidMembers.length === 0 ? (
+        {/* Campaign Completion Progress Strip */}
+        {selectedTrackingCampaign && trackingSummary.totalRosterCount > 0 && (
+          <div className="px-4 py-2.5 rounded-xl bg-slate-50/90 border border-slate-200/70 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs">
+            <div className="flex flex-wrap items-center gap-2 text-slate-600">
+              <span>Tiến độ hoàn thành</span>
+              <strong className="text-[#061651]">"{selectedTrackingCampaign.title}":</strong>
+              <span className="font-bold text-[#16A34A] whitespace-nowrap">
+                {trackingSummary.rosterPaidCount} / {trackingSummary.totalRosterCount} thành viên ({trackingProgressPercent}%)
+              </span>
+              <span className="text-slate-300">•</span>
+              <span className="font-semibold text-rose-600 whitespace-nowrap">
+                Còn {trackingSummary.unpaidMembers.length} chưa đóng
+              </span>
+            </div>
+            <div className="w-full sm:w-64 h-2 rounded-full bg-slate-200 overflow-hidden shrink-0">
+              <div
+                className="h-full bg-[#16A34A] rounded-full transition-all duration-300"
+                style={{ width: `${trackingProgressPercent}%` }}
+              />
+            </div>
+          </div>
+        )}
+
+        {/* Status Subtabs Strip & Quick Copy Action (MembersView Style 3) */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pt-0.5">
+          <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto max-w-full pb-1 sm:pb-0">
+            {[
+              {
+                id: 'all' as const,
+                label: 'Tất cả',
+                count: filteredPaidRows.length + filteredUnpaidRows.length,
+                activeClass: 'bg-[#0284C7] text-white font-bold shadow-xs',
+              },
+              {
+                id: 'paid' as const,
+                label: 'Đã đóng',
+                count: filteredPaidRows.length,
+                activeClass: 'bg-[#16A34A] text-white font-bold shadow-xs',
+              },
+              {
+                id: 'unpaid' as const,
+                label: 'Chưa đóng',
+                count: filteredUnpaidRows.length,
+                activeClass: 'bg-rose-600 text-white font-bold shadow-xs',
+              },
+            ].map((statusTab) => {
+              const isSelected = paidStatusFilter === statusTab.id
+              return (
+                <button
+                  key={statusTab.id}
+                  type="button"
+                  onClick={() => {
+                    setPaidStatusFilter(statusTab.id)
+                    setTrackingPage(1)
+                  }}
+                  className={`px-3 sm:px-3.5 py-1.5 rounded-full text-xs transition-all whitespace-nowrap flex items-center gap-1.5 flex-shrink-0 cursor-pointer ${
+                    isSelected
+                      ? statusTab.activeClass
+                      : 'bg-slate-100 text-slate-700 hover:bg-slate-200/80 font-medium'
+                  }`}
+                >
+                  <span>{statusTab.label}</span>
+                  <span
+                    className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${
+                      isSelected ? 'bg-white/20 text-white' : 'bg-slate-200/90 text-slate-700'
+                    }`}
+                  >
+                    {statusTab.count}
+                  </span>
+                </button>
+              )
+            })}
+          </div>
+
+          {filteredUnpaidRows.length > 0 && (
+            <button
+              type="button"
+              onClick={handleCopyUnpaidList}
+              className="px-3.5 py-1.5 rounded-full bg-[#FFFBEB] hover:bg-amber-100/80 text-[#B45309] border border-amber-300/80 text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap transition shadow-2xs self-end sm:self-auto cursor-pointer"
+              title="Sao chép danh sách thành viên chưa đóng để gửi nhắc trên nhóm CLB"
+            >
+              <Copy className="w-3.5 h-3.5 shrink-0" />
+              <span>Copy DS chưa đóng ({filteredUnpaidRows.length})</span>
+            </button>
+          )}
+        </div>
+
+        {/* Table */}
+        {displayedTrackingRows.length === 0 ? (
           <div className="rounded-xl border border-slate-200/80 bg-slate-50/50 py-12 text-center text-xs text-slate-400">
-            Chưa có giao dịch đóng quỹ thành công nào khớp bộ lọc.
+            Không có thành viên nào khớp bộ lọc hiện tại.
           </div>
         ) : (
           <div className="rounded-xl overflow-hidden border border-slate-200/90 shadow-2xs">
@@ -1109,17 +1316,17 @@ export default function FinanceView() {
                     <th className="py-3 px-3 w-[56px] text-center font-bold text-sky-100 whitespace-nowrap">
                       #
                     </th>
-                    <th className="py-3 px-4 min-w-[240px] font-bold text-white whitespace-nowrap">
+                    <th className="py-3 px-4 min-w-[250px] font-bold text-white whitespace-nowrap">
                       Thành viên
                     </th>
                     <th className="py-3 px-4 min-w-[180px] font-bold text-white whitespace-nowrap">
                       Chiến dịch / Khoản thu
                     </th>
-                    <th className="py-3 px-4 text-right w-[130px] font-bold text-white whitespace-nowrap">
-                      Đã nhận
+                    <th className="py-3 px-4 text-right w-[135px] font-bold text-white whitespace-nowrap">
+                      Số tiền
                     </th>
-                    <th className="py-3 px-4 min-w-[165px] font-bold text-white whitespace-nowrap">
-                      Mã giao dịch
+                    <th className="py-3 px-4 min-w-[175px] font-bold text-white whitespace-nowrap">
+                      Mã giao dịch / Liên hệ
                     </th>
                     <th className="py-3 px-4 min-w-[170px] font-bold text-sky-100 whitespace-nowrap">
                       Thời gian
@@ -1130,62 +1337,238 @@ export default function FinanceView() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 bg-white">
-                  {filteredPaidMembers.map((item, index) => {
-                    const hasStudent = Boolean(item.studentId && item.studentId !== '-')
-                    const hasMember = Boolean(item.memberCode && item.memberCode !== '-')
-                    const idLine =
-                      hasStudent && hasMember && item.studentId !== item.memberCode
-                        ? `MSSV: ${item.studentId} • ${item.memberCode}`
-                        : hasStudent
-                        ? `MSSV: ${item.studentId}`
-                        : item.memberCode
+                  {paginatedTrackingRows.map((row, index) => {
+                    const rowNumber = trackingStartIdx + index + 1
+                    if (row.kind === 'paid') {
+                      const item = row.item
+                      const hasStudent = Boolean(item.studentId && item.studentId !== '-')
+                      const hasMember = Boolean(item.memberCode && item.memberCode !== '-')
+                      const idPart =
+                        hasStudent && hasMember && item.studentId !== item.memberCode
+                          ? `MSSV: ${item.studentId} • ${item.memberCode}`
+                          : hasStudent
+                          ? `MSSV: ${item.studentId}`
+                          : item.memberCode
+                      const subLine = item.departmentName ? `${idPart} • ${item.departmentName}` : idPart
+                      return (
+                        <tr
+                          key={item.key}
+                          className="hover:bg-blue-50/20 transition-colors divide-x divide-slate-100"
+                        >
+                          <td className="py-3 px-3 text-center font-mono text-xs font-medium text-slate-400 align-middle whitespace-nowrap">
+                            {rowNumber}
+                          </td>
+                          <td className="py-3 px-4 align-middle whitespace-nowrap">
+                            <div className="flex items-center gap-3 whitespace-nowrap">
+                              <div className="w-8 h-8 rounded-full bg-[#F0F9FF] text-[#0284C7] border border-sky-200/80 font-bold flex items-center justify-center text-xs shrink-0 shadow-2xs overflow-hidden">
+                                {item.avatarUrl ? (
+                                  <img
+                                    src={item.avatarUrl}
+                                    alt={item.fullName}
+                                    className="w-full h-full object-cover"
+                                  />
+                                ) : (
+                                  <span>{item.fullName.charAt(0).toUpperCase()}</span>
+                                )}
+                              </div>
+                              <div className="min-w-0">
+                                <div className="font-bold text-[#061651] text-xs sm:text-[13.5px] leading-tight whitespace-nowrap">
+                                  {item.fullName}
+                                </div>
+                                <div className="text-[11px] text-slate-500 font-mono mt-0.5 whitespace-nowrap">
+                                  {subLine}
+                                </div>
+                              </div>
+                            </div>
+                          </td>
+                          <td className="py-3 px-4 font-medium text-slate-700 align-middle whitespace-nowrap">
+                            {item.campaignTitle}
+                          </td>
+                          <td className="py-3 px-4 text-right font-extrabold text-[#16A34A] align-middle whitespace-nowrap">
+                            +{item.amount.toLocaleString('vi-VN')}đ
+                          </td>
+                          <td className="py-3 px-4 font-mono text-[11px] align-middle whitespace-nowrap">
+                            <div className="font-semibold text-[#061651]">{item.paymentCode}</div>
+                            <div className="text-slate-400">{item.sepayTransactionId}</div>
+                          </td>
+                          <td className="py-3 px-4 text-xs text-slate-600 align-middle whitespace-nowrap">
+                            {item.paidAt}
+                          </td>
+                          <td className="py-3 px-4 text-center align-middle whitespace-nowrap">
+                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-[#F0FDF4] text-[#16A34A] border border-emerald-200 whitespace-nowrap">
+                              <CheckCircle2 className="w-3 h-3 shrink-0" />
+                              <span>{item.sourceLabel}</span>
+                            </span>
+                          </td>
+                        </tr>
+                      )
+                    }
+
+                    const unpaid = row.item
+                    const hasStudent = Boolean(unpaid.studentId && unpaid.studentId !== '-')
+                    const idPart = hasStudent
+                      ? `MSSV: ${unpaid.studentId}`
+                      : unpaid.memberCode
+                    const subLine = `${idPart} • ${unpaid.departmentName}`
+                    const remainingSecs = unpaid.pendingExpiresAt
+                      ? Math.max(
+                          0,
+                          Math.floor((new Date(unpaid.pendingExpiresAt).getTime() - nowMs) / 1000)
+                        )
+                      : 0
+                    const remMin = String(Math.floor(remainingSecs / 60)).padStart(2, '0')
+                    const remSec = String(remainingSecs % 60).padStart(2, '0')
+                    const isSingleCampaignTitle = unpaid.allMissingTitles.length <= 1
+
                     return (
                       <tr
-                        key={item.key}
-                        className="hover:bg-blue-50/20 transition-colors divide-x divide-slate-100"
+                        key={unpaid.key}
+                        className="hover:bg-amber-50/25 transition-colors divide-x divide-slate-100 bg-slate-50/30"
                       >
                         <td className="py-3 px-3 text-center font-mono text-xs font-medium text-slate-400 align-middle whitespace-nowrap">
-                          {index + 1}
+                          {rowNumber}
                         </td>
                         <td className="py-3 px-4 align-middle whitespace-nowrap">
                           <div className="flex items-center gap-3 whitespace-nowrap">
-                            <div className="w-8 h-8 rounded-full bg-[#F0F9FF] text-[#0284C7] border border-sky-200/80 font-bold flex items-center justify-center text-xs shrink-0 shadow-2xs">
-                              {item.fullName.charAt(0).toUpperCase()}
+                            <div className="w-8 h-8 rounded-full bg-slate-100 text-slate-600 border border-slate-200 font-bold flex items-center justify-center text-xs shrink-0 shadow-2xs overflow-hidden">
+                              {unpaid.avatarUrl ? (
+                                <img
+                                  src={unpaid.avatarUrl}
+                                  alt={unpaid.fullName}
+                                  className="w-full h-full object-cover"
+                                />
+                              ) : (
+                                <span>{unpaid.fullName.charAt(0).toUpperCase()}</span>
+                              )}
                             </div>
                             <div className="min-w-0">
                               <div className="font-bold text-[#061651] text-xs sm:text-[13.5px] leading-tight whitespace-nowrap">
-                                {item.fullName}
+                                {unpaid.fullName}
                               </div>
                               <div className="text-[11px] text-slate-500 font-mono mt-0.5 whitespace-nowrap">
-                                {idLine}
+                                {subLine}
                               </div>
                             </div>
                           </div>
                         </td>
-                        <td className="py-3 px-4 font-medium text-slate-700 align-middle whitespace-nowrap">
-                          {item.campaignTitle}
+                        <td
+                          className={`py-3 px-4 font-medium text-slate-600 align-middle ${
+                            isSingleCampaignTitle ? 'whitespace-nowrap' : 'max-w-[260px] truncate'
+                          }`}
+                          title={unpaid.allMissingTitles.join(', ')}
+                        >
+                          {unpaid.campaignTitle}
                         </td>
-                        <td className="py-3 px-4 text-right font-extrabold text-[#16A34A] align-middle whitespace-nowrap">
-                          +{item.amount.toLocaleString('vi-VN')}đ
+                        <td className="py-3 px-4 text-right font-bold text-[#D97706] align-middle whitespace-nowrap">
+                          {unpaid.amountDue > 0
+                            ? `${unpaid.amountDue.toLocaleString('vi-VN')}đ`
+                            : '—'}
                         </td>
-                        <td className="py-3 px-4 font-mono text-[11px] align-middle whitespace-nowrap">
-                          <div className="font-semibold text-[#061651]">{item.paymentCode}</div>
-                          <div className="text-slate-400">{item.sepayTransactionId}</div>
+                        <td className="py-3 px-4 text-[11px] align-middle whitespace-nowrap">
+                          {unpaid.pendingPaymentCode ? (
+                            <div className="font-mono">
+                              <div className="font-semibold text-[#061651]">
+                                {unpaid.pendingPaymentCode}
+                              </div>
+                              <div className="text-amber-600">Đang chờ chuyển khoản</div>
+                            </div>
+                          ) : unpaid.phone ? (
+                            <div>
+                              <div className="font-mono font-semibold text-slate-700">
+                                SĐT: {unpaid.phone}
+                              </div>
+                              <div className="text-slate-400">{unpaid.position}</div>
+                            </div>
+                          ) : (
+                            <span className="text-slate-400">{unpaid.position || '—'}</span>
+                          )}
                         </td>
-                        <td className="py-3 px-4 text-xs text-slate-600 align-middle whitespace-nowrap">
-                          {item.paidAt}
+                        <td className="py-3 px-4 text-xs align-middle whitespace-nowrap">
+                          {unpaid.pendingExpiresAt ? (
+                            <span className="inline-flex items-center gap-1 font-mono font-bold text-rose-600">
+                              <Clock className="w-3 h-3" />
+                              <span>Còn {remMin}:{remSec}</span>
+                            </span>
+                          ) : (
+                            <span className="text-slate-400 italic">Chưa ghi nhận</span>
+                          )}
                         </td>
                         <td className="py-3 px-4 text-center align-middle whitespace-nowrap">
-                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-[#F0FDF4] text-[#16A34A] border border-emerald-200 whitespace-nowrap">
-                            <CheckCircle2 className="w-3 h-3 shrink-0" />
-                            <span>{item.sourceLabel}</span>
-                          </span>
+                          {unpaid.statusType === 'disputed' ? (
+                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-purple-50 text-purple-700 border border-purple-200 whitespace-nowrap">
+                              <AlertTriangle className="w-3 h-3 shrink-0" />
+                              <span>Lệch số tiền</span>
+                            </span>
+                          ) : unpaid.statusType === 'pending' ? (
+                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-[#FFFBEB] text-[#D97706] border border-amber-200 whitespace-nowrap">
+                              <Clock className="w-3 h-3 shrink-0" />
+                              <span>Đang chờ CK</span>
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-rose-50 text-rose-600 border border-rose-200 whitespace-nowrap">
+                              <Hourglass className="w-3 h-3 shrink-0" />
+                              <span>Chưa đóng</span>
+                            </span>
+                          )}
                         </td>
                       </tr>
                     )
                   })}
                 </tbody>
               </table>
+            </div>
+
+            {/* Pagination Footer matching MembersView Style 3 */}
+            <div className="p-3.5 px-4 sm:px-5 bg-[#F8FAFC]/80 border-t border-slate-200/90 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
+              <div className="flex items-center gap-2 text-slate-600 flex-wrap justify-center sm:justify-start">
+                <span>Hiển thị</span>
+                <select
+                  value={trackingPageSize}
+                  onChange={(e) => {
+                    setTrackingPageSize(Number(e.target.value))
+                    setTrackingPage(1)
+                  }}
+                  className="py-1 px-2 bg-white border border-slate-200 rounded-md text-xs font-semibold text-slate-800 focus:outline-none focus:border-[#0284C7]"
+                >
+                  <option value={10}>10</option>
+                  <option value={20}>20</option>
+                  <option value={50}>50</option>
+                  <option value={0}>Tất cả</option>
+                </select>
+                <span>dòng / trang</span>
+                <span className="text-slate-300 mx-1">|</span>
+                <span>
+                  Tổng cộng <strong>{displayedTrackingRows.length}</strong> mục ({filteredPaidRows.length} đã đóng • {filteredUnpaidRows.length} chưa đóng)
+                </span>
+              </div>
+
+              {trackingPageSize > 0 && trackingTotalPages > 1 && (
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={safeTrackingPage <= 1}
+                    onClick={() => setTrackingPage((p) => Math.max(1, p - 1))}
+                    className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed font-medium shadow-2xs inline-flex items-center gap-1 transition cursor-pointer"
+                  >
+                    <ChevronLeft className="w-3.5 h-3.5" />
+                    <span>Trước</span>
+                  </button>
+
+                  <span className="px-3 py-1 text-xs font-bold text-slate-800 bg-white border border-slate-200 rounded-lg shadow-2xs">
+                    Trang {safeTrackingPage} / {trackingTotalPages}
+                  </span>
+
+                  <button
+                    type="button"
+                    disabled={safeTrackingPage >= trackingTotalPages}
+                    onClick={() => setTrackingPage((p) => Math.min(trackingTotalPages, p + 1))}
+                    className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed font-medium shadow-2xs inline-flex items-center gap-1 transition cursor-pointer"
+                  >
+                    <span>Sau</span>
+                    <ChevronRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              )}
             </div>
           </div>
         )}
