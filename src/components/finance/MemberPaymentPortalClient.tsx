@@ -13,7 +13,6 @@ import {
   Download,
   RefreshCw,
   ArrowRight,
-  Sparkles,
   Lock,
   User,
   CreditCard,
@@ -450,11 +449,11 @@ export default function MemberPaymentPortalClient({
           <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
             <div className="space-y-2 max-w-xl">
               <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 text-xs font-bold text-sky-100 backdrop-blur-md border border-white/20">
-                <Sparkles className="w-3.5 h-3.5 text-emerald-300" />
+                <ShieldCheck className="w-4 h-4 text-emerald-300" />
                 <span>
                   {campaignInfo?.campaignType === 'event' ||
                   campaignSlug.startsWith('su-kien-')
-                    ? 'Không Cần Đăng Nhập • Cổng Thanh Toán Sự Kiện CLB'
+                    ? 'Không Cần Đăng Nhập Mật Khẩu • Cổng Thanh Toán Sự Kiện CLB'
                     : 'Không Cần Đăng Nhập Mật Khẩu • Cổng Đóng Quỹ Thành Viên'}
                 </span>
               </div>
