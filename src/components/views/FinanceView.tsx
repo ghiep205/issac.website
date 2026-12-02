@@ -1131,28 +1131,15 @@ export default function FinanceView() {
       <div className="bg-white rounded-2xl border border-slate-200/80 shadow-[0_2px_12px_rgba(0,0,0,0.04)] p-4 sm:p-5 space-y-4">
         {/* Header & Primary Filters */}
         <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-full border border-emerald-300/70 bg-[#F0FDF4] text-[#16A34A] flex items-center justify-center shrink-0">
-              <CheckCircle2 className="w-5 h-5" />
-            </div>
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
-                <h3 className="text-base sm:text-[17px] font-extrabold text-[#061651] leading-tight">
-                  Theo dõi thành viên đóng quỹ &amp; sự kiện
-                </h3>
-                <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[#F0FDF4] text-[#16A34A] border border-emerald-200 whitespace-nowrap shrink-0">
-                  {filteredPaidRows.length} đã đóng
-                </span>
-                <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-50 text-rose-600 border border-rose-200 whitespace-nowrap shrink-0">
-                  {filteredUnpaidRows.length} chưa đóng
-                </span>
-              </div>
-              <p className="text-xs text-[#64748B] mt-0.5">
-                {selectedTrackingCampaign
-                  ? `Chiến dịch "${selectedTrackingCampaign.title}" (${selectedTrackingCampaign.defaultAmount.toLocaleString('vi-VN')}đ) • Đối chiếu real-time với ${trackingSummary.totalRosterCount} thành viên CLB.`
-                  : `Cập nhật real-time khi SePay xác nhận tiền vào và tự động đối chiếu ${trackingSummary.totalRosterCount} thành viên CLB chưa hoàn thành.`}
-              </p>
-            </div>
+          <div className="min-w-0">
+            <h3 className="text-base sm:text-[17px] font-extrabold text-[#061651] leading-tight">
+              Theo dõi thành viên đóng quỹ &amp; sự kiện
+            </h3>
+            <p className="text-xs text-[#64748B] mt-0.5">
+              {selectedTrackingCampaign
+                ? `Chiến dịch "${selectedTrackingCampaign.title}" (${selectedTrackingCampaign.defaultAmount.toLocaleString('vi-VN')}đ) • Đối chiếu real-time với ${trackingSummary.totalRosterCount} thành viên CLB.`
+                : `Cập nhật real-time khi SePay xác nhận tiền vào và tự động đối chiếu ${trackingSummary.totalRosterCount} thành viên CLB chưa hoàn thành.`}
+            </p>
           </div>
 
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 shrink-0">
