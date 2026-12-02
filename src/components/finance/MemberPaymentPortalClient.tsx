@@ -549,10 +549,10 @@ export default function MemberPaymentPortalClient({
           <div className="p-4 sm:p-5 rounded-2xl bg-[#FFFBEB] flex items-center justify-between border border-slate-200/70 shadow-[0_2px_8px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.04)] transition">
             <div className="space-y-0.5 min-w-0 pr-2">
               <span className="text-xs font-medium text-slate-600 block">
-                Xác minh danh bạ
+                Xác minh thông tin
               </span>
               <span className="text-xl sm:text-[26px] font-black text-[#D97706] block tracking-tight leading-none py-0.5">
-                4 trường
+                4 bước
               </span>
             </div>
             <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-full border border-amber-300/70 bg-white/70 flex items-center justify-center text-[#D97706] shrink-0">
