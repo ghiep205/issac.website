@@ -934,14 +934,14 @@ export default function MemberPaymentPortalClient({
                       Đã nhận được tiền qua SePay
                     </span>
                     <h2 className="text-2xl sm:text-[26px] font-extrabold text-[#061651] mt-2.5">
-                      ĐÃ NHẬN ĐƯỢC • THANH TOÁN THÀNH CÔNG!
+                      THANH TOÁN THÀNH CÔNG!
                     </h2>
                     <p className="text-xs sm:text-sm text-slate-600 mt-1">
                       Hệ thống đã nhận được{' '}
                       <strong className="text-[#16A34A]">
                         {(paymentData.paidAmount || paymentData.amount).toLocaleString('vi-VN')} VNĐ
                       </strong>{' '}
-                      và tự động ghi nhận vào Sổ cái quỹ CLB iSSAC.
+                      và tự động ghi nhận vào quỹ CLB iSSAC.
                     </p>
                   </div>
 
