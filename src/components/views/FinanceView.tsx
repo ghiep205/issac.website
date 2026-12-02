@@ -33,7 +33,6 @@ import {
   Trash2,
   Clock,
 } from 'lucide-react'
-import { HanoiWeatherCard } from '@/components/dashboard/HanoiWeatherCard'
 import { useAuth } from '@/lib/auth/AuthContext'
 import { createClient as createSupabaseBrowserClient } from '@/lib/supabase/client'
 import { useClub } from '@/lib/context/ClubContext'
@@ -747,23 +746,15 @@ export default function FinanceView() {
       )}
 
       {/* ======================================================== */}
-      {/* 1. TOP HEADER & WEATHER CARD                             */}
+      {/* 1. TOP HEADER                                            */}
       {/* ======================================================== */}
-      <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4 pb-1">
-        {/* Left Title */}
-        <div>
-          <h1 className="text-2xl sm:text-[28px] font-extrabold text-[#061651] tracking-tight leading-tight">
-            Sổ quỹ & Kiểm toán giao dịch
-          </h1>
-          <p className="text-xs sm:text-[13px] text-[#64748B] mt-1 font-normal">
-            Quản lý thu, chi nội bộ.
-          </p>
-        </div>
-
-        {/* Right Hanoi Weather Card (Mockup Match) */}
-        <div className="flex-shrink-0 self-end lg:self-auto">
-          <HanoiWeatherCard />
-        </div>
+      <div className="pb-1">
+        <h1 className="text-2xl sm:text-[28px] font-extrabold text-[#061651] tracking-tight leading-tight">
+          Sổ quỹ & Kiểm toán giao dịch
+        </h1>
+        <p className="text-xs sm:text-[13px] text-[#64748B] mt-1 font-normal">
+          Quản lý thu, chi nội bộ.
+        </p>
       </div>
 
       {/* ======================================================== */}
