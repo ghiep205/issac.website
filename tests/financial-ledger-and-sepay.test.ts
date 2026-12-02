@@ -631,3 +631,177 @@ describe('9. Unique Campaign Slugs, Event Categorization & Cross-Campaign Paymen
   })
 })
 
+describe('10. High-Concurrency Real-Time Confirmation, Batching & Zero Drop Merge', () => {
+  it('processes concurrent batch confirmations atomically and returns payment+block in single read', async () => {
+    const codeA = 'ISSACCONC1111'
+    const codeB = 'ISSACCONC2222'
+
+    await FinancialStore.createPaymentIntentWithAudit(
+      {
+        id: 'PI-CONC-1',
+        campaignId: 'camp-nov-2026',
+        campaignSlug: 'quy-thang-11-2026',
+        campaignTitle: 'Quỹ sinh hoạt tháng 11/2026',
+        memberCode: 'TV-002',
+        fullName: 'Giang Lê Hiệp',
+        studentId: '23070691',
+        email: 'glhiep@vnuis.edu.vn',
+        phone: '0374140705',
+        amount: 2000,
+        paymentCode: codeA,
+        qrUrl: 'https://vietqr.app/a',
+        status: 'pending',
+        expiresAt: '2026-12-31T23:59:59Z',
+        createdAt: '2026-12-02T03:00:00Z',
+        updatedAt: '2026-12-02T03:00:00Z',
+      },
+      {
+        actor: 'Giang Lê Hiệp (23070691)',
+        actorRole: 'MEMBER',
+        action: 'TẠO_MÃ_THANH_TOÁN',
+        targetRecord: codeA,
+        details: 'Single-write createPaymentIntentWithAudit test',
+      }
+    )
+
+    await FinancialStore.createPaymentIntentWithAudit(
+      {
+        id: 'PI-CONC-2',
+        campaignId: 'camp-nov-2026',
+        campaignSlug: 'quy-thang-11-2026',
+        campaignTitle: 'Quỹ sinh hoạt tháng 11/2026',
+        memberCode: 'TV-005',
+        fullName: 'Vũ Đình Hải',
+        studentId: '25070407',
+        email: 'hai@vnuis.edu.vn',
+        phone: '0911111111',
+        amount: 3000,
+        paymentCode: codeB,
+        qrUrl: 'https://vietqr.app/b',
+        status: 'pending',
+        expiresAt: '2026-12-31T23:59:59Z',
+        createdAt: '2026-12-02T03:00:01Z',
+        updatedAt: '2026-12-02T03:00:01Z',
+      },
+      {
+        actor: 'Vũ Đình Hải (25070407)',
+        actorRole: 'MEMBER',
+        action: 'TẠO_MÃ_THANH_TOÁN',
+        targetRecord: codeB,
+        details: 'Single-write createPaymentIntentWithAudit test',
+      }
+    )
+
+    const beforeStats = await FinancialStore.getDashboardStats()
+
+    const outcomes = await FinancialStore.processIncomingSePayPaymentsBatch([
+      {
+        sepayId: 'SP-BATCH-1',
+        paymentCode: codeA,
+        transferAmount: 2000,
+        content: codeA,
+        sourceLabel: 'SePay API Real-time',
+        fromApiPull: true,
+      },
+      {
+        sepayId: 'SP-BATCH-2',
+        paymentCode: codeB,
+        transferAmount: 3000,
+        content: codeB,
+        sourceLabel: 'SePay API Real-time',
+        fromApiPull: true,
+      },
+    ])
+
+    expect(outcomes).toHaveLength(2)
+    expect(outcomes[0].outcome).toBe('confirmed')
+    expect(outcomes[1].outcome).toBe('confirmed')
+    expect(outcomes[0].ledgerEntry?.id).not.toBe(outcomes[1].ledgerEntry?.id)
+
+    const statusA = await FinancialStore.getPaymentStatusWithBlock(codeA, { fresh: true })
+    const statusB = await FinancialStore.getPaymentStatusWithBlock(codeB, { fresh: true })
+    expect(statusA.intent?.status).toBe('success')
+    expect(statusA.ledgerEntry?.currentHash).toBe(outcomes[0].ledgerEntry?.currentHash)
+    expect(statusB.intent?.status).toBe('success')
+    expect(statusB.ledgerEntry?.currentHash).toBe(outcomes[1].ledgerEntry?.currentHash)
+
+    const afterStats = await FinancialStore.getDashboardStats()
+    expect(afterStats.totalIncome).toBe(beforeStats.totalIncome + 5000)
+
+    const audit = await FinancialStore.verifyLedgerIntegrity()
+    expect(audit.valid).toBe(true)
+  })
+
+  it('preserves both concurrent payments in mergeFinanceStates even when provisional ledger IDs collide across instances', async () => {
+    const baseLedger = await FinancialStore.getLedgerEntries()
+    const last = baseLedger[baseLedger.length - 1]
+    const nextNum = baseLedger.length + 1
+    const collidingId = `BT-${String(127 + nextNum).padStart(5, '0')}`
+
+    const baseEntryCloud = {
+      id: collidingId,
+      entryNumber: nextNum,
+      type: 'INCOME' as const,
+      category: 'fund_collection' as const,
+      categoryLabel: 'Quỹ CLB',
+      amount: 2000,
+      description: 'Instance 1 Member X',
+      paymentCode: 'ISSACINST1111',
+      sepayTransactionId: 'SP-INST-1',
+      status: 'confirmed' as const,
+      actor: 'SePay Webhook',
+      timestamp: '2026-12-02 08:00:00',
+    }
+    const cloudEntry = {
+      ...baseEntryCloud,
+      previousHash: last.currentHash,
+      currentHash: calculateEntryHash(last.currentHash, baseEntryCloud),
+    }
+
+    const baseEntryLocal = {
+      id: collidingId,
+      entryNumber: nextNum,
+      type: 'INCOME' as const,
+      category: 'fund_collection' as const,
+      categoryLabel: 'Quỹ CLB',
+      amount: 4000,
+      description: 'Instance 2 Member Y',
+      paymentCode: 'ISSACINST2222',
+      sepayTransactionId: 'SP-INST-2',
+      status: 'confirmed' as const,
+      actor: 'SePay Webhook',
+      timestamp: '2026-12-02 08:00:01',
+    }
+    const localEntry = {
+      ...baseEntryLocal,
+      previousHash: last.currentHash,
+      currentHash: calculateEntryHash(last.currentHash, baseEntryLocal),
+    }
+
+    const merged = mergeFinanceStates(
+      {
+        campaigns: [],
+        intents: [],
+        ledger: [...baseLedger, cloudEntry],
+        expenses: [],
+        evidence: [],
+        auditLogs: [],
+      },
+      {
+        campaigns: [],
+        intents: [],
+        ledger: [...baseLedger, localEntry],
+        expenses: [],
+        evidence: [],
+        auditLogs: [],
+      }
+    )
+
+    // Both concurrent payments MUST survive with distinct re-chained hashes
+    expect(merged.ledger.length).toBe(baseLedger.length + 2)
+    expect(merged.ledger.some((e) => e.paymentCode === 'ISSACINST1111')).toBe(true)
+    expect(merged.ledger.some((e) => e.paymentCode === 'ISSACINST2222')).toBe(true)
+    expect(verifyLedgerIntegrity(merged.ledger).valid).toBe(true)
+  })
+})
+

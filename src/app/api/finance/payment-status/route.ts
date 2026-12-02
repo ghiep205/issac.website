@@ -13,6 +13,8 @@ export async function GET(request: Request) {
   try {
     const { searchParams } = new URL(request.url)
     const code = searchParams.get('code')
+    const forceSync = searchParams.get('sync') === '1'
+    const skipLivePull = searchParams.get('live') === '0'
 
     if (!code) {
       return NextResponse.json(
@@ -21,7 +23,10 @@ export async function GET(request: Request) {
       )
     }
 
-    let intent = await FinancialStore.getPaymentIntentByCode(code)
+    // 1. Single fast fresh read from cloud store (returns intent + ledger block together)
+    let { intent, ledgerEntry } = await FinancialStore.getPaymentStatusWithBlock(code, {
+      fresh: true,
+    })
     if (!intent) {
       return NextResponse.json(
         { success: false, error: 'Không tìm thấy giao dịch với mã này' },
@@ -29,24 +34,30 @@ export async function GET(request: Request) {
       )
     }
 
-    // Real-time dual-channel sync: check SePay REST API directly if not yet confirmed (handles missed/unconfigured webhooks!)
-    if (intent.status !== 'success') {
-      await syncRecentSePayTransactions()
-      const refreshed = await FinancialStore.getPaymentIntentByCode(code)
-      if (refreshed) intent = refreshed
+    // 2. Dual-channel SePay REST sync ONLY while pending/disputed/expired and unless caller triggered pure Realtime refresh (live=0)
+    if (intent.status !== 'success' && !skipLivePull) {
+      const syncStatus = await syncRecentSePayTransactions({
+        force: forceSync,
+        // Cap caller wait during background polls so slow SePay responses never block other users
+        maxWaitMs: forceSync ? 2800 : 1100,
+      })
+
+      // Skip redundant 2nd DB fetch unless the sync batch actually confirmed/updated transactions
+      if (syncStatus.matchedCount > 0 || forceSync) {
+        const refreshed = await FinancialStore.getPaymentStatusWithBlock(code, { fresh: true })
+        if (refreshed.intent) {
+          intent = refreshed.intent
+          ledgerEntry = refreshed.ledgerEntry
+        }
+      }
     }
 
-    // Check expiration only if still pending AFTER live SePay sync
+    // 3. Check expiration only if still pending AFTER live SePay sync
     const now = new Date().toISOString()
     if (intent.status === 'pending' && intent.expiresAt < now) {
       intent.status = 'expired'
-      await FinancialStore.savePaymentIntent(intent)
+      intent = await FinancialStore.savePaymentIntent(intent)
     }
-
-    const ledgerEntry =
-      intent.status === 'success'
-        ? await FinancialStore.getLedgerEntryByPaymentCode(intent.paymentCode)
-        : null
 
     // Return only safe fields for member payment portal - NEVER leak full club ledger or totals!
     return NextResponse.json(

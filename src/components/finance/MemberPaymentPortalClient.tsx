@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useRef } from 'react'
 import Link from 'next/link'
+import { createClient as createSupabaseBrowserClient } from '@/lib/supabase/client'
 import {
   ShieldCheck,
   QrCode,
@@ -245,17 +246,26 @@ export default function MemberPaymentPortalClient({
     }
   }
 
-  // Polling every 3 seconds when in Step 2 (payment pending)
+  // Real-time dual-channel confirmation in Step 2:
+  // 1) Instant push via Supabase Realtime Broadcast (<200ms after webhook commits)
+  // 2) Non-overlapping 1.5s background poll while visible (never overlaps or stalls concurrent users)
   useEffect(() => {
     if (currentStep !== 2 || !paymentData?.paymentCode) return
 
     let isSubscribed = true
+    let inFlight = false
+    let pollTimeoutId: ReturnType<typeof setTimeout> | null = null
+    const targetCode = paymentData.paymentCode.toUpperCase()
 
-    const checkStatus = async () => {
+    const checkStatus = async (options?: { live?: boolean }) => {
+      if (!isSubscribed || inFlight) return
+      inFlight = true
       try {
-        const res = await fetch(`/api/finance/payment-status?code=${paymentData.paymentCode}`, {
-          cache: 'no-store',
-        })
+        const liveParam = options?.live === false ? '&live=0' : ''
+        const res = await fetch(
+          `/api/finance/payment-status?code=${encodeURIComponent(paymentData.paymentCode)}${liveParam}`,
+          { cache: 'no-store' }
+        )
         const json = await res.json()
         if (res.ok && json.success && isSubscribed) {
           const updated = json.data as PaymentStatusData
@@ -266,24 +276,64 @@ export default function MemberPaymentPortalClient({
         }
       } catch (err) {
         console.error('Polling error:', err)
+      } finally {
+        inFlight = false
       }
+    }
+
+    const scheduleNextPoll = () => {
+      if (!isSubscribed) return
+      if (pollTimeoutId) clearTimeout(pollTimeoutId)
+      pollTimeoutId = setTimeout(async () => {
+        if (!isSubscribed) return
+        if (document.visibilityState === 'visible') {
+          await checkStatus({ live: true })
+        }
+        scheduleNextPoll()
+      }, 1500)
     }
 
     const handleVisibilityOrFocus = () => {
       if (document.visibilityState === 'visible') {
-        void checkStatus()
+        void checkStatus({ live: true })
       }
     }
 
-    void checkStatus()
-    const intervalId = setInterval(checkStatus, 3000)
+    // Subscribe to Supabase Realtime Broadcast for instant sub-second webhook notification
+    let supabaseChannel: ReturnType<ReturnType<typeof createSupabaseBrowserClient>['channel']> | null = null
+    let supabaseClient: ReturnType<typeof createSupabaseBrowserClient> | null = null
+    try {
+      const supaUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || ''
+      if (supaUrl && !supaUrl.includes('placeholder.supabase.co')) {
+        supabaseClient = createSupabaseBrowserClient()
+        supabaseChannel = supabaseClient
+          .channel('issac-finance-realtime')
+          .on('broadcast', { event: 'finance_update' }, (msg: any) => {
+            const evtCode = String(msg?.payload?.paymentCode || '').toUpperCase()
+            if (evtCode && evtCode === targetCode) {
+              // Confirm straight from Supabase DB without waiting on external SePay HTTP call
+              void checkStatus({ live: false })
+            }
+          })
+          .subscribe()
+      }
+    } catch {}
+
+    // Quick initial DB check (live=0) in case payment was just confirmed prior to mounting Step 2
+    void checkStatus({ live: false }).then(() => {
+      scheduleNextPoll()
+    })
+
     window.addEventListener('focus', handleVisibilityOrFocus)
     document.addEventListener('visibilitychange', handleVisibilityOrFocus)
     return () => {
       isSubscribed = false
-      clearInterval(intervalId)
+      if (pollTimeoutId) clearTimeout(pollTimeoutId)
       window.removeEventListener('focus', handleVisibilityOrFocus)
       document.removeEventListener('visibilitychange', handleVisibilityOrFocus)
+      if (supabaseClient && supabaseChannel) {
+        void supabaseClient.removeChannel(supabaseChannel)
+      }
     }
   }, [currentStep, paymentData?.paymentCode])
 
@@ -303,9 +353,10 @@ export default function MemberPaymentPortalClient({
     setIsCheckingStatus(true)
     setStatusFeedback(null)
     try {
-      const res = await fetch(`/api/finance/payment-status?code=${paymentData.paymentCode}`, {
-        cache: 'no-store',
-      })
+      const res = await fetch(
+        `/api/finance/payment-status?code=${encodeURIComponent(paymentData.paymentCode)}&sync=1`,
+        { cache: 'no-store' }
+      )
       const json = await res.json()
       if (res.ok && json.success) {
         const updated = json.data as PaymentStatusData
@@ -320,7 +371,7 @@ export default function MemberPaymentPortalClient({
           setStatusFeedback('Mã thanh toán đã hết hạn. Vui lòng tải lại trang để tạo mã mới.')
         } else {
           setStatusFeedback(
-            'Chưa nhận được tín hiệu Webhook từ SePay cho mã này. Hệ thống tiếp tục tự động kiểm tra mỗi 3 giây.'
+            'Chưa nhận được tín hiệu giao dịch từ SePay cho mã này. Hệ thống tiếp tục lắng nghe real-time và kiểm tra mỗi 1,5 giây.'
           )
         }
       }
@@ -911,7 +962,7 @@ export default function MemberPaymentPortalClient({
                         <span>{isCheckingStatus ? 'Đang kiểm tra giao dịch...' : 'TÔI ĐÃ CHUYỂN KHOẢN'}</span>
                       </button>
                       <p className="text-[11px] text-slate-400 text-center">
-                        Hệ thống tự động lắng nghe SePay Webhook mỗi 3 giây và báo ngay khi nhận được tiền.
+                        Hệ thống tự động nhận tín hiệu SePay Real-time &amp; kiểm tra mỗi 1,5 giây, báo ngay khi nhận được tiền.
                       </p>
                     </div>
                   </div>

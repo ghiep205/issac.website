@@ -1,12 +1,20 @@
-import { connection, NextResponse } from 'next/server'
+import { after, connection, NextResponse } from 'next/server'
 import {
   extractPaymentCode,
   getSePayConfig,
   verifySePayWebhookSignature,
 } from '@/lib/finance/sepay'
 import { getLastSePayApiSyncStatus } from '@/lib/finance/sepaySync'
-import { FinancialStore } from '@/lib/finance/store'
+import { broadcastFinanceRealtimeEvent, FinancialStore } from '@/lib/finance/store'
 import type { SePayWebhookPayload } from '@/types/finance'
+
+function runAfterWebhookResponse(task: () => Promise<void>): void {
+  try {
+    after(task)
+  } catch {
+    void task()
+  }
+}
 
 const NO_STORE_HEADERS = {
   'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
@@ -196,18 +204,36 @@ export async function POST(request: Request) {
       fromApiPull: false,
     })
 
-    await FinancialStore.recordWebhookLog({
-      receivedAt: new Date().toISOString(),
-      httpStatus: 200,
-      outcome: result.outcome,
-      transferType,
-      transferAmount: receivedAmount,
-      paymentCode,
-      sepayId: payload.id,
-      message:
-        result.outcome === 'confirmed' && result.ledgerEntry
-          ? `Xác nhận thành công ${receivedAmount.toLocaleString('vi-VN')}đ -> ${result.ledgerEntry.id}`
-          : result.message,
+    // Non-blocking diagnostic logging + instant Supabase Realtime push after webhook response
+    runAfterWebhookResponse(async () => {
+      const sideEffects: Promise<void>[] = [
+        FinancialStore.recordWebhookLog({
+          receivedAt: new Date().toISOString(),
+          httpStatus: 200,
+          outcome: result.outcome,
+          transferType,
+          transferAmount: receivedAmount,
+          paymentCode,
+          sepayId: payload.id,
+          message:
+            result.outcome === 'confirmed' && result.ledgerEntry
+              ? `Xác nhận thành công ${receivedAmount.toLocaleString('vi-VN')}đ -> ${result.ledgerEntry.id}`
+              : result.message,
+        }),
+      ]
+
+      if (result.outcome === 'confirmed' || result.outcome === 'disputed' || result.intent?.status === 'success') {
+        sideEffects.push(
+          broadcastFinanceRealtimeEvent({
+            type: 'payment_updated',
+            paymentCode,
+            status: result.intent?.status || (result.outcome === 'confirmed' ? 'success' : 'disputed'),
+            campaignId: result.intent?.campaignId,
+          })
+        )
+      }
+
+      await Promise.allSettled(sideEffects)
     })
 
     return NextResponse.json(

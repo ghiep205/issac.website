@@ -1,5 +1,5 @@
 import { extractPaymentCode, getSePayConfig } from './sepay'
-import { FinancialStore } from './store'
+import { broadcastFinanceRealtimeEvent, FinancialStore, type SePayWebhookDiagnosticLog } from './store'
 import { createAdminClient } from '@/lib/supabase/admin'
 
 export interface SePayApiSyncStatus {
@@ -23,7 +23,10 @@ export interface NormalizedSePayApiTx {
 }
 
 const SEPAY_API_SYNC_STATUS_KEY = 'issac_sepay_api_sync_status_v1'
-const COOLDOWN_MS = 3000
+const COOLDOWN_MS = 1200
+const SEPAY_FETCH_TIMEOUT_MS = 2200
+
+type SePayEndpointKey = 'v1_scoped' | 'v1_unscoped' | 'v2'
 
 declare global {
   // eslint-disable-next-line no-var
@@ -34,6 +37,8 @@ declare global {
   var __ISSAC_SEPAY_API_INFLIGHT__: Promise<SePayApiSyncStatus> | undefined
   // eslint-disable-next-line no-var
   var __ISSAC_SEPAY_STATUS_SAVED_AT__: number | undefined
+  // eslint-disable-next-line no-var
+  var __ISSAC_SEPAY_WORKING_ENDPOINT__: SePayEndpointKey | undefined
 }
 
 export function normalizeSePayTransaction(raw: any): NormalizedSePayApiTx | null {
@@ -83,7 +88,7 @@ async function fetchTransactionsFromEndpoint(
         Accept: 'application/json',
       },
       cache: 'no-store',
-      signal: AbortSignal.timeout(3500),
+      signal: AbortSignal.timeout(SEPAY_FETCH_TIMEOUT_MS),
     })
 
     const text = await res.text()
@@ -180,15 +185,59 @@ export async function getLastSePayApiSyncStatus(): Promise<SePayApiSyncStatus> {
   }
 }
 
+function buildCandidateEndpoints(bankAccount?: string): Array<{ key: SePayEndpointKey; url: string }> {
+  const candidates: Array<{ key: SePayEndpointKey; url: string }> = []
+  if (bankAccount) {
+    candidates.push({
+      key: 'v1_scoped',
+      url: `https://my.sepay.vn/userapi/transactions/list?account_number=${encodeURIComponent(bankAccount)}&limit=25`,
+    })
+  }
+  candidates.push({
+    key: 'v1_unscoped',
+    url: 'https://my.sepay.vn/userapi/transactions/list?limit=25',
+  })
+  candidates.push({
+    key: 'v2',
+    url: 'https://userapi.sepay.vn/v2/transactions?per_page=25&transfer_type=in',
+  })
+  return candidates
+}
+
+async function waitWithBudget<T>(
+  promise: Promise<T>,
+  maxWaitMs: number | undefined,
+  fallbackFn: () => Promise<T>
+): Promise<T> {
+  if (!maxWaitMs || maxWaitMs <= 0) {
+    return await promise
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<T>((resolve) => {
+        timer = setTimeout(() => {
+          void fallbackFn().then(resolve)
+        }, maxWaitMs)
+      }),
+    ])
+  } finally {
+    if (timer) clearTimeout(timer)
+  }
+}
+
 /**
- * Pulls recent bank transactions directly from SePay UserAPI (v1 & v2 fallback) using `SEPAY_API_KEY`,
- * matches incoming transfers containing `ISSAC...` codes against pending/disputed/expired intents,
- * and posts confirmed payments atomically to the immutable hash-chained ledger.
+ * Pulls recent bank transactions directly from SePay UserAPI using `SEPAY_API_KEY`,
+ * matches incoming transfers containing `ISSAC...` codes against non-success intents,
+ * and posts confirmed payments in a single atomic lock + batched cloud write + Realtime push.
  */
 export async function syncRecentSePayTransactions(options?: {
   force?: boolean
+  maxWaitMs?: number
 }): Promise<SePayApiSyncStatus> {
   const force = Boolean(options?.force)
+  const maxWaitMs = options?.maxWaitMs
 
   if (typeof process === 'undefined' || process.env.VITEST || process.env.NODE_ENV === 'test') {
     return await getLastSePayApiSyncStatus()
@@ -208,49 +257,70 @@ export async function syncRecentSePayTransactions(options?: {
 
   const now = Date.now()
   if (!force && now < (global.__ISSAC_SEPAY_API_COOLDOWN_UNTIL__ || 0)) {
+    if (global.__ISSAC_SEPAY_API_INFLIGHT__) {
+      return await waitWithBudget(
+        global.__ISSAC_SEPAY_API_INFLIGHT__,
+        maxWaitMs,
+        getLastSePayApiSyncStatus
+      )
+    }
     return await getLastSePayApiSyncStatus()
   }
 
   if (global.__ISSAC_SEPAY_API_INFLIGHT__) {
-    return await global.__ISSAC_SEPAY_API_INFLIGHT__
+    return await waitWithBudget(
+      global.__ISSAC_SEPAY_API_INFLIGHT__,
+      maxWaitMs,
+      getLastSePayApiSyncStatus
+    )
   }
 
   const runPromise = (async (): Promise<SePayApiSyncStatus> => {
     global.__ISSAC_SEPAY_API_COOLDOWN_UNTIL__ = Date.now() + COOLDOWN_MS
 
-    // Try v1 scoped by account first, fallback to unscoped v1, then v2
-    const acctParam = config.bankAccount
-      ? `account_number=${encodeURIComponent(config.bankAccount)}&`
-      : ''
-    let result = await fetchTransactionsFromEndpoint(
-      `https://my.sepay.vn/userapi/transactions/list?${acctParam}limit=25`,
-      config.apiKey
-    )
+    const candidates = buildCandidateEndpoints(config.bankAccount)
+    const cachedKey = global.__ISSAC_SEPAY_WORKING_ENDPOINT__
+    const cachedCandidate = cachedKey ? candidates.find((c) => c.key === cachedKey) : undefined
 
-    if (!result.ok || result.transactions.length === 0) {
-      if (acctParam) {
-        const unscopedV1 = await fetchTransactionsFromEndpoint(
-          'https://my.sepay.vn/userapi/transactions/list?limit=25',
-          config.apiKey
-        )
-        if (unscopedV1.ok && unscopedV1.transactions.length > 0) {
-          result = unscopedV1
-        } else if (!result.ok && unscopedV1.ok) {
-          result = unscopedV1
+    let chosenResult:
+      | {
+          key: SePayEndpointKey
+          ok: boolean
+          status: number
+          endpoint: string
+          transactions: NormalizedSePayApiTx[]
+          error?: string
         }
-      }
+      | null = null
 
-      if (!result.ok || result.transactions.length === 0) {
-        const v2 = await fetchTransactionsFromEndpoint(
-          'https://userapi.sepay.vn/v2/transactions?per_page=25&transfer_type=in',
-          config.apiKey
-        )
-        if (v2.ok && (v2.transactions.length > 0 || !result.ok)) {
-          result = v2
-        }
+    // Fast path: 1 single HTTP call to known-working SePay endpoint
+    if (cachedCandidate) {
+      const res = await fetchTransactionsFromEndpoint(cachedCandidate.url, config.apiKey)
+      if (res.ok) {
+        chosenResult = { key: cachedCandidate.key, ...res }
+      } else {
+        global.__ISSAC_SEPAY_WORKING_ENDPOINT__ = undefined
       }
     }
 
+    // Parallel probe across endpoints only on cold start or when cached endpoint failed
+    if (!chosenResult) {
+      const settled = await Promise.all(
+        candidates.map(async (c) => ({
+          key: c.key,
+          ...(await fetchTransactionsFromEndpoint(c.url, config.apiKey)),
+        }))
+      )
+      chosenResult =
+        settled.find((r) => r.ok && r.transactions.length > 0) ||
+        settled.find((r) => r.ok) ||
+        settled[0]
+      if (chosenResult?.ok) {
+        global.__ISSAC_SEPAY_WORKING_ENDPOINT__ = chosenResult.key
+      }
+    }
+
+    const result = chosenResult!
     let matchedCount = 0
 
     if (result.ok && result.transactions.length > 0) {
@@ -258,6 +328,17 @@ export async function syncRecentSePayTransactions(options?: {
       const nonSuccessCodes = new Set(
         intents.filter((p) => p.status !== 'success').map((p) => p.paymentCode.toUpperCase())
       )
+
+      const matchedBatch: Array<{
+        sepayId: string | number
+        paymentCode: string
+        transferAmount: number
+        content?: string
+        transactionDate?: string
+        sourceLabel?: string
+        fromApiPull?: boolean
+      }> = []
+      const seenBatchCodes = new Set<string>()
 
       for (const tx of result.transactions) {
         if (tx.transferType !== 'in') continue
@@ -267,10 +348,10 @@ export async function syncRecentSePayTransactions(options?: {
           extractPaymentCode(tx.content) ||
           extractPaymentCode(tx.referenceNumber)
         if (!extracted) continue
+        if (!nonSuccessCodes.has(extracted) || seenBatchCodes.has(extracted)) continue
 
-        if (!nonSuccessCodes.has(extracted)) continue
-
-        const proc = await FinancialStore.processIncomingSePayPayment({
+        seenBatchCodes.add(extracted)
+        matchedBatch.push({
           sepayId: tx.id,
           paymentCode: extracted,
           transferAmount: tx.amount,
@@ -279,20 +360,50 @@ export async function syncRecentSePayTransactions(options?: {
           sourceLabel: 'SePay API Real-time',
           fromApiPull: true,
         })
+      }
 
-        if (proc.outcome === 'confirmed' || proc.outcome === 'disputed') {
-          matchedCount += 1
-          nonSuccessCodes.delete(extracted)
-          await FinancialStore.recordWebhookLog({
-            receivedAt: new Date().toISOString(),
-            httpStatus: 200,
-            outcome: proc.outcome,
-            transferType: 'in',
-            transferAmount: tx.amount,
-            paymentCode: extracted,
-            sepayId: tx.id,
-            message: `[SePay API Sync] ${proc.message}`,
-          })
+      if (matchedBatch.length > 0) {
+        const batchOutcomes = await FinancialStore.processIncomingSePayPaymentsBatch(matchedBatch)
+        const diagnosticLogs: SePayWebhookDiagnosticLog[] = []
+        const updatedCodes: Array<{ paymentCode: string; status: string; campaignId?: string }> = []
+
+        for (const proc of batchOutcomes) {
+          if (proc.outcome === 'confirmed' || proc.outcome === 'disputed') {
+            matchedCount += 1
+            updatedCodes.push({
+              paymentCode: proc.paymentCode,
+              status: proc.intent?.status || (proc.outcome === 'confirmed' ? 'success' : 'disputed'),
+              campaignId: proc.intent?.campaignId,
+            })
+            diagnosticLogs.push({
+              receivedAt: new Date().toISOString(),
+              httpStatus: 200,
+              outcome: proc.outcome,
+              transferType: 'in',
+              transferAmount: proc.transferAmount,
+              paymentCode: proc.paymentCode,
+              sepayId: proc.sepayId,
+              message: `[SePay API Sync] ${proc.message}`,
+            })
+          }
+        }
+
+        const sideEffects: Promise<void>[] = []
+        if (diagnosticLogs.length > 0) {
+          sideEffects.push(FinancialStore.recordWebhookLogsBatch(diagnosticLogs))
+        }
+        for (const evt of updatedCodes) {
+          sideEffects.push(
+            broadcastFinanceRealtimeEvent({
+              type: 'payment_updated',
+              paymentCode: evt.paymentCode,
+              status: evt.status,
+              campaignId: evt.campaignId,
+            })
+          )
+        }
+        if (sideEffects.length > 0) {
+          await Promise.allSettled(sideEffects)
         }
       }
     }
@@ -319,8 +430,12 @@ export async function syncRecentSePayTransactions(options?: {
 
   global.__ISSAC_SEPAY_API_INFLIGHT__ = runPromise
   try {
-    return await runPromise
+    return await waitWithBudget(runPromise, maxWaitMs, getLastSePayApiSyncStatus)
   } finally {
-    global.__ISSAC_SEPAY_API_INFLIGHT__ = undefined
+    void runPromise.finally(() => {
+      if (global.__ISSAC_SEPAY_API_INFLIGHT__ === runPromise) {
+        global.__ISSAC_SEPAY_API_INFLIGHT__ = undefined
+      }
+    })
   }
 }

@@ -280,6 +280,16 @@ interface FinanceStoreState {
 declare global {
   // eslint-disable-next-line no-var
   var __ISSAC_FINANCE_STORE__: FinanceStoreState | undefined
+  // eslint-disable-next-line no-var
+  var __ISSAC_FINANCE_WRITE_QUEUE__: Promise<void> | undefined
+  // eslint-disable-next-line no-var
+  var __ISSAC_FINANCE_READ_INFLIGHT__: Promise<void> | undefined
+  // eslint-disable-next-line no-var
+  var __ISSAC_FINANCE_LAST_LOADED_AT__: number | undefined
+  // eslint-disable-next-line no-var
+  var __ISSAC_FINANCE_CLOUD_UPDATED_AT__: string | null | undefined
+  // eslint-disable-next-line no-var
+  var __ISSAC_WEBHOOK_LOG_QUEUE__: Promise<void> | undefined
 }
 
 if (!global.__ISSAC_FINANCE_STORE__) {
@@ -393,22 +403,31 @@ export function mergeFinanceStates(
   const cloudLedger = Array.isArray(cloud.ledger) ? cloud.ledger : []
   let ledger: FinancialLedgerEntry[] = cloudLedger.length > 0 ? [...cloudLedger] : [...local.ledger]
   if (cloudLedger.length > 0 && local.ledger.length > 0) {
-    const cloudIds = new Set(cloudLedger.map((e) => e.id))
     const cloudPayKeys = new Set(
       cloudLedger
-        .map((e) => e.paymentCode || e.sepayTransactionId)
+        .map((e) => (e.paymentCode || e.sepayTransactionId || '').toUpperCase())
         .filter((k): k is string => Boolean(k))
     )
+    const toLedgerSemanticKey = (e: FinancialLedgerEntry) =>
+      `${e.type}|${e.category}|${e.amount}|${e.description}|${e.actor}|${e.timestamp}`
+    const cloudExactHashes = new Set(cloudLedger.map((e) => `${e.id}:${e.currentHash}`))
+    const cloudSemanticKeys = new Set(cloudLedger.map(toLedgerSemanticKey))
+
     const isCloudStrictPrefix =
       local.ledger.length >= cloudLedger.length &&
-      cloudLedger.every((e, i) => local.ledger[i]?.id === e.id)
+      cloudLedger.every((e, i) => local.ledger[i]?.id === e.id && local.ledger[i]?.currentHash === e.currentHash)
 
     if (isCloudStrictPrefix) {
       ledger = [...local.ledger]
     } else {
       for (const localEntry of local.ledger) {
-        const payKey = localEntry.paymentCode || localEntry.sepayTransactionId
-        if (cloudIds.has(localEntry.id) || (payKey && cloudPayKeys.has(payKey))) {
+        const payKey = (localEntry.paymentCode || localEntry.sepayTransactionId || '').toUpperCase()
+        const semKey = toLedgerSemanticKey(localEntry)
+        if (
+          cloudExactHashes.has(`${localEntry.id}:${localEntry.currentHash}`) ||
+          (payKey && cloudPayKeys.has(payKey)) ||
+          cloudSemanticKeys.has(semKey)
+        ) {
           continue
         }
         const prevHash = ledger.length > 0 ? ledger[ledger.length - 1].currentHash : GENESIS_HASH
@@ -434,12 +453,14 @@ export function mergeFinanceStates(
           id,
           entryNumber,
         }
+        const currentHash = calculateEntryHash(prevHash, base)
         ledger.push({
           ...base,
           previousHash: prevHash,
-          currentHash: calculateEntryHash(prevHash, base),
+          currentHash,
         })
-        cloudIds.add(id)
+        cloudExactHashes.add(`${id}:${currentHash}`)
+        cloudSemanticKeys.add(semKey)
         if (payKey) cloudPayKeys.add(payKey)
       }
     }
@@ -461,7 +482,7 @@ export function mergeFinanceStates(
   if (cloudLogs.length > 0 && local.auditLogs.length > 0) {
     const isPrefix =
       local.auditLogs.length >= cloudLogs.length &&
-      cloudLogs.every((l, i) => local.auditLogs[i]?.id === l.id)
+      cloudLogs.every((l, i) => local.auditLogs[i]?.id === l.id && local.auditLogs[i]?.currentHash === l.currentHash)
     if (isPrefix) {
       auditLogs = [...local.auditLogs]
     } else {
@@ -494,14 +515,17 @@ export function mergeFinanceStates(
     }
   }
 
-  // Self-heal: if ledger already recorded confirmed/adjusted INCOME for a paymentCode, guarantee intent reflects 'success'
+  return healIntentsFromLedger({ campaigns, intents, ledger, expenses, evidence, auditLogs })
+}
+
+function healIntentsFromLedger(state: FinanceStoreState): FinanceStoreState {
   const incomeByPaymentCode = new Map<string, FinancialLedgerEntry>()
-  for (const entry of ledger) {
+  for (const entry of state.ledger) {
     if (entry.type === 'INCOME' && entry.paymentCode) {
       incomeByPaymentCode.set(entry.paymentCode.toUpperCase(), entry)
     }
   }
-  const healedIntents = intents.map((intent) => {
+  const healedIntents = state.intents.map((intent) => {
     const matchedLedger = incomeByPaymentCode.get((intent.paymentCode || '').toUpperCase())
     if (matchedLedger && intent.status !== 'success') {
       return {
@@ -514,8 +538,7 @@ export function mergeFinanceStates(
     }
     return intent
   })
-
-  return { campaigns, intents: healedIntents, ledger, expenses, evidence, auditLogs }
+  return { ...state, intents: healedIntents }
 }
 
 function canUseFinanceSupabase(): boolean {
@@ -538,89 +561,185 @@ function applyFinanceStateToMemory(next: FinanceStoreState): void {
   store.auditLogs = next.auditLogs
 }
 
-async function ensureFinanceStoreLoaded(): Promise<void> {
-  if (!canUseFinanceSupabase()) return
-  try {
-    const supabase = createAdminClient()
-    const { data, error } = await supabase
-      .from('settings')
-      .select('value')
-      .eq('key', FINANCE_SETTINGS_KEY)
-      .maybeSingle()
+const READ_CACHE_TTL_MS = 600
 
-    if (error) {
-      console.error('Finance cloud load error:', error.message)
+async function ensureFinanceStoreLoaded(options?: { force?: boolean }): Promise<void> {
+  if (!canUseFinanceSupabase()) return
+  const force = Boolean(options?.force)
+  const now = Date.now()
+  if (!force && now - (global.__ISSAC_FINANCE_LAST_LOADED_AT__ || 0) < READ_CACHE_TTL_MS) {
+    return
+  }
+
+  if (global.__ISSAC_FINANCE_READ_INFLIGHT__) {
+    await global.__ISSAC_FINANCE_READ_INFLIGHT__
+    if (!force || Date.now() - (global.__ISSAC_FINANCE_LAST_LOADED_AT__ || 0) < READ_CACHE_TTL_MS) {
       return
     }
+  }
 
-    if (data?.value) {
-      const parsed = JSON.parse(data.value) as Partial<FinanceStoreState>
-      if (Array.isArray(parsed.campaigns)) store.campaigns = parsed.campaigns
-      if (Array.isArray(parsed.intents)) store.intents = parsed.intents
-      if (Array.isArray(parsed.ledger) && parsed.ledger.length > 0) store.ledger = parsed.ledger
-      if (Array.isArray(parsed.expenses)) store.expenses = parsed.expenses
-      if (Array.isArray(parsed.evidence)) store.evidence = parsed.evidence
-      if (Array.isArray(parsed.auditLogs)) store.auditLogs = parsed.auditLogs
+  const readPromise = (async () => {
+    try {
+      const supabase = createAdminClient()
+      const { data, error } = await supabase
+        .from('settings')
+        .select('value, updated_at')
+        .eq('key', FINANCE_SETTINGS_KEY)
+        .maybeSingle()
 
-      // Self-heal in memory if ledger already has confirmed/adjusted INCOME for an intent still marked non-success
-      const incomeByCode = new Map<string, FinancialLedgerEntry>()
-      for (const entry of store.ledger) {
-        if (entry.type === 'INCOME' && entry.paymentCode) {
-          incomeByCode.set(entry.paymentCode.toUpperCase(), entry)
-        }
+      if (error) {
+        console.error('Finance cloud load error:', error.message)
+        return
       }
-      store.intents = store.intents.map((intent) => {
-        const matched = incomeByCode.get((intent.paymentCode || '').toUpperCase())
-        if (matched && intent.status !== 'success') {
-          return {
-            ...intent,
-            status: 'success' as const,
-            paidAmount: intent.paidAmount || matched.amount,
-            sepayTransactionId: intent.sepayTransactionId || matched.sepayTransactionId,
-            paidAt: intent.paidAt || matched.timestamp,
-          }
-        }
-        return intent
-      })
+
+      if (data?.updated_at !== undefined) {
+        global.__ISSAC_FINANCE_CLOUD_UPDATED_AT__ = data.updated_at || null
+      }
+
+      if (data?.value) {
+        const parsed = JSON.parse(data.value) as Partial<FinanceStoreState>
+        const merged = mergeFinanceStates(parsed, store)
+        applyFinanceStateToMemory(merged)
+      } else {
+        applyFinanceStateToMemory(healIntentsFromLedger(store))
+      }
+      global.__ISSAC_FINANCE_LAST_LOADED_AT__ = Date.now()
+    } catch (err) {
+      console.warn('Finance cloud load notice:', err)
     }
-  } catch (err) {
-    console.warn('Finance cloud load notice:', err)
+  })()
+
+  global.__ISSAC_FINANCE_READ_INFLIGHT__ = readPromise
+  try {
+    await readPromise
+  } finally {
+    global.__ISSAC_FINANCE_READ_INFLIGHT__ = undefined
   }
 }
 
 async function persistFinanceStore(): Promise<void> {
   if (!canUseFinanceSupabase()) return
+  const MAX_CAS_ATTEMPTS = 5
   try {
     const supabase = createAdminClient()
-    // Re-read latest cloud state right before writing and union-merge so concurrent serverless functions never clobber one another
-    const { data: latestRow } = await supabase
-      .from('settings')
-      .select('value')
-      .eq('key', FINANCE_SETTINGS_KEY)
-      .maybeSingle()
+    let expectedUpdatedAt = global.__ISSAC_FINANCE_CLOUD_UPDATED_AT__
 
-    if (latestRow?.value) {
-      try {
-        const cloudParsed = JSON.parse(latestRow.value) as Partial<FinanceStoreState>
-        const merged = mergeFinanceStates(cloudParsed, store)
-        applyFinanceStateToMemory(merged)
-      } catch {}
-    }
+    for (let attempt = 0; attempt < MAX_CAS_ATTEMPTS; attempt++) {
+      // Reload fresh cloud snapshot when version isn't known or after CAS conflict
+      if (expectedUpdatedAt === undefined || attempt > 0) {
+        const { data: latestRow } = await supabase
+          .from('settings')
+          .select('value, updated_at')
+          .eq('key', FINANCE_SETTINGS_KEY)
+          .maybeSingle()
 
-    const { error } = await supabase.from('settings').upsert(
-      {
-        key: FINANCE_SETTINGS_KEY,
-        value: JSON.stringify(store),
-        description: 'Cloud synchronized financial ledger and campaigns for iSSAC Web',
-        updated_at: new Date().toISOString(),
-      },
-      { onConflict: 'key' }
-    )
-    if (error) {
-      console.error('Finance cloud persist error:', error.message)
+        expectedUpdatedAt = latestRow?.updated_at || null
+        if (latestRow?.value) {
+          try {
+            const cloudParsed = JSON.parse(latestRow.value) as Partial<FinanceStoreState>
+            const merged = mergeFinanceStates(cloudParsed, store)
+            applyFinanceStateToMemory(merged)
+          } catch {}
+        }
+      }
+
+      const nextUpdatedAt = new Date().toISOString()
+      const payloadJson = JSON.stringify(store)
+
+      if (expectedUpdatedAt) {
+        const { data: updatedRows, error } = await supabase
+          .from('settings')
+          .update({
+            value: payloadJson,
+            description: 'Cloud synchronized financial ledger and campaigns for iSSAC Web',
+            updated_at: nextUpdatedAt,
+          })
+          .eq('key', FINANCE_SETTINGS_KEY)
+          .eq('updated_at', expectedUpdatedAt)
+          .select('updated_at')
+
+        if (!error && Array.isArray(updatedRows) && updatedRows.length > 0) {
+          global.__ISSAC_FINANCE_CLOUD_UPDATED_AT__ = updatedRows[0].updated_at || nextUpdatedAt
+          global.__ISSAC_FINANCE_LAST_LOADED_AT__ = Date.now()
+          return
+        }
+        if (error) {
+          console.error('Finance cloud CAS update error:', error.message)
+          return
+        }
+        // CAS conflict (another serverless worker updated settings): brief randomized backoff then merge & retry
+        const delayMs = 15 + Math.floor(Math.random() * 30)
+        await new Promise((r) => setTimeout(r, delayMs))
+        continue
+      }
+
+      // First row creation when settings row does not yet exist
+      const { error } = await supabase.from('settings').upsert(
+        {
+          key: FINANCE_SETTINGS_KEY,
+          value: payloadJson,
+          description: 'Cloud synchronized financial ledger and campaigns for iSSAC Web',
+          updated_at: nextUpdatedAt,
+        },
+        { onConflict: 'key' }
+      )
+      if (!error) {
+        global.__ISSAC_FINANCE_CLOUD_UPDATED_AT__ = nextUpdatedAt
+        global.__ISSAC_FINANCE_LAST_LOADED_AT__ = Date.now()
+        return
+      }
+      expectedUpdatedAt = undefined
     }
   } catch (err) {
     console.warn('Finance cloud persist notice:', err)
+  }
+}
+
+/**
+ * Serializes all mutating finance operations on this server instance to eliminate interleaved
+ * hash-chain mutations and read-modify-write races under high concurrent load.
+ */
+async function runFinanceWrite<T>(mutator: () => Promise<T> | T): Promise<T> {
+  const prevQueue = global.__ISSAC_FINANCE_WRITE_QUEUE__ || Promise.resolve()
+  let releaseLock!: () => void
+  const nextQueue = new Promise<void>((resolve) => {
+    releaseLock = resolve
+  })
+  global.__ISSAC_FINANCE_WRITE_QUEUE__ = prevQueue.then(() => nextQueue, () => nextQueue)
+
+  await prevQueue
+  try {
+    await ensureFinanceStoreLoaded({ force: true })
+    return await mutator()
+  } finally {
+    releaseLock()
+  }
+}
+
+export async function broadcastFinanceRealtimeEvent(payload: {
+  type: 'payment_updated' | 'ledger_updated' | 'campaign_updated'
+  paymentCode?: string
+  status?: string
+  campaignId?: string
+}): Promise<void> {
+  if (!canUseFinanceSupabase()) return
+  const supabase = createAdminClient()
+  const channel = supabase.channel('issac-finance-realtime')
+  try {
+    await channel.httpSend(
+      'finance_update',
+      {
+        ...payload,
+        timestamp: new Date().toISOString(),
+      },
+      { timeout: 1200 }
+    )
+  } catch {
+    // Non-fatal: polling fallback guarantees eventual consistency if Realtime is unavailable
+  } finally {
+    try {
+      await supabase.removeChannel(channel)
+    } catch {}
   }
 }
 
@@ -703,55 +822,55 @@ export class FinancialStore {
   static async createCampaign(
     campaign: Omit<FundCampaign, 'id' | 'createdAt' | 'updatedAt'>
   ): Promise<FundCampaign> {
-    await ensureFinanceStoreLoaded()
+    return await runFinanceWrite(async () => {
+      const baseSlug =
+        normalizeCampaignSlug(campaign.slug) ||
+        normalizeCampaignSlug(campaign.title) ||
+        `chien-dich-${Date.now()}`
 
-    const baseSlug =
-      normalizeCampaignSlug(campaign.slug) ||
-      normalizeCampaignSlug(campaign.title) ||
-      `chien-dich-${Date.now()}`
+      let uniqueSlug = baseSlug
+      let counter = 2
+      const existingSlugs = new Set(store.campaigns.map((c) => c.slug.toLowerCase()))
+      while (existingSlugs.has(uniqueSlug.toLowerCase())) {
+        uniqueSlug = `${baseSlug}-${counter}`
+        counter += 1
+      }
 
-    let uniqueSlug = baseSlug
-    let counter = 2
-    const existingSlugs = new Set(store.campaigns.map((c) => c.slug.toLowerCase()))
-    while (existingSlugs.has(uniqueSlug.toLowerCase())) {
-      uniqueSlug = `${baseSlug}-${counter}`
-      counter += 1
-    }
+      const inferredType: 'fund' | 'event' =
+        campaign.campaignType ||
+        (uniqueSlug.startsWith('su-kien-') ||
+        campaign.title.toLowerCase().includes('sự kiện') ||
+        campaign.title.toLowerCase().includes('event')
+          ? 'event'
+          : 'fund')
 
-    const inferredType: 'fund' | 'event' =
-      campaign.campaignType ||
-      (uniqueSlug.startsWith('su-kien-') ||
-      campaign.title.toLowerCase().includes('sự kiện') ||
-      campaign.title.toLowerCase().includes('event')
-        ? 'event'
-        : 'fund')
+      const nowIso = new Date().toISOString()
+      let uniqueId = `camp-${Date.now()}-${Math.random().toString(36).substring(2, 6).toUpperCase()}`
+      while (store.campaigns.some((c) => c.id === uniqueId)) {
+        uniqueId = `camp-${Date.now()}-${Math.random().toString(36).substring(2, 6).toUpperCase()}`
+      }
 
-    const nowIso = new Date().toISOString()
-    let uniqueId = `camp-${Date.now()}-${Math.random().toString(36).substring(2, 6).toUpperCase()}`
-    while (store.campaigns.some((c) => c.id === uniqueId)) {
-      uniqueId = `camp-${Date.now()}-${Math.random().toString(36).substring(2, 6).toUpperCase()}`
-    }
+      const newCamp: FundCampaign = {
+        ...campaign,
+        slug: uniqueSlug,
+        campaignType: inferredType,
+        id: uniqueId,
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      }
+      store.campaigns.unshift(newCamp)
 
-    const newCamp: FundCampaign = {
-      ...campaign,
-      slug: uniqueSlug,
-      campaignType: inferredType,
-      id: uniqueId,
-      createdAt: nowIso,
-      updatedAt: nowIso,
-    }
-    store.campaigns.unshift(newCamp)
+      this.pushAuditLog({
+        actor: campaign.createdBy,
+        actorRole: 'MANAGER',
+        action: 'TẠO_CHIẾN_DỊCH_THU',
+        targetRecord: newCamp.id,
+        details: `Tạo chiến dịch (${inferredType === 'event' ? 'Sự kiện' : 'Quỹ CLB'}): ${newCamp.title} [${uniqueSlug}] - Mức thu: ${newCamp.defaultAmount.toLocaleString('vi-VN')}đ`,
+      })
 
-    this.pushAuditLog({
-      actor: campaign.createdBy,
-      actorRole: 'MANAGER',
-      action: 'TẠO_CHIẾN_DỊCH_THU',
-      targetRecord: newCamp.id,
-      details: `Tạo chiến dịch (${inferredType === 'event' ? 'Sự kiện' : 'Quỹ CLB'}): ${newCamp.title} [${uniqueSlug}] - Mức thu: ${newCamp.defaultAmount.toLocaleString('vi-VN')}đ`,
+      await persistFinanceStore()
+      return newCamp
     })
-
-    await persistFinanceStore()
-    return newCamp
   }
 
   // Payment Intents
@@ -760,11 +879,38 @@ export class FinancialStore {
     return [...store.intents]
   }
 
-  static async getPaymentIntentByCode(paymentCode: string): Promise<PaymentIntent | null> {
-    await ensureFinanceStoreLoaded()
+  static async getPaymentIntentByCode(
+    paymentCode: string,
+    options?: { fresh?: boolean }
+  ): Promise<PaymentIntent | null> {
+    await ensureFinanceStoreLoaded({ force: options?.fresh })
     const upper = paymentCode.toUpperCase().trim()
     const found = store.intents.find((p) => p.paymentCode.toUpperCase() === upper)
     return found ? { ...found } : null
+  }
+
+  /**
+   * Single-read lookup returning both the PaymentIntent and its corresponding ledger block
+   * (used by /api/finance/payment-status to eliminate duplicate cloud fetches).
+   */
+  static async getPaymentStatusWithBlock(
+    paymentCode: string,
+    options?: { fresh?: boolean }
+  ): Promise<{ intent: PaymentIntent | null; ledgerEntry: FinancialLedgerEntry | null }> {
+    await ensureFinanceStoreLoaded({ force: options?.fresh })
+    const upper = paymentCode.toUpperCase().trim()
+    const found = store.intents.find((p) => p.paymentCode.toUpperCase() === upper)
+    if (!found) {
+      return { intent: null, ledgerEntry: null }
+    }
+    const intentCopy = { ...found }
+    if (intentCopy.status !== 'success') {
+      return { intent: intentCopy, ledgerEntry: null }
+    }
+    const block = [...store.ledger]
+      .reverse()
+      .find((e) => e.type === 'INCOME' && (e.paymentCode || '').toUpperCase() === upper)
+    return { intent: intentCopy, ledgerEntry: block ? { ...block } : null }
   }
 
   static async getActiveIntentForMember(
@@ -798,15 +944,41 @@ export class FinancialStore {
   }
 
   static async savePaymentIntent(intent: PaymentIntent): Promise<PaymentIntent> {
-    await ensureFinanceStoreLoaded()
-    const idx = store.intents.findIndex((p) => p.id === intent.id)
-    if (idx >= 0) {
-      store.intents[idx] = { ...intent, updatedAt: new Date().toISOString() }
-    } else {
-      store.intents.push({ ...intent, updatedAt: new Date().toISOString() })
+    return await runFinanceWrite(async () => {
+      const idx = store.intents.findIndex((p) => p.id === intent.id)
+      const nextIntent = { ...intent, updatedAt: new Date().toISOString() }
+      if (idx >= 0) {
+        store.intents[idx] = nextIntent
+      } else {
+        store.intents.push(nextIntent)
+      }
+      await persistFinanceStore()
+      return nextIntent
+    })
+  }
+
+  static async createPaymentIntentWithAudit(
+    intent: PaymentIntent,
+    audit: {
+      actor: string
+      actorRole: string
+      action: string
+      targetRecord: string
+      details?: string
     }
-    await persistFinanceStore()
-    return intent
+  ): Promise<PaymentIntent> {
+    return await runFinanceWrite(async () => {
+      const idx = store.intents.findIndex((p) => p.id === intent.id)
+      const nextIntent = { ...intent, updatedAt: new Date().toISOString() }
+      if (idx >= 0) {
+        store.intents[idx] = nextIntent
+      } else {
+        store.intents.push(nextIntent)
+      }
+      this.pushAuditLog(audit)
+      await persistFinanceStore()
+      return nextIntent
+    })
   }
 
   // Append-only Ledger
@@ -862,10 +1034,11 @@ export class FinancialStore {
   static async addLedgerEntry(
     rawEntry: Omit<FinancialLedgerEntry, 'id' | 'entryNumber' | 'previousHash' | 'currentHash'>
   ): Promise<FinancialLedgerEntry> {
-    await ensureFinanceStoreLoaded()
-    const fullEntry = this.appendLedgerEntryInMemory(rawEntry)
-    await persistFinanceStore()
-    return fullEntry
+    return await runFinanceWrite(async () => {
+      const fullEntry = this.appendLedgerEntryInMemory(rawEntry)
+      await persistFinanceStore()
+      return fullEntry
+    })
   }
 
   static async getLedgerEntryByPaymentCode(
@@ -890,25 +1063,26 @@ export class FinancialStore {
     category: LedgerCategory
     actor: string
   }): Promise<FinancialLedgerEntry> {
-    await ensureFinanceStoreLoaded()
-    const refEntry = store.ledger.find((e) => e.id === params.referenceEntryId)
-    if (!refEntry) {
-      throw new Error(`Bút toán gốc ${params.referenceEntryId} không tồn tại để điều chỉnh.`)
-    }
+    return await runFinanceWrite(async () => {
+      const refEntry = store.ledger.find((e) => e.id === params.referenceEntryId)
+      if (!refEntry) {
+        throw new Error(`Bút toán gốc ${params.referenceEntryId} không tồn tại để điều chỉnh.`)
+      }
 
-    const entry = await this.addLedgerEntry({
-      type: params.type,
-      category: params.category,
-      categoryLabel: 'Bút toán điều chỉnh sai sót',
-      amount: Math.abs(params.adjustmentAmount),
-      description: `Điều chỉnh cho bút toán [${params.referenceEntryId}]: ${params.reason}`,
-      referenceEntryId: params.referenceEntryId,
-      status: 'adjusted',
-      actor: params.actor,
-      timestamp: new Date().toISOString().replace('T', ' ').slice(0, 19),
+      const fullEntry = this.appendLedgerEntryInMemory({
+        type: params.type,
+        category: params.category,
+        categoryLabel: 'Bút toán điều chỉnh sai sót',
+        amount: Math.abs(params.adjustmentAmount),
+        description: `Điều chỉnh cho bút toán [${params.referenceEntryId}]: ${params.reason}`,
+        referenceEntryId: params.referenceEntryId,
+        status: 'adjusted',
+        actor: params.actor,
+        timestamp: new Date().toISOString().replace('T', ' ').slice(0, 19),
+      })
+      await persistFinanceStore()
+      return fullEntry
     })
-
-    return entry
   }
 
   /**
@@ -924,7 +1098,6 @@ export class FinancialStore {
     memberName?: string
     actor: string
   }): Promise<FinancialLedgerEntry> {
-    await ensureFinanceStoreLoaded()
     const cleanAmount = Math.round(Number(params.amount))
     if (!Number.isFinite(cleanAmount) || cleanAmount <= 0) {
       throw new Error('Số tiền điều chỉnh phải lớn hơn 0.')
@@ -934,32 +1107,35 @@ export class FinancialStore {
       throw new Error('Vui lòng nhập lý do điều chỉnh sổ cái.')
     }
 
-    const refId = params.referenceEntryId?.trim() || undefined
-    if (refId) {
-      const refEntry = store.ledger.find((e) => e.id === refId)
-      if (!refEntry) {
-        throw new Error(`Không tìm thấy bút toán gốc ${refId} để tham chiếu.`)
+    return await runFinanceWrite(async () => {
+      const refId = params.referenceEntryId?.trim() || undefined
+      if (refId) {
+        const refEntry = store.ledger.find((e) => e.id === refId)
+        if (!refEntry) {
+          throw new Error(`Không tìm thấy bút toán gốc ${refId} để tham chiếu.`)
+        }
       }
-    }
 
-    const isIncrease = params.direction === 'increase'
-    const prefix = refId ? `Điều chỉnh [${refId}]` : 'Điều chỉnh sổ quỹ'
-    const entry = await this.addLedgerEntry({
-      type: isIncrease ? 'INCOME' : 'EXPENSE',
-      category: isIncrease ? 'fund_collection' : 'reversal',
-      categoryLabel: isIncrease ? 'Điều chỉnh tăng quỹ (+)' : 'Điều chỉnh giảm quỹ (-)',
-      amount: cleanAmount,
-      description: `${prefix}: ${trimmedReason}`,
-      memberCode: params.memberCode?.trim() || undefined,
-      memberName: params.memberName?.trim() || undefined,
-      referenceEntryId: refId,
-      adjustmentDirection: params.direction,
-      status: 'adjusted',
-      actor: params.actor,
-      timestamp: new Date().toISOString().replace('T', ' ').slice(0, 19),
+      const isIncrease = params.direction === 'increase'
+      const prefix = refId ? `Điều chỉnh [${refId}]` : 'Điều chỉnh sổ quỹ'
+      const entry = this.appendLedgerEntryInMemory({
+        type: isIncrease ? 'INCOME' : 'EXPENSE',
+        category: isIncrease ? 'fund_collection' : 'reversal',
+        categoryLabel: isIncrease ? 'Điều chỉnh tăng quỹ (+)' : 'Điều chỉnh giảm quỹ (-)',
+        amount: cleanAmount,
+        description: `${prefix}: ${trimmedReason}`,
+        memberCode: params.memberCode?.trim() || undefined,
+        memberName: params.memberName?.trim() || undefined,
+        referenceEntryId: refId,
+        adjustmentDirection: params.direction,
+        status: 'adjusted',
+        actor: params.actor,
+        timestamp: new Date().toISOString().replace('T', ' ').slice(0, 19),
+      })
+
+      await persistFinanceStore()
+      return entry
     })
-
-    return entry
   }
 
   /**
@@ -972,78 +1148,85 @@ export class FinancialStore {
     reason?: string
     actor: string
   }): Promise<{ intent: PaymentIntent; ledgerEntry: FinancialLedgerEntry }> {
-    await ensureFinanceStoreLoaded()
-    const idx = store.intents.findIndex(
-      (p) => p.id === params.intentId || p.paymentCode === params.intentId
-    )
-    if (idx < 0) {
-      throw new Error('Không tìm thấy yêu cầu thanh toán cần đối soát / điều chỉnh.')
-    }
+    return await runFinanceWrite(async () => {
+      const idx = store.intents.findIndex(
+        (p) => p.id === params.intentId || p.paymentCode === params.intentId
+      )
+      if (idx < 0) {
+        throw new Error('Không tìm thấy yêu cầu thanh toán cần đối soát / điều chỉnh.')
+      }
 
-    const current = store.intents[idx]
-    if (current.status === 'success') {
-      throw new Error(`Giao dịch ${current.paymentCode} đã được xác nhận thành công trước đó.`)
-    }
+      const current = store.intents[idx]
+      if (current.status === 'success') {
+        throw new Error(`Giao dịch ${current.paymentCode} đã được xác nhận thành công trước đó.`)
+      }
 
-    const finalAmount = Math.round(
-      Number(params.adjustedAmount ?? current.paidAmount ?? current.amount)
-    )
-    if (!Number.isFinite(finalAmount) || finalAmount <= 0) {
-      throw new Error('Số tiền điều chỉnh phải lớn hơn 0.')
-    }
+      const finalAmount = Math.round(
+        Number(params.adjustedAmount ?? current.paidAmount ?? current.amount)
+      )
+      if (!Number.isFinite(finalAmount) || finalAmount <= 0) {
+        throw new Error('Số tiền điều chỉnh phải lớn hơn 0.')
+      }
 
-    const nowIso = new Date().toISOString()
-    const updatedIntent: PaymentIntent = {
-      ...current,
-      status: 'success',
-      paidAmount: finalAmount,
-      paidAt: current.paidAt || nowIso,
-      disputeReason: params.reason?.trim()
-        ? `Đã điều chỉnh (${params.reason.trim()})`
-        : current.disputeReason,
-      updatedAt: nowIso,
-    }
-    store.intents[idx] = updatedIntent
+      const nowIso = new Date().toISOString()
+      const updatedIntent: PaymentIntent = {
+        ...current,
+        status: 'success',
+        paidAmount: finalAmount,
+        paidAt: current.paidAt || nowIso,
+        disputeReason: params.reason?.trim()
+          ? `Đã điều chỉnh (${params.reason.trim()})`
+          : current.disputeReason,
+        updatedAt: nowIso,
+      }
+      store.intents[idx] = updatedIntent
 
-    const reasonSuffix = params.reason?.trim() ? ` • Điều chỉnh: ${params.reason.trim()}` : ' • Đối soát & điều chỉnh thủ công'
-    const sepayRef = updatedIntent.sepayTransactionId
-      ? updatedIntent.sepayTransactionId.startsWith('SP-')
-        ? updatedIntent.sepayTransactionId
-        : `SP-${updatedIntent.sepayTransactionId}`
-      : `ADJ-${updatedIntent.paymentCode}`
+      const reasonSuffix = params.reason?.trim()
+        ? ` • Điều chỉnh: ${params.reason.trim()}`
+        : ' • Đối soát & điều chỉnh thủ công'
+      const sepayRef = updatedIntent.sepayTransactionId
+        ? updatedIntent.sepayTransactionId.startsWith('SP-')
+          ? updatedIntent.sepayTransactionId
+          : `SP-${updatedIntent.sepayTransactionId}`
+        : `ADJ-${updatedIntent.paymentCode}`
 
-    // Reuse existing ledger block if already appended for this paymentCode, otherwise append atomically
-    const existingLedger = store.ledger.find(
-      (e) => e.type === 'INCOME' && (e.paymentCode || '').toUpperCase() === updatedIntent.paymentCode.toUpperCase()
-    )
-    const ledgerEntry =
-      existingLedger ||
-      this.appendLedgerEntryInMemory({
-        type: 'INCOME',
-        category: 'fund_collection',
-        categoryLabel: `${updatedIntent.campaignTitle} (Điều chỉnh)`,
-        amount: finalAmount,
-        description: `Đối soát ${updatedIntent.campaignTitle} - ${updatedIntent.fullName} (${updatedIntent.studentId})${reasonSuffix}`,
-        memberCode: updatedIntent.memberCode,
-        memberName: updatedIntent.fullName,
-        campaignId: updatedIntent.campaignId,
-        campaignTitle: updatedIntent.campaignTitle,
+      const existingLedger = store.ledger.find(
+        (e) =>
+          e.type === 'INCOME' &&
+          (e.paymentCode || '').toUpperCase() === updatedIntent.paymentCode.toUpperCase()
+      )
+      const ledgerEntry =
+        existingLedger ||
+        this.appendLedgerEntryInMemory({
+          type: 'INCOME',
+          category: 'fund_collection',
+          categoryLabel: `${updatedIntent.campaignTitle} (Điều chỉnh)`,
+          amount: finalAmount,
+          description: `Đối soát ${updatedIntent.campaignTitle} - ${updatedIntent.fullName} (${updatedIntent.studentId})${reasonSuffix}`,
+          memberCode: updatedIntent.memberCode,
+          memberName: updatedIntent.fullName,
+          campaignId: updatedIntent.campaignId,
+          campaignTitle: updatedIntent.campaignTitle,
+          paymentCode: updatedIntent.paymentCode,
+          sepayTransactionId: sepayRef,
+          adjustmentDirection: 'increase',
+          status: 'adjusted',
+          actor: params.actor,
+          timestamp: nowIso.replace('T', ' ').slice(0, 19),
+        })
+
+      await persistFinanceStore()
+      void broadcastFinanceRealtimeEvent({
+        type: 'payment_updated',
         paymentCode: updatedIntent.paymentCode,
-        sepayTransactionId: sepayRef,
-        adjustmentDirection: 'increase',
-        status: 'adjusted',
-        actor: params.actor,
-        timestamp: nowIso.replace('T', ' ').slice(0, 19),
+        status: 'success',
+        campaignId: updatedIntent.campaignId,
       })
-
-    await persistFinanceStore()
-    return { intent: updatedIntent, ledgerEntry }
+      return { intent: updatedIntent, ledgerEntry }
+    })
   }
 
-  /**
-   * Shared atomic handler for incoming SePay bank transfers (called by both Webhook Push & SePay API Pull).
-   */
-  static async processIncomingSePayPayment(params: {
+  private static processOneSePayPaymentInMemory(params: {
     sepayId: string | number
     paymentCode: string
     transferAmount: number
@@ -1051,20 +1234,18 @@ export class FinancialStore {
     transactionDate?: string
     sourceLabel?: string
     fromApiPull?: boolean
-  }): Promise<{
+  }): {
+    changed: boolean
     outcome: 'confirmed' | 'disputed' | 'unmatched' | 'duplicate'
     message: string
     intent?: PaymentIntent
     ledgerEntry?: FinancialLedgerEntry
-  }> {
-    await ensureFinanceStoreLoaded()
-
+  } {
     const cleanCode = params.paymentCode.trim().toUpperCase()
     const receivedAmount = Math.round(Number(params.transferAmount) || 0)
     const sepayTxRef = `SP-${params.sepayId}`
     const sourceLabel = params.sourceLabel || 'SePay Webhook'
 
-    // Check ledger-level idempotency first
     const alreadyInLedger = store.ledger.find(
       (e) =>
         e.type === 'INCOME' &&
@@ -1085,9 +1266,14 @@ export class FinancialStore {
           targetRecord: sepayTxRef,
           details: `Nhận ${receivedAmount.toLocaleString('vi-VN')}đ với nội dung "${params.content || ''}" nhưng mã ${cleanCode} không có trong hệ thống.`,
         })
-        await persistFinanceStore()
+        return {
+          changed: true,
+          outcome: 'unmatched',
+          message: 'Không tìm thấy yêu cầu thanh toán tương ứng. Đã lưu nhật ký đối soát.',
+        }
       }
       return {
+        changed: false,
         outcome: 'unmatched',
         message: 'Không tìm thấy yêu cầu thanh toán tương ứng. Đã lưu nhật ký đối soát.',
       }
@@ -1096,6 +1282,7 @@ export class FinancialStore {
     const intent = store.intents[idx]
 
     if (intent.status === 'success' || alreadyInLedger) {
+      let healed = false
       if (intent.status !== 'success' && alreadyInLedger) {
         store.intents[idx] = {
           ...intent,
@@ -1105,9 +1292,10 @@ export class FinancialStore {
           paidAt: intent.paidAt || alreadyInLedger.timestamp,
           updatedAt: new Date().toISOString(),
         }
-        await persistFinanceStore()
+        healed = true
       }
       return {
+        changed: healed,
         outcome: 'duplicate',
         message: 'Giao dịch đã được ghi nhận thành công trước đó (Idempotent response).',
         intent: store.intents[idx],
@@ -1121,6 +1309,7 @@ export class FinancialStore {
     if (receivedAmount !== expectedAmount) {
       if (intent.status === 'disputed' && intent.sepayTransactionId === String(params.sepayId)) {
         return {
+          changed: false,
           outcome: 'duplicate',
           message: 'Giao dịch lệch số tiền đã được ghi nhận chờ đối soát trước đó.',
           intent,
@@ -1145,8 +1334,8 @@ export class FinancialStore {
         details: `Thành viên ${intent.fullName} (${intent.studentId}) chuyển ${receivedAmount.toLocaleString('vi-VN')}đ thay vì ${expectedAmount.toLocaleString('vi-VN')}đ. Trạng thái: Cần đối soát.`,
       })
 
-      await persistFinanceStore()
       return {
+        changed: true,
         outcome: 'disputed',
         message: 'Giao dịch sai lệch số tiền. Đã chuyển sang trạng thái chờ đối soát.',
         intent: updatedDisputed,
@@ -1180,13 +1369,93 @@ export class FinancialStore {
       timestamp: nowIso.replace('T', ' ').slice(0, 19),
     })
 
-    await persistFinanceStore()
     return {
+      changed: true,
       outcome: 'confirmed',
       message: 'Thanh toán đã được xác nhận tự động và ghi vào sổ cái bất biến thành công.',
       intent: updatedSuccess,
       ledgerEntry,
     }
+  }
+
+  /**
+   * Shared atomic handler for incoming SePay bank transfers (called by both Webhook Push & SePay API Pull).
+   */
+  static async processIncomingSePayPayment(params: {
+    sepayId: string | number
+    paymentCode: string
+    transferAmount: number
+    content?: string
+    transactionDate?: string
+    sourceLabel?: string
+    fromApiPull?: boolean
+  }): Promise<{
+    outcome: 'confirmed' | 'disputed' | 'unmatched' | 'duplicate'
+    message: string
+    intent?: PaymentIntent
+    ledgerEntry?: FinancialLedgerEntry
+  }> {
+    return await runFinanceWrite(async () => {
+      const res = this.processOneSePayPaymentInMemory(params)
+      if (res.changed) {
+        await persistFinanceStore()
+      }
+      return {
+        outcome: res.outcome,
+        message: res.message,
+        intent: res.intent,
+        ledgerEntry: res.ledgerEntry,
+      }
+    })
+  }
+
+  /**
+   * Processes a batch of matched SePay API transactions under ONE lock and ONE cloud write
+   * so concurrent member payments are confirmed together without blocking or racing each other.
+   */
+  static async processIncomingSePayPaymentsBatch(
+    items: Array<{
+      sepayId: string | number
+      paymentCode: string
+      transferAmount: number
+      content?: string
+      transactionDate?: string
+      sourceLabel?: string
+      fromApiPull?: boolean
+    }>
+  ): Promise<
+    Array<{
+      sepayId: string | number
+      paymentCode: string
+      transferAmount: number
+      outcome: 'confirmed' | 'disputed' | 'unmatched' | 'duplicate'
+      message: string
+      intent?: PaymentIntent
+      ledgerEntry?: FinancialLedgerEntry
+    }>
+  > {
+    if (items.length === 0) return []
+    return await runFinanceWrite(async () => {
+      let anyChanged = false
+      const results = items.map((item) => {
+        const res = this.processOneSePayPaymentInMemory(item)
+        if (res.changed) anyChanged = true
+        return {
+          sepayId: item.sepayId,
+          paymentCode: item.paymentCode,
+          transferAmount: item.transferAmount,
+          outcome: res.outcome,
+          message: res.message,
+          intent: res.intent,
+          ledgerEntry: res.ledgerEntry,
+        }
+      })
+
+      if (anyChanged) {
+        await persistFinanceStore()
+      }
+      return results
+    })
   }
 
   static async getPaymentIntentSummaries(): Promise<PaymentIntentSummary[]> {
@@ -1226,25 +1495,26 @@ export class FinancialStore {
   static async createExpenseRequest(
     data: Omit<ExpenseRequest, 'id' | 'status' | 'createdAt'>
   ): Promise<ExpenseRequest> {
-    await ensureFinanceStoreLoaded()
-    const newExpense: ExpenseRequest = {
-      ...data,
-      id: `EXP-2026-${String(store.expenses.length + 1).padStart(3, '0')}`,
-      status: 'pending',
-      createdAt: new Date().toISOString(),
-    }
-    store.expenses.unshift(newExpense)
+    return await runFinanceWrite(async () => {
+      const newExpense: ExpenseRequest = {
+        ...data,
+        id: `EXP-2026-${String(store.expenses.length + 1).padStart(3, '0')}`,
+        status: 'pending',
+        createdAt: new Date().toISOString(),
+      }
+      store.expenses.unshift(newExpense)
 
-    this.pushAuditLog({
-      actor: data.creatorName,
-      actorRole: data.creatorRole,
-      action: 'ĐỀ_XUẤT_CHI',
-      targetRecord: newExpense.id,
-      details: `Đề xuất chi ${data.amount.toLocaleString('vi-VN')}đ cho ${data.recipient}: ${data.reason}`,
+      this.pushAuditLog({
+        actor: data.creatorName,
+        actorRole: data.creatorRole,
+        action: 'ĐỀ_XUẤT_CHI',
+        targetRecord: newExpense.id,
+        details: `Đề xuất chi ${data.amount.toLocaleString('vi-VN')}đ cho ${data.recipient}: ${data.reason}`,
+      })
+
+      await persistFinanceStore()
+      return newExpense
     })
-
-    await persistFinanceStore()
-    return newExpense
   }
 
   /**
@@ -1256,45 +1526,46 @@ export class FinancialStore {
     approverName: string
     approverRole: string
   }): Promise<ExpenseRequest> {
-    await ensureFinanceStoreLoaded()
-    const expense = store.expenses.find((e) => e.id === params.expenseId)
-    if (!expense) {
-      throw new Error(`Đề xuất chi ${params.expenseId} không tồn tại.`)
-    }
+    return await runFinanceWrite(async () => {
+      const expense = store.expenses.find((e) => e.id === params.expenseId)
+      if (!expense) {
+        throw new Error(`Đề xuất chi ${params.expenseId} không tồn tại.`)
+      }
 
-    if (expense.status !== 'pending') {
-      throw new Error(`Đề xuất chi này đã được xử lý (trạng thái: ${expense.status}).`)
-    }
+      if (expense.status !== 'pending') {
+        throw new Error(`Đề xuất chi này đã được xử lý (trạng thái: ${expense.status}).`)
+      }
 
-    // Segregation of duties enforcement
-    if (expense.creatorId === params.approverId) {
-      throw new Error(
-        'Vi phạm nguyên tắc phân tách nhiệm vụ (Segregation of Duties): Người tạo đề xuất không được tự phê duyệt khoản chi của chính mình!'
-      )
-    }
+      // Segregation of duties enforcement
+      if (expense.creatorId === params.approverId) {
+        throw new Error(
+          'Vi phạm nguyên tắc phân tách nhiệm vụ (Segregation of Duties): Người tạo đề xuất không được tự phê duyệt khoản chi của chính mình!'
+        )
+      }
 
-    expense.status = 'approved'
-    expense.approverId = params.approverId
-    expense.approverName = params.approverName
-    expense.approverRole = params.approverRole
-    expense.approvedAt = new Date().toISOString()
+      expense.status = 'approved'
+      expense.approverId = params.approverId
+      expense.approverName = params.approverName
+      expense.approverRole = params.approverRole
+      expense.approvedAt = new Date().toISOString()
 
-    // Post to append-only ledger atomically
-    const ledgerEntry = this.appendLedgerEntryInMemory({
-      type: 'EXPENSE',
-      category: expense.category,
-      categoryLabel: expense.categoryLabel,
-      amount: expense.amount,
-      description: `Chi: ${expense.reason} (${expense.recipient})`,
-      status: 'approved',
-      actor: `${params.approverName} (${params.approverRole})`,
-      timestamp: new Date().toISOString().replace('T', ' ').slice(0, 19),
+      // Post to append-only ledger atomically
+      const ledgerEntry = this.appendLedgerEntryInMemory({
+        type: 'EXPENSE',
+        category: expense.category,
+        categoryLabel: expense.categoryLabel,
+        amount: expense.amount,
+        description: `Chi: ${expense.reason} (${expense.recipient})`,
+        status: 'approved',
+        actor: `${params.approverName} (${params.approverRole})`,
+        timestamp: new Date().toISOString().replace('T', ' ').slice(0, 19),
+      })
+
+      expense.ledgerEntryId = ledgerEntry.id
+
+      await persistFinanceStore()
+      return expense
     })
-
-    expense.ledgerEntryId = ledgerEntry.id
-
-    await persistFinanceStore()
-    return expense
   }
 
   static async rejectExpenseRequest(params: {
@@ -1304,28 +1575,29 @@ export class FinancialStore {
     approverRole: string
     reason: string
   }): Promise<ExpenseRequest> {
-    await ensureFinanceStoreLoaded()
-    const expense = store.expenses.find((e) => e.id === params.expenseId)
-    if (!expense) {
-      throw new Error(`Đề xuất chi ${params.expenseId} không tồn tại.`)
-    }
+    return await runFinanceWrite(async () => {
+      const expense = store.expenses.find((e) => e.id === params.expenseId)
+      if (!expense) {
+        throw new Error(`Đề xuất chi ${params.expenseId} không tồn tại.`)
+      }
 
-    expense.status = 'rejected'
-    expense.approverId = params.approverId
-    expense.approverName = params.approverName
-    expense.approverRole = params.approverRole
-    expense.rejectionReason = params.reason
+      expense.status = 'rejected'
+      expense.approverId = params.approverId
+      expense.approverName = params.approverName
+      expense.approverRole = params.approverRole
+      expense.rejectionReason = params.reason
 
-    this.pushAuditLog({
-      actor: params.approverName,
-      actorRole: params.approverRole,
-      action: 'TỪ_CHỐI_CHI',
-      targetRecord: expense.id,
-      details: `Từ chối đề xuất chi ${expense.id}: ${params.reason}`,
+      this.pushAuditLog({
+        actor: params.approverName,
+        actorRole: params.approverRole,
+        action: 'TỪ_CHỐI_CHI',
+        targetRecord: expense.id,
+        details: `Từ chối đề xuất chi ${expense.id}: ${params.reason}`,
+      })
+
+      await persistFinanceStore()
+      return expense
     })
-
-    await persistFinanceStore()
-    return expense
   }
 
   // Audit Logs
@@ -1377,7 +1649,9 @@ export class FinancialStore {
     metadata?: Record<string, any>
   }): FinancialAuditLog {
     const fullLog = this.pushAuditLog(log)
-    void persistFinanceStore()
+    void runFinanceWrite(async () => {
+      await persistFinanceStore()
+    })
     return fullLog
   }
 
@@ -1389,18 +1663,28 @@ export class FinancialStore {
     details?: string
     metadata?: Record<string, any>
   }): Promise<FinancialAuditLog> {
-    await ensureFinanceStoreLoaded()
-    const fullLog = this.pushAuditLog(log)
-    await persistFinanceStore()
-    return fullLog
+    return await runFinanceWrite(async () => {
+      const fullLog = this.pushAuditLog(log)
+      await persistFinanceStore()
+      return fullLog
+    })
   }
 
   static isSupabasePersistent(): boolean {
     return canUseFinanceSupabase()
   }
 
-  static async recordWebhookLog(entry: SePayWebhookDiagnosticLog): Promise<void> {
-    if (!canUseFinanceSupabase()) return
+  static async recordWebhookLogsBatch(entries: SePayWebhookDiagnosticLog[]): Promise<void> {
+    if (!canUseFinanceSupabase() || entries.length === 0) return
+
+    const prevQueue = global.__ISSAC_WEBHOOK_LOG_QUEUE__ || Promise.resolve()
+    let release!: () => void
+    const nextQueue = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    global.__ISSAC_WEBHOOK_LOG_QUEUE__ = prevQueue.then(() => nextQueue, () => nextQueue)
+
+    await prevQueue
     try {
       const supabase = createAdminClient()
       const { data } = await supabase
@@ -1417,13 +1701,12 @@ export class FinancialStore {
         } catch {}
       }
 
-      logs.unshift(entry)
-      const trimmed = logs.slice(0, 20)
+      const merged = [...entries, ...logs].slice(0, 20)
 
       await supabase.from('settings').upsert(
         {
           key: SEPAY_WEBHOOK_LOGS_KEY,
-          value: JSON.stringify(trimmed),
+          value: JSON.stringify(merged),
           description: 'Recent incoming SePay webhook delivery logs (sanitized)',
           updated_at: new Date().toISOString(),
         },
@@ -1431,7 +1714,13 @@ export class FinancialStore {
       )
     } catch (err) {
       console.warn('SePay webhook log error:', err)
+    } finally {
+      release()
     }
+  }
+
+  static async recordWebhookLog(entry: SePayWebhookDiagnosticLog): Promise<void> {
+    await this.recordWebhookLogsBatch([entry])
   }
 
   static async getWebhookLogs(): Promise<SePayWebhookDiagnosticLog[]> {

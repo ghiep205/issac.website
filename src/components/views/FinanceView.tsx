@@ -33,6 +33,7 @@ import {
 } from 'lucide-react'
 import { HanoiWeatherCard } from '@/components/dashboard/HanoiWeatherCard'
 import { useAuth } from '@/lib/auth/AuthContext'
+import { createClient as createSupabaseBrowserClient } from '@/lib/supabase/client'
 import { useClub } from '@/lib/context/ClubContext'
 import type {
   ExpenseRequest,
@@ -259,13 +260,44 @@ export default function FinanceView() {
   }
 
   useEffect(() => {
+    let active = true
+    let debounceTimer: ReturnType<typeof setTimeout> | null = null
+
     void fetchData()
+
     const pollId = setInterval(() => {
       if (document.visibilityState === 'visible') {
         void fetchData(true)
       }
     }, 5000)
-    return () => clearInterval(pollId)
+
+    let supabaseChannel: ReturnType<ReturnType<typeof createSupabaseBrowserClient>['channel']> | null = null
+    let supabaseClient: ReturnType<typeof createSupabaseBrowserClient> | null = null
+    try {
+      const supaUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || ''
+      if (supaUrl && !supaUrl.includes('placeholder.supabase.co')) {
+        supabaseClient = createSupabaseBrowserClient()
+        supabaseChannel = supabaseClient
+          .channel('issac-finance-realtime')
+          .on('broadcast', { event: 'finance_update' }, () => {
+            if (!active) return
+            if (debounceTimer) clearTimeout(debounceTimer)
+            debounceTimer = setTimeout(() => {
+              if (active) void fetchData(true)
+            }, 250)
+          })
+          .subscribe()
+      }
+    } catch {}
+
+    return () => {
+      active = false
+      clearInterval(pollId)
+      if (debounceTimer) clearTimeout(debounceTimer)
+      if (supabaseClient && supabaseChannel) {
+        void supabaseClient.removeChannel(supabaseChannel)
+      }
+    }
   }, [])
 
   // Create Campaign

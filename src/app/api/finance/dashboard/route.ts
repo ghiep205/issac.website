@@ -12,8 +12,8 @@ const NO_STORE_HEADERS = {
 export async function GET() {
   await connection()
   try {
-    // Sync latest SePay transactions automatically (throttled internally to 3s cooldown)
-    const apiSyncStatus = await syncRecentSePayTransactions()
+    // Sync latest SePay transactions automatically (throttled & bounded so admin polling never hangs)
+    const apiSyncStatus = await syncRecentSePayTransactions({ maxWaitMs: 1200 })
 
     const [stats, ledger, campaigns, expenses, auditLogs, intents, webhookLogs, integrityAudit] =
       await Promise.all([
