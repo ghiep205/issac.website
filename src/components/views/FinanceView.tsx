@@ -1577,25 +1577,9 @@ export default function FinanceView() {
       >
         <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
           <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <h3 className="text-base sm:text-[17px] font-extrabold text-[#061651] leading-tight">
-                Sổ quỹ CLB
-              </h3>
-              <span
-                className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold border whitespace-nowrap shrink-0 ${
-                  integrityAudit.valid
-                    ? 'bg-[#F0FDF4] text-[#16A34A] border-emerald-200'
-                    : 'bg-rose-50 text-rose-700 border-rose-200'
-                }`}
-              >
-                <ShieldCheck className="w-3 h-3 shrink-0" />
-                <span>
-                  {integrityAudit.valid
-                    ? `Bất biến • ${ledgerEntries.length} khối hợp lệ`
-                    : 'Phát hiện sai lệch chuỗi hash'}
-                </span>
-              </span>
-            </div>
+            <h3 className="text-base sm:text-[17px] font-extrabold text-[#061651] leading-tight">
+              Sổ quỹ CLB
+            </h3>
             <p className="text-xs text-[#64748B] mt-0.5">
               Minh bạch, rõ ràng
             </p>
@@ -1796,11 +1780,15 @@ export default function FinanceView() {
         <div className="bg-slate-50 px-4 py-3 rounded-xl border border-slate-200/70 flex flex-col lg:flex-row lg:items-center justify-between text-[11px] text-slate-500 gap-2">
           <div className="flex flex-wrap items-center gap-2 font-mono">
             <Database className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+            <span>Bản ghi #{lastEntry?.entryNumber || 128}</span>
+            <span className="text-slate-300 select-none">|</span>
             <span>
-              Bản ghi #{lastEntry?.entryNumber || 128} • SHA-256:{' '}
-              {lastEntry?.currentHash.slice(0, 10) || '7a9e'}...
-              {lastEntry?.currentHash.slice(-4) || '32f1'} • previous_hash:{' '}
-              {lastEntry?.previousHash.slice(0, 8) || '8d4c'}...
+              SHA-256: {lastEntry?.currentHash.slice(0, 10) || '7a9e'}...
+              {lastEntry?.currentHash.slice(-4) || '32f1'}
+            </span>
+            <span className="text-slate-300 select-none">|</span>
+            <span>
+              previous_hash: {lastEntry?.previousHash.slice(0, 8) || '8d4c'}...
             </span>
             <button
               type="button"
