@@ -1576,34 +1576,29 @@ export default function FinanceView() {
         className="bg-white rounded-2xl border border-slate-200/80 shadow-[0_2px_12px_rgba(0,0,0,0.04)] p-4 sm:p-5 space-y-4"
       >
         <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-full border border-sky-300/70 bg-[#F0F9FF] text-[#0284C7] flex items-center justify-center shrink-0">
-              <Lock className="w-4.5 h-4.5" />
-            </div>
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
-                <h3 className="text-base sm:text-[17px] font-extrabold text-[#061651] leading-tight">
-                  Sổ cái bất biến • Chuỗi khối SHA-256
-                </h3>
-                <span
-                  className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold border whitespace-nowrap shrink-0 ${
-                    integrityAudit.valid
-                      ? 'bg-[#F0FDF4] text-[#16A34A] border-emerald-200'
-                      : 'bg-rose-50 text-rose-700 border-rose-200'
-                  }`}
-                >
-                  <ShieldCheck className="w-3 h-3 shrink-0" />
-                  <span>
-                    {integrityAudit.valid
-                      ? `Bất biến • ${ledgerEntries.length} khối hợp lệ`
-                      : 'Phát hiện sai lệch chuỗi hash'}
-                  </span>
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="text-base sm:text-[17px] font-extrabold text-[#061651] leading-tight">
+                Sổ quỹ CLB
+              </h3>
+              <span
+                className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold border whitespace-nowrap shrink-0 ${
+                  integrityAudit.valid
+                    ? 'bg-[#F0FDF4] text-[#16A34A] border-emerald-200'
+                    : 'bg-rose-50 text-rose-700 border-rose-200'
+                }`}
+              >
+                <ShieldCheck className="w-3 h-3 shrink-0" />
+                <span>
+                  {integrityAudit.valid
+                    ? `Bất biến • ${ledgerEntries.length} khối hợp lệ`
+                    : 'Phát hiện sai lệch chuỗi hash'}
                 </span>
-              </div>
-              <p className="text-xs text-[#64748B] mt-0.5">
-                Chỉ nối thêm khối mới (Append-only) – không ai có thể chỉnh sửa hay xóa dữ liệu đã ghi.
-              </p>
+              </span>
             </div>
+            <p className="text-xs text-[#64748B] mt-0.5">
+              Minh bạch, rõ ràng
+            </p>
           </div>
 
           <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 shrink-0">
