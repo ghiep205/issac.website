@@ -1211,7 +1211,7 @@ export default function FinanceView() {
               <span className="font-bold text-[#16A34A] whitespace-nowrap">
                 {trackingSummary.rosterPaidCount} / {trackingSummary.totalRosterCount} thành viên ({trackingProgressPercent}%)
               </span>
-              <span className="text-slate-300">•</span>
+              <span className="text-slate-300 select-none">|</span>
               <span className="font-semibold text-rose-600 whitespace-nowrap">
                 Còn {trackingSummary.unpaidMembers.length} chưa đóng
               </span>
