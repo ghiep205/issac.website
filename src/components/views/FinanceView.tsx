@@ -34,6 +34,7 @@ import {
   Copy,
   Trash2,
   Clock,
+  RotateCcw,
   X,
 } from 'lucide-react'
 import { useAuth } from '@/lib/auth/AuthContext'
@@ -92,14 +93,14 @@ export default function FinanceView() {
 
   // Data
   const [stats, setStats] = useState<FinancialDashboardStats>({
-    totalIncome: 8500000,
-    totalExpense: 2150000,
-    balance: 6350000,
-    totalTransactions: 8,
+    totalIncome: 0,
+    totalExpense: 0,
+    balance: 0,
+    totalTransactions: 0,
     paidMembersCount: 0,
-    unpaidMembersCount: 47,
+    unpaidMembersCount: 0,
     pendingReconciliationCount: 0,
-    activeCampaignsCount: 2,
+    activeCampaignsCount: 0,
   })
   const [ledgerEntries, setLedgerEntries] = useState<FinancialLedgerEntry[]>([])
   const [campaigns, setCampaigns] = useState<FundCampaign[]>([])
@@ -145,6 +146,7 @@ export default function FinanceView() {
   const [showExpenseModal, setShowExpenseModal] = useState(false)
   const [showAuditModal, setShowAuditModal] = useState(false)
   const [showAdjustModal, setShowAdjustModal] = useState(false)
+  const [showResetModal, setShowResetModal] = useState(false)
   const [reconcilingIntent, setReconcilingIntent] = useState<PaymentIntentSummary | null>(null)
   const [auditResult, setAuditResult] = useState<any>(null)
   const [actionMessage, setActionMessage] = useState<string | null>(null)
@@ -471,6 +473,46 @@ export default function FinanceView() {
       }
     } catch (err: any) {
       alert(err.message)
+    } finally {
+      setIsSubmittingAction(false)
+    }
+  }
+
+  // Full Reset to 0đ clean slate
+  const handleResetFinanceData = async () => {
+    if (isSubmittingAction) return
+    setIsSubmittingAction(true)
+    try {
+      const res = await fetch('/api/finance/reset', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        cache: 'no-store',
+        body: JSON.stringify({
+          confirm: true,
+          actor: currentUser?.name
+            ? `${currentUser.name} (${currentUser.roleTitle || 'Ban Chủ nhiệm'})`
+            : 'Ban Chủ nhiệm',
+        }),
+      })
+      const json = await res.json()
+      if (res.ok && json.success) {
+        knownLedgerIdsRef.current = new Set()
+        knownDisputedIdsRef.current = new Set()
+        expiredSyncTriggeredRef.current = new Set()
+        setPaidCampaignFilter('all')
+        setFilterType('all')
+        setSearchTerm('')
+        setTrackingPage(1)
+        setShowResetModal(false)
+        setActionMessage(
+          'Đã reset toàn bộ dữ liệu tài chính về 0đ. Hãy bấm "Điều chỉnh sổ cái" để nhập số dư quỹ CLB hiện tại.'
+        )
+        await fetchData()
+      } else {
+        alert(json.error || 'Lỗi khi reset dữ liệu tài chính')
+      }
+    } catch (err: any) {
+      alert(err?.message || 'Lỗi khi reset dữ liệu tài chính')
     } finally {
       setIsSubmittingAction(false)
     }
@@ -814,7 +856,16 @@ export default function FinanceView() {
         </div>
 
         {/* Action Triggers */}
-        <div className="flex flex-wrap sm:flex-nowrap items-center gap-2.5 flex-shrink-0 self-start md:self-center">
+        <div className="flex flex-wrap items-center gap-2.5 flex-shrink-0 self-start md:self-center">
+          <button
+            type="button"
+            onClick={() => setShowResetModal(true)}
+            className="px-3.5 py-2.5 rounded-xl bg-white hover:bg-rose-50 text-rose-600 border border-rose-200 hover:border-rose-300 font-bold text-xs sm:text-[13px] transition shadow-2xs hover:shadow-xs flex items-center gap-1.5 whitespace-nowrap active:scale-95 cursor-pointer"
+          >
+            <RotateCcw className="w-4 h-4 flex-shrink-0" />
+            <span>Reset dữ liệu</span>
+          </button>
+
           <button
             type="button"
             onClick={() => {
@@ -1688,7 +1739,42 @@ export default function FinanceView() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 bg-white">
-                {filteredEntries.map((entry, idx) => {
+                {filteredEntries.length === 0 ? (
+                  <tr>
+                    <td colSpan={10} className="py-10 px-4 text-center">
+                      {ledgerEntries.length === 0 ? (
+                        <div className="flex flex-col items-center justify-center gap-3">
+                          <p className="text-xs sm:text-[13px] font-medium text-slate-500">
+                            Chưa có bút toán nào trong Sổ quỹ CLB (đang khởi tạo ở 0đ).
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setAdjustForm({
+                                direction: 'increase',
+                                amount: 1000000,
+                                reason: 'Số dư quỹ CLB đầu kỳ',
+                                referenceEntryId: '',
+                                memberCode: '',
+                                memberName: '',
+                              })
+                              setShowAdjustModal(true)
+                            }}
+                            className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-xs transition cursor-pointer"
+                          >
+                            <SlidersHorizontal className="w-3.5 h-3.5" />
+                            <span>Nhập số dư quỹ CLB hiện tại</span>
+                          </button>
+                        </div>
+                      ) : (
+                        <span className="text-xs text-slate-400">
+                          Không có bút toán nào khớp với bộ lọc hiện tại.
+                        </span>
+                      )}
+                    </td>
+                  </tr>
+                ) : (
+                  filteredEntries.map((entry, idx) => {
                   const isIncome =
                     entry.type === 'INCOME' ||
                     (entry.type === 'ADJUSTMENT' && entry.adjustmentDirection === 'increase')
@@ -1770,7 +1856,7 @@ export default function FinanceView() {
                       </td>
                     </tr>
                   )
-                })}
+                }))}
               </tbody>
             </table>
           </div>
@@ -1780,16 +1866,20 @@ export default function FinanceView() {
         <div className="bg-slate-50 px-4 py-3 rounded-xl border border-slate-200/70 flex flex-col lg:flex-row lg:items-center justify-between text-[11px] text-slate-500 gap-2">
           <div className="flex flex-wrap items-center gap-2 font-mono">
             <Database className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-            <span>Bản ghi #{lastEntry?.entryNumber || 128}</span>
-            <span className="text-slate-300 select-none">|</span>
-            <span>
-              SHA-256: {lastEntry?.currentHash.slice(0, 10) || '7a9e'}...
-              {lastEntry?.currentHash.slice(-4) || '32f1'}
-            </span>
-            <span className="text-slate-300 select-none">|</span>
-            <span>
-              previous_hash: {lastEntry?.previousHash.slice(0, 8) || '8d4c'}...
-            </span>
+            {lastEntry ? (
+              <>
+                <span>Bản ghi #{lastEntry.entryNumber}</span>
+                <span className="text-slate-300 select-none">|</span>
+                <span>
+                  SHA-256: {lastEntry.currentHash.slice(0, 10)}...
+                  {lastEntry.currentHash.slice(-4)}
+                </span>
+                <span className="text-slate-300 select-none">|</span>
+                <span>previous_hash: {lastEntry.previousHash.slice(0, 8)}...</span>
+              </>
+            ) : (
+              <span>Chưa có bản ghi nào • Sổ quỹ sẵn sàng ghi nhận số dư đầu kỳ</span>
+            )}
             <button
               type="button"
               onClick={handleVerifyLedger}
@@ -1855,7 +1945,16 @@ export default function FinanceView() {
 
         {visibleCampaigns.length === 0 ? (
           <div className="p-8 text-center text-xs text-slate-400 bg-slate-50 rounded-xl border border-dashed border-slate-200">
-            Chưa có chiến dịch thu phí sự kiện nào. Bấm <strong>+ Tạo chiến dịch</strong> và chọn <strong>Phí sự kiện CLB</strong> để tạo mới.
+            {activeTab === 'events' ? (
+              <>
+                Chưa có chiến dịch thu phí sự kiện nào. Bấm <strong>+ Tạo chiến dịch</strong> và chọn{' '}
+                <strong>Phí sự kiện CLB</strong> để tạo mới.
+              </>
+            ) : (
+              <>
+                Chưa có chiến dịch thu quỹ nào. Bấm <strong>+ Tạo chiến dịch</strong> ở góc trên để tạo chiến dịch mới và mở cổng VietQR real-time.
+              </>
+            )}
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
@@ -2606,7 +2705,7 @@ export default function FinanceView() {
                     onChange={(e) =>
                       setAdjustForm({ ...adjustForm, referenceEntryId: e.target.value })
                     }
-                    placeholder="BT-00128"
+                    placeholder="BT-00001"
                     className="w-full px-3 py-2 rounded-xl border border-slate-200 font-mono text-xs"
                   />
                 </div>
@@ -2699,6 +2798,53 @@ export default function FinanceView() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* ======================================================== */}
+      {/* MODAL: RESET ALL FINANCE DATA TO 0đ                      */}
+      {/* ======================================================== */}
+      {showResetModal && (
+        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-rose-200">
+            <div className="flex items-start gap-3 mb-3">
+              <div className="w-10 h-10 rounded-full bg-rose-50 border border-rose-200 text-rose-600 flex items-center justify-center shrink-0">
+                <AlertTriangle className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="text-lg font-bold text-[#0B1B55] leading-snug">
+                  Reset toàn bộ dữ liệu tài chính về 0đ?
+                </h3>
+                <p className="text-xs text-slate-500 mt-1 leading-relaxed">
+                  Thao tác này sẽ xóa toàn bộ chiến dịch thu quỹ, mã QR chờ thanh toán, bút toán sổ cái, khoản chi và nhật ký SePay cũ để bạn bắt đầu vận hành quỹ CLB thực tế từ đầu.
+                </p>
+              </div>
+            </div>
+
+            <div className="p-3 rounded-xl bg-amber-50/80 border border-amber-200 text-[11px] text-amber-800 leading-relaxed mb-4">
+              Sau khi reset về <strong>0đ</strong>, bạn chỉ cần bấm <strong>Điều chỉnh sổ cái</strong> để nhập số tiền quỹ CLB đang có, sau đó bấm <strong>+ Tạo chiến dịch</strong> để chạy đối soát SePay real-time mới (các giao dịch SePay cũ trước đó sẽ không tự động cộng lại).
+            </div>
+
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setShowResetModal(false)}
+                disabled={isSubmittingAction}
+                className="px-4 py-2 rounded-xl border border-slate-200 text-slate-600 font-bold text-xs cursor-pointer"
+              >
+                Hủy
+              </button>
+              <button
+                type="button"
+                onClick={handleResetFinanceData}
+                disabled={isSubmittingAction}
+                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs disabled:opacity-50 inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>{isSubmittingAction ? 'Đang reset...' : 'Xác nhận Reset về 0đ'}</span>
+              </button>
+            </div>
           </div>
         </div>
       )}

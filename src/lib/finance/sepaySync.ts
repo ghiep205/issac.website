@@ -1,5 +1,10 @@
 import { extractPaymentCode, getSePayConfig } from './sepay'
-import { broadcastFinanceRealtimeEvent, FinancialStore, type SePayWebhookDiagnosticLog } from './store'
+import {
+  broadcastFinanceRealtimeEvent,
+  FinancialStore,
+  SEPAY_API_SYNC_STATUS_KEY,
+  type SePayWebhookDiagnosticLog,
+} from './store'
 import { createAdminClient } from '@/lib/supabase/admin'
 
 export interface SePayApiSyncStatus {
@@ -22,7 +27,6 @@ export interface NormalizedSePayApiTx {
   accountNumber: string
 }
 
-const SEPAY_API_SYNC_STATUS_KEY = 'issac_sepay_api_sync_status_v1'
 const COOLDOWN_MS = 1200
 const SEPAY_FETCH_TIMEOUT_MS = 2200
 
