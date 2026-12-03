@@ -1532,7 +1532,7 @@ export default function FinanceView() {
                 <span>dòng / trang</span>
                 <span className="text-slate-300 mx-1">|</span>
                 <span>
-                  Tổng cộng <strong>{displayedTrackingRows.length}</strong> mục ({filteredPaidRows.length} đã đóng • {filteredUnpaidRows.length} chưa đóng)
+                  Tổng cộng <strong>{displayedTrackingRows.length}</strong> mục
                 </span>
               </div>
 
