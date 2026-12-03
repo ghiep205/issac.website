@@ -24,6 +24,7 @@ import {
   ExternalLink,
   ChevronLeft,
   ChevronRight,
+  ChevronDown,
   Calendar,
   BookOpen,
   Users,
@@ -1143,36 +1144,42 @@ export default function FinanceView() {
           </div>
 
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 shrink-0">
-            <select
-              value={paidCampaignFilter}
-              onChange={(e) => {
-                setPaidCampaignFilter(e.target.value)
-                setTrackingPage(1)
-              }}
-              className="px-3.5 py-2 rounded-full border border-slate-200 text-xs font-bold text-[#061651] bg-white focus:border-[#0284C7] focus:ring-1 focus:ring-[#0284C7]/20 focus:outline-none whitespace-nowrap shadow-2xs"
-            >
-              <option value="all">Tất cả chiến dịch</option>
-              {campaigns.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.title}
-                </option>
-              ))}
-            </select>
+            <div className="relative">
+              <select
+                value={paidCampaignFilter}
+                onChange={(e) => {
+                  setPaidCampaignFilter(e.target.value)
+                  setTrackingPage(1)
+                }}
+                className="appearance-none w-full pl-4 pr-9 py-2 rounded-full border border-slate-200 hover:border-slate-300 text-xs font-bold text-[#061651] bg-white focus:border-[#0284C7] focus:ring-2 focus:ring-[#0284C7]/15 focus:outline-none whitespace-nowrap shadow-2xs transition cursor-pointer"
+              >
+                <option value="all">Tất cả chiến dịch</option>
+                {campaigns.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.title}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            </div>
 
-            <select
-              value={paidDeptFilter}
-              onChange={(e) => {
-                setPaidDeptFilter(e.target.value)
-                setTrackingPage(1)
-              }}
-              className="px-3.5 py-2 rounded-full border border-slate-200 text-xs font-bold text-[#061651] bg-white focus:border-[#0284C7] focus:ring-1 focus:ring-[#0284C7]/20 focus:outline-none whitespace-nowrap shadow-2xs"
-            >
-              <option value="all">Tất cả ban</option>
-              <option value="bcn">Ban Chủ nhiệm</option>
-              <option value="truyen-thong">Ban Truyền thông</option>
-              <option value="tu-van">Ban Tư vấn</option>
-              <option value="nhan-su">Ban Nhân sự</option>
-            </select>
+            <div className="relative">
+              <select
+                value={paidDeptFilter}
+                onChange={(e) => {
+                  setPaidDeptFilter(e.target.value)
+                  setTrackingPage(1)
+                }}
+                className="appearance-none w-full pl-4 pr-9 py-2 rounded-full border border-slate-200 hover:border-slate-300 text-xs font-bold text-[#061651] bg-white focus:border-[#0284C7] focus:ring-2 focus:ring-[#0284C7]/15 focus:outline-none whitespace-nowrap shadow-2xs transition cursor-pointer"
+              >
+                <option value="all">Tất cả ban</option>
+                <option value="bcn">Ban Chủ nhiệm</option>
+                <option value="truyen-thong">Ban Truyền thông</option>
+                <option value="tu-van">Ban Tư vấn</option>
+                <option value="nhan-su">Ban Nhân sự</option>
+              </select>
+              <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            </div>
 
             <div className="relative w-full sm:w-56">
               <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -1620,16 +1627,19 @@ export default function FinanceView() {
               )}
             </div>
 
-            <select
-              value={filterType}
-              onChange={(e) => setFilterType(e.target.value)}
-              className="px-3.5 py-2 rounded-full border border-slate-200 text-xs font-bold text-[#061651] bg-white focus:border-[#0284C7] focus:outline-none whitespace-nowrap shadow-2xs"
-            >
-              <option value="all">Tất cả (Thu &amp; Chi)</option>
-              <option value="income">Chỉ ghi Thu (+)</option>
-              <option value="expense">Chỉ ghi Chi (-)</option>
-              <option value="adjusted">Chỉ bút toán Điều chỉnh</option>
-            </select>
+            <div className="relative">
+              <select
+                value={filterType}
+                onChange={(e) => setFilterType(e.target.value)}
+                className="appearance-none w-full pl-4 pr-9 py-2 rounded-full border border-slate-200 hover:border-slate-300 text-xs font-bold text-[#061651] bg-white focus:border-[#0284C7] focus:ring-2 focus:ring-[#0284C7]/15 focus:outline-none whitespace-nowrap shadow-2xs transition cursor-pointer"
+              >
+                <option value="all">Tất cả (Thu &amp; Chi)</option>
+                <option value="income">Chỉ ghi Thu (+)</option>
+                <option value="expense">Chỉ ghi Chi (-)</option>
+                <option value="adjusted">Chỉ bút toán Điều chỉnh</option>
+              </select>
+              <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            </div>
 
             <button
               type="button"
