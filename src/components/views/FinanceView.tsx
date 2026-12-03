@@ -993,10 +993,10 @@ export default function FinanceView() {
           <span>Hiển thị:</span>
           <strong className="text-[#061651] font-bold">{filteredPaidRows.length}</strong>
           <span>đã đóng</span>
-          <span className="text-slate-300">•</span>
+          <span className="text-slate-300 select-none">|</span>
           <strong className="text-[#D97706] font-bold">{filteredUnpaidRows.length}</strong>
           <span>chưa đóng</span>
-          <span className="text-slate-300">•</span>
+          <span className="text-slate-300 select-none">|</span>
           <strong className="text-[#061651] font-bold">{filteredEntries.length}</strong>
           <span>bút toán</span>
         </div>
