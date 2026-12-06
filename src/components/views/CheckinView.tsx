@@ -449,8 +449,8 @@ export function CheckinView() {
           </div>
         </div>
 
-        {/* Sub-tabs + Nút Máy Quét QR: 1 hàng ngang duy nhất, gọn gàng và không rớt dòng */}
-        <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap self-start lg:self-center flex-shrink-0 max-w-full">
+        {/* Sub-tabs + Nút Máy Quét QR */}
+        <div className="flex items-center gap-2 flex-wrap lg:flex-nowrap self-start lg:self-center flex-shrink-0 max-w-full">
           <div className="inline-flex items-center gap-1 p-1 bg-slate-100 rounded-xl border border-slate-200/70 overflow-x-auto no-scrollbar max-w-full flex-shrink-0">
             <button
               type="button"
@@ -713,7 +713,7 @@ export function CheckinView() {
 
                 {/* Cột phải: Trạm Chiếu PIN & QR Check-in Navy Phong Cách Chuyên Nghiệp */}
                 <div className="lg:col-span-5 xl:col-span-4">
-                  <div className="bg-gradient-to-br from-[#0284C7] via-[#0369A1] to-[#075985] text-white rounded-2xl p-4 sm:p-4.5 border border-sky-400/30 shadow-md flex items-center gap-4">
+                  <div className="bg-gradient-to-br from-[#0284C7] via-[#0369A1] to-[#075985] text-white rounded-2xl p-4 sm:p-4.5 border border-sky-400/30 shadow-md flex flex-col xs:flex-row items-center gap-3 sm:gap-4">
                     {/* QR Code Graphic */}
                     <div className="w-20 h-20 sm:w-22 sm:h-22 bg-[#024970] rounded-xl p-2 flex flex-col items-center justify-center relative overflow-hidden text-white flex-shrink-0 border border-white/20 shadow-inner">
                       <QrCode className="w-12 h-12 sm:w-14 sm:h-14 text-emerald-300" />
@@ -733,8 +733,8 @@ export function CheckinView() {
                         </span>
                       </div>
 
-                      <div className="flex items-center gap-2">
-                        <span className="px-3 py-1 bg-white/15 rounded-xl border border-white/20 tracking-[0.2em] font-mono font-black text-2xl sm:text-3xl text-white shadow-inner">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="px-3 py-1 bg-white/15 rounded-xl border border-white/20 tracking-[0.14em] sm:tracking-[0.2em] font-mono font-black text-xl sm:text-3xl text-white shadow-inner">
                           {currentEvt.pinCode}
                         </span>
                         <button
@@ -2104,7 +2104,7 @@ export function CheckinView() {
       {/* Finalize Success Modal */}
       {finalizeSuccessModal && (
         <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-emerald-200 text-center space-y-4 animate-in fade-in zoom-in duration-150">
+          <div className="bg-white rounded-3xl max-w-md w-full max-h-[90vh] overflow-y-auto p-5 sm:p-6 shadow-2xl border border-emerald-200 text-center space-y-4 animate-in fade-in zoom-in duration-150">
             <div className="w-16 h-16 rounded-full bg-emerald-50 text-emerald-600 border border-emerald-200 flex items-center justify-center mx-auto shadow-inner">
               <CheckCircle2 className="w-10 h-10" />
             </div>
@@ -2182,7 +2182,7 @@ export function CheckinView() {
       {/* Modal Khởi Tạo Sự Kiện / Phiên Điểm Danh Mới */}
       {isCreateModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-fadeIn">
-          <div className="bg-white rounded-2xl max-w-xl w-full shadow-2xl overflow-hidden border border-slate-200">
+          <div className="bg-white rounded-2xl max-w-xl w-full max-h-[90vh] overflow-y-auto shadow-2xl border border-slate-200">
             {/* Header */}
             <div className="bg-gradient-to-r from-[#0284C7] via-[#0369A1] to-[#075985] px-6 py-4 flex items-center justify-between text-white border-b border-sky-800">
               <div className="flex items-center gap-2.5">

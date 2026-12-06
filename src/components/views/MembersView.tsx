@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useState, useMemo } from 'react'
+import React, { useState, useMemo, useEffect } from 'react'
 import { useAuth } from '@/lib/auth/AuthContext'
 import { useClub } from '@/lib/context/ClubContext'
 import { useLanguage } from '@/lib/context/LanguageContext'
@@ -108,6 +108,10 @@ export function MembersView({ onSelectMember, searchQuery: initialSearch = '' }:
     'all' | 'core_only' | 'high_score' | 'warning_t02' | 'low_score'
   >('all')
   const [searchQuery, setSearchQuery] = useState<string>(initialSearch)
+  useEffect(() => {
+    setSearchQuery(initialSearch)
+    setCurrentPage(1)
+  }, [initialSearch])
   const [currentPage, setCurrentPage] = useState<number>(1)
   const [pageSize, setPageSize] = useState<number>(10)
   const [addModalOpen, setAddModalOpen] = useState<boolean>(false)

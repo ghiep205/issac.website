@@ -620,6 +620,11 @@ export function HistoryView() {
                       <span className="font-mono font-bold text-[11px] text-[#1351D8] bg-blue-50 px-1.5 py-0.5 rounded border border-blue-200/60">
                         [{item.criterionCode}]
                       </span>
+                      {item.periodName && (
+                        <span className="font-semibold text-[10px] text-indigo-700 bg-indigo-50 px-1.5 py-0.5 rounded border border-indigo-200/70">
+                          {item.periodName}
+                        </span>
+                      )}
                       <span className="font-bold text-xs text-slate-800">
                         {item.criterionName}
                       </span>
@@ -740,7 +745,7 @@ export function HistoryView() {
           </div>
 
           {/* Period & Month Controls */}
-          <div className="flex items-center gap-2.5 shrink-0 flex-wrap sm:flex-nowrap">
+          <div className="flex items-center gap-2.5 shrink-0 flex-wrap lg:flex-nowrap">
             {/* Semester selector */}
             <div className="relative shrink-0">
               <select
@@ -825,7 +830,7 @@ export function HistoryView() {
             </div>
 
             {/* Chip filter theo Ban & Dropdown Số bản ghi/trang */}
-            <div className="flex items-center gap-2 overflow-x-auto pb-1 lg:pb-0 text-xs flex-wrap sm:flex-nowrap">
+            <div className="flex items-center gap-2 overflow-x-auto pb-1 lg:pb-0 text-xs flex-wrap lg:flex-nowrap">
               <div className="flex items-center gap-1.5">
                 <span className="text-slate-500 font-bold text-[11px] whitespace-nowrap flex items-center gap-1 pr-1">
                   <Filter className="w-3.5 h-3.5 text-slate-400" />
@@ -1126,8 +1131,8 @@ export function HistoryView() {
         </div>
       ) : (
         <>
-          {/* Mobile Card List for phones (< md) */}
-          <div className="block md:hidden space-y-3">
+          {/* Mobile & Tablet Card List (< lg) */}
+          <div className="block lg:hidden space-y-3">
             {paginatedHistory.length === 0 ? (
               <div className="bg-white p-8 rounded-2xl border border-slate-200/90 text-center text-slate-400">
                 <p className="font-semibold text-xs">{t('history.no_data')}</p>
@@ -1228,8 +1233,8 @@ export function HistoryView() {
             )}
           </div>
 
-          {/* Regular Table: Signature iSSAC Blue Header (Desktop >= md) */}
-          <div className="hidden md:block bg-white rounded-2xl overflow-hidden border border-slate-200/90 shadow-sm">
+          {/* Regular Table: Signature iSSAC Blue Header (Desktop >= lg) */}
+          <div className="hidden lg:block bg-white rounded-2xl overflow-hidden border border-slate-200/90 shadow-sm">
             <div className="overflow-x-auto">
             <table className="w-full text-left text-xs text-slate-700 border-collapse table-fixed min-w-[1100px]">
               <colgroup>
@@ -1500,7 +1505,7 @@ export function HistoryView() {
       {/* Modal Sửa Điểm Nhầm cho BCN */}
       {editingProposal && (
         <div className="fixed inset-0 z-50 bg-[#0B1E48]/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl border border-slate-200/90 space-y-4 animate-in fade-in zoom-in-95 duration-150">
+          <div className="bg-white rounded-3xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-5 sm:p-6 shadow-2xl border border-slate-200/90 space-y-4 animate-in fade-in zoom-in-95 duration-150">
             <div className="flex items-center justify-between pb-3.5 border-b border-slate-100">
               <div className="flex items-center gap-2.5">
                 <div className="w-9 h-9 rounded-xl bg-blue-50 text-[#1351D8] flex items-center justify-center border border-blue-200/80 shadow-2xs">
@@ -1657,7 +1662,7 @@ export function HistoryView() {
       {/* Modal Xóa / Hoàn Tác Điểm Nhầm cho BCN */}
       {deletingProposal && (
         <div className="fixed inset-0 z-50 bg-[#0B1E48]/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-rose-200 space-y-4 animate-in fade-in zoom-in-95 duration-150">
+          <div className="bg-white rounded-3xl max-w-md w-full max-h-[90vh] overflow-y-auto p-5 sm:p-6 shadow-2xl border border-rose-200 space-y-4 animate-in fade-in zoom-in-95 duration-150">
             <div className="flex items-center gap-3">
               <div className="w-12 h-12 rounded-2xl bg-rose-100 text-rose-600 flex items-center justify-center border border-rose-200 shrink-0">
                 <Trash2 className="w-6 h-6" />
@@ -1715,7 +1720,7 @@ export function HistoryView() {
       {/* Modal Phán Quyết Khiếu Nại Dành Cho Ban Chủ Nhiệm (Q06) */}
       {verdictModalOpen && selectedDispute && (
         <div className="fixed inset-0 z-50 bg-[#0B1E48]/55 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl border border-slate-200/90 space-y-4 animate-in fade-in zoom-in-95 duration-150">
+          <div className="bg-white rounded-3xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-5 sm:p-6 shadow-2xl border border-slate-200/90 space-y-4 animate-in fade-in zoom-in-95 duration-150">
             {/* Header */}
             <div className="flex items-center justify-between pb-3.5 border-b border-slate-100">
               <div className="flex items-center gap-2.5">
@@ -1888,7 +1893,7 @@ export function HistoryView() {
       {/* Modal Ban Nhân Sự Thẩm Định Sơ Bộ (Q06) */}
       {hrReviewModalOpen && selectedDispute && (
         <div className="fixed inset-0 z-50 bg-[#0B1E48]/55 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl border border-slate-200/90 space-y-4 animate-in fade-in zoom-in-95 duration-150">
+          <div className="bg-white rounded-3xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-5 sm:p-6 shadow-2xl border border-slate-200/90 space-y-4 animate-in fade-in zoom-in-95 duration-150">
             {/* Header */}
             <div className="flex items-center justify-between pb-3.5 border-b border-slate-100">
               <div className="flex items-center gap-2.5">

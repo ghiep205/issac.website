@@ -228,6 +228,23 @@ function CheckinContent() {
   const [lookupQuery, setLookupQuery] = useState<string>('')
   const [selectedLookupMember, setSelectedLookupMember] = useState<string>('')
 
+  // Đồng bộ real-time thông tin thành viên đã xác thực khi ClubContext cập nhật từ Cloud
+  useEffect(() => {
+    if (!verifiedRegMember || members.length === 0) return
+    const latest = members.find((m) => m.member_code === verifiedRegMember.member_code)
+    if (
+      latest &&
+      (latest.current_score !== verifiedRegMember.current_score ||
+        latest.full_name !== verifiedRegMember.full_name ||
+        latest.department_name !== verifiedRegMember.department_name ||
+        latest.avatar_url !== verifiedRegMember.avatar_url ||
+        latest.absent_count_t02 !== verifiedRegMember.absent_count_t02 ||
+        latest.is_core !== verifiedRegMember.is_core)
+    ) {
+      setVerifiedRegMember(latest)
+    }
+  }, [members, verifiedRegMember])
+
   // Đồng bộ URL params nếu có
   useEffect(() => {
     if (urlEventId && events.some((e) => e.id === urlEventId)) {
@@ -510,9 +527,9 @@ function CheckinContent() {
                   }`}
                 />
 
-                {/* Bubble tooltip nằm ở trên mascot, dịch sang trái một chút để không tràn mép phải */}
+                {/* Bubble tooltip nằm ở trên mascot, co gọn trong khung mobile */}
                 <div
-                  className={`absolute bottom-full mb-3 -left-9 w-max max-w-[280px] sm:max-w-none px-4 py-2 rounded-2xl bg-white text-[#061651] text-xs font-bold shadow-xl z-40 transition-all duration-200 border border-slate-100 ${
+                  className={`absolute bottom-full mb-3 right-0 sm:left-0 sm:right-auto w-max max-w-[220px] sm:max-w-[280px] px-3.5 py-2 rounded-2xl bg-white text-[#061651] text-xs font-bold shadow-xl z-40 transition-all duration-200 border border-slate-100 ${
                     isMascotCheering || showMascotBubble
                       ? 'opacity-100 scale-100 pointer-events-auto'
                       : 'opacity-0 scale-95 pointer-events-none group-hover:opacity-100 group-hover:scale-100'
@@ -1125,7 +1142,7 @@ function CheckinContent() {
                 <div className="space-y-5">
                   {/* Card Header & Switcher */}
                   <div className="space-y-3 pb-3.5 border-b border-slate-100">
-                    <div className="flex items-center justify-between">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex items-center gap-3">
                         <div className="w-9 h-9 rounded-xl bg-sky-50 text-[#0284C7] border border-sky-200/80 flex items-center justify-center font-bold shadow-2xs">
                           <UserCheck className="w-4 h-4" />
@@ -1535,7 +1552,7 @@ function CheckinContent() {
         {/* Modal Xác Nhận Danh Tính Khi Nhập MSSV (Dùng chung cho cả Đăng ký và Điểm danh) */}
         {targetConfirmMember && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#061651]/60 backdrop-blur-xs animate-fadeIn">
-            <div className="bg-white rounded-3xl p-6 sm:p-7 max-w-md w-full border border-slate-200 shadow-2xl relative space-y-4">
+            <div className="bg-white rounded-3xl p-6 sm:p-7 max-w-md w-full max-h-[90vh] overflow-y-auto border border-slate-200 shadow-2xl relative space-y-4">
               {/* Header */}
               <div className="flex items-start justify-between pb-3 border-b border-slate-100">
                 <div>
@@ -1630,7 +1647,7 @@ function CheckinContent() {
         {/* Modal Mở Khóa Chế Độ Kiosk Công Cộng (Dành riêng cho Ban Nhân Sự) */}
         {showKioskUnlockModal && (
           <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-200">
-            <div className="bg-white rounded-2xl max-w-md w-full p-6 border border-slate-200 shadow-2xl space-y-4">
+            <div className="bg-white rounded-2xl max-w-md w-full max-h-[90vh] overflow-y-auto p-6 border border-slate-200 shadow-2xl space-y-4">
               <div className="flex items-center justify-between pb-3 border-b border-slate-100">
                 <div className="flex items-center gap-2 text-[#061651]">
                   <Key className="w-5 h-5 text-amber-600" />
@@ -1812,7 +1829,7 @@ function CheckinContent() {
                 /* Thẻ hiển thị điểm cá nhân của thành viên */
                 <div className="space-y-4 animate-in fade-in duration-200">
                   {/* Thanh thông tin xác thực danh tính */}
-                  <div className="flex items-center justify-between p-3.5 rounded-2xl bg-gradient-to-r from-blue-50/90 via-indigo-50/40 to-white border border-sky-200/80 shadow-2xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2.5 p-3.5 rounded-2xl bg-gradient-to-r from-blue-50/90 via-indigo-50/40 to-white border border-sky-200/80 shadow-2xs">
                     <div className="flex items-center gap-3 min-w-0">
                       {currentLookupMember.avatar_url || getMemberAvatarUrl(currentLookupMember) ? (
                         <img

@@ -392,7 +392,7 @@ export function StatsView({ onSelectMember }: StatsViewProps) {
       <div className="bg-[#F0F9FF] rounded-2xl p-3.5 sm:p-4 shadow-[0_2px_12px_rgba(2,132,199,0.06)]">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
           {/* Vế trái: 3 Tab chọn phạm vi (Theo Tháng, Theo Quý, Cả Năm) dạng Segmented Control tông xanh pastel */}
-          <div className="inline-flex items-center p-1 bg-sky-100/60 rounded-xl border border-sky-200/60 self-start md:self-auto shadow-2xs">
+          <div className="inline-flex items-center p-1 bg-sky-100/60 rounded-xl border border-sky-200/60 self-start md:self-auto shadow-2xs max-w-full overflow-x-auto no-scrollbar">
             {/* Nút: Theo Tháng */}
             <button
               type="button"
@@ -449,9 +449,9 @@ export function StatsView({ onSelectMember }: StatsViewProps) {
           </div>
 
           {/* Vế phải: Dropdown chọn kỳ + Huy hiệu trạng thái + Nút Khóa sổ/Mở khóa */}
-          <div className="flex items-center gap-2.5 flex-wrap sm:flex-nowrap">
+          <div className="flex items-center gap-2.5 flex-wrap lg:flex-nowrap">
             {/* Dropdown chọn kỳ cụ thể */}
-            <div className="relative min-w-[200px] sm:min-w-[230px]">
+            <div className="relative w-full sm:w-auto sm:min-w-[230px]">
               <select
                 value={selectedPeriodId}
                 onChange={(e) => {
@@ -1038,7 +1038,7 @@ export function StatsView({ onSelectMember }: StatsViewProps) {
 
             {/* Pagination Controls */}
             {totalPages > 1 && (
-              <div className="p-3.5 sm:p-4 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
+              <div className="p-3.5 sm:p-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
                 <span>
                   {language === 'vi' ? 'Hiển thị' : 'Showing'} {(currentPage - 1) * pageSize + 1} -{' '}
                   {Math.min(currentPage * pageSize, filtered.length)} {language === 'vi' ? 'trên tổng số' : 'of'}{' '}

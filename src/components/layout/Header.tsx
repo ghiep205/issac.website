@@ -60,7 +60,7 @@ export function Header({
     : ''
 
   return (
-    <header className="w-full shrink-0 h-14 sm:h-15 bg-white dark:bg-[#1E293B] border-b border-slate-200/90 dark:border-slate-800 px-3 sm:px-6 md:px-10 lg:px-16 xl:px-20 flex items-center justify-between sticky top-0 z-30 select-none shadow-2xs transition-colors duration-200">
+    <header className="w-full shrink-0 h-14 sm:h-15 bg-white dark:bg-[#1E293B] border-b border-slate-200/90 dark:border-slate-800 px-3 sm:px-6 md:px-10 lg:px-16 xl:px-20 flex items-center justify-between sticky top-0 z-40 select-none shadow-2xs transition-colors duration-200">
       {/* Khi mở ô tìm kiếm trên mobile: Hiển thị thanh search toàn phần */}
       {isMobileSearchOpen ? (
         <div className="flex items-center gap-2 w-full animate-fadeIn sm:hidden">

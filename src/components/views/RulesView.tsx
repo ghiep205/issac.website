@@ -661,7 +661,7 @@ export function RulesView() {
         </div>
 
         {isBCN && (
-          <div className="flex items-center gap-2 sm:gap-2.5 flex-shrink-0 self-start md:self-center flex-wrap sm:flex-nowrap">
+          <div className="flex items-center gap-2 sm:gap-2.5 flex-shrink-0 self-start md:self-center flex-wrap lg:flex-nowrap">
             <button
               type="button"
               onClick={() => handleOpenAddModal('add')}

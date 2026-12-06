@@ -506,8 +506,8 @@ export function BcnSurveyReportView({
             </p>
           </div>
 
-          {/* Action buttons hàng đầu (Đồng hàng, không rớt dòng bậc thang) */}
-          <div className="flex items-center gap-2.5 shrink-0 self-start sm:self-center">
+          {/* Action buttons hàng đầu */}
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0 self-start sm:self-center">
             {reportTab === 'config' ? (
               <>
                 <button
@@ -617,7 +617,7 @@ export function BcnSurveyReportView({
 
           {/* Vế phải: Cụm Chọn Sự kiện khảo sát & Trạng thái Khóa sổ (Gắn kết trực tiếp với sự kiện) */}
           {reportTab !== 'config' ? (
-            <div className="flex items-center gap-2.5 flex-wrap sm:flex-nowrap min-w-0 self-start xl:self-auto w-full xl:w-auto">
+            <div className="flex items-center gap-2.5 flex-wrap lg:flex-nowrap min-w-0 self-start xl:self-auto w-full xl:w-auto">
               {/* Dropdown chọn sự kiện khảo sát - Rộng rãi, co giãn linh hoạt theo tiêu đề dài */}
               <div ref={eventPickerRef} className="relative flex-1 xl:flex-initial min-w-0 sm:min-w-[240px] max-w-full xl:max-w-[400px]">
                 <button
@@ -655,7 +655,7 @@ export function BcnSurveyReportView({
 
                 {/* Dropdown menu sổ xuống */}
                 {isEventPickerOpen && (
-                  <div className="absolute right-0 top-full mt-2 w-80 sm:w-96 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xl z-50 p-2 space-y-1 animate-in fade-in-50 zoom-in-95 duration-150">
+                  <div className="absolute right-0 top-full mt-2 w-[calc(100vw-32px)] sm:w-96 max-w-[384px] bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xl z-50 p-2 space-y-1 animate-in fade-in-50 zoom-in-95 duration-150">
                     <div className="px-3 py-2 text-[11px] font-bold text-slate-400 uppercase tracking-wider border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
                       <span>Chọn đợt khảo sát</span>
                       <span>{surveyEvents.length} sự kiện</span>
@@ -1506,7 +1506,7 @@ export function BcnSurveyReportView({
                 </div>
 
                 {/* Feedbacks Stream Header & Filter */}
-                <div className="flex items-center justify-between gap-3 pt-2">
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
                   <h4 className="text-base font-black text-[#061651] dark:text-white">
                     Chi tiết nhận xét từ các thành viên ({activeMemberReviews.length})
                   </h4>

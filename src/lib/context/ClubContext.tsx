@@ -1,6 +1,7 @@
 'use client'
 
 import React, { createContext, useContext, useState, useEffect, useRef } from 'react'
+import { createClient as createSupabaseBrowserClient } from '@/lib/supabase/client'
 import { INITIAL_MEMBERS, type RosterMember, getRankedMembers, getActiveRosterMembers, getMemberAvatarUrl } from '@/lib/clubData'
 import type { DepartmentCode, DepartmentSlug, RuleCode } from '@/types/database'
 import { CRITERIA_RULES } from '@/lib/scoring/constants'
@@ -257,6 +258,9 @@ interface ClubContextType {
   unregisterFromEvent: (eventId: string, memberCode: string) => { success: boolean; message: string }
   deleteEvent: (eventId: string) => { success: boolean; message: string }
   refreshCloudSync: () => Promise<void>
+  cloudSyncError: string | null
+  isCloudSyncing: boolean
+  lastCloudSyncAt: number | null
 }
 
 const ClubContext = createContext<ClubContextType | undefined>(undefined)
@@ -503,6 +507,23 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
   const pendingClubSyncRef = useRef<Promise<void> | null>(null)
   const syncWriteQueueRef = useRef<Promise<void>>(Promise.resolve())
   const lastClubMutationAtRef = useRef<number>(0)
+  const lastPeriodMutationAtRef = useRef<number>(0)
+  const unsyncedOpsRef = useRef<Array<{ id: string; payload: Record<string, any>; queuedAt: number }>>([])
+  const [cloudSyncError, setCloudSyncError] = useState<string | null>(null)
+  const [isCloudSyncing, setIsCloudSyncing] = useState(false)
+  const [lastCloudSyncAt, setLastCloudSyncAt] = useState<number | null>(null)
+
+  const persistUnsyncedOps = (ops: Array<{ id: string; payload: Record<string, any>; queuedAt: number }>) => {
+    unsyncedOpsRef.current = ops
+    if (typeof window === 'undefined') return
+    try {
+      if (ops.length === 0) {
+        localStorage.removeItem('issac_unsynced_club_ops_v1')
+      } else {
+        localStorage.setItem('issac_unsynced_club_ops_v1', JSON.stringify(ops.slice(-20)))
+      }
+    } catch {}
+  }
 
   const computeUpdatedPeriodScores = (
     periodId: string,
@@ -549,7 +570,8 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
       localStorage.setItem('issac_periods_clean_v1', JSON.stringify(updated))
       localStorage.setItem('issac_members_clean_v1', JSON.stringify(recalculated))
     } catch (e) {}
-    void syncToCloud({ activePeriodId: newId, periods: updated, members: recalculated })
+    lastPeriodMutationAtRef.current = Date.now()
+    void syncToCloud({ activePeriodId: newId, periods: updated })
   }
 
   // Safe client-side hydration from localStorage to prevent SSR mismatch
@@ -748,12 +770,84 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
       }
     } catch (e) {}
 
+    try {
+      const savedOps = localStorage.getItem('issac_unsynced_club_ops_v1')
+      if (savedOps) {
+        const parsed = JSON.parse(savedOps)
+        if (Array.isArray(parsed)) {
+          unsyncedOpsRef.current = parsed.filter((o: any) => o?.id && o?.payload)
+        }
+      }
+    } catch {}
+
     isHydratedRef.current = true
     // Đồng bộ tức thì từ Supabase Cloud khi vừa tải trang
     fetchCloudSync()
   }, [])
 
-  // Helper đồng bộ dữ liệu đa thiết bị qua Supabase Cloud API
+  const postSyncPayload = async (payload: Record<string, any>): Promise<{ ok: boolean; errorMsg: string | null }> => {
+    const bodyStr = JSON.stringify(payload)
+    const fetchInit: RequestInit = {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: bodyStr,
+    }
+    if (bodyStr.length < 56000) {
+      fetchInit.keepalive = true
+    }
+    const res = await fetch('/api/db/sync', fetchInit)
+    if (!res.ok) {
+      return { ok: false, errorMsg: `Máy chủ đồng bộ lỗi (HTTP ${res.status})` }
+    }
+    try {
+      const json = await res.json()
+      if (json && json.cloudSynced === false) {
+        return {
+          ok: false,
+          errorMsg: json.cloudError || json.cloudNote || 'Chưa lưu được dữ liệu lên Supabase Cloud.',
+        }
+      }
+    } catch {}
+    return { ok: true, errorMsg: null }
+  }
+
+  const flushPendingClubOps = async (): Promise<boolean> => {
+    if (typeof window === 'undefined' || unsyncedOpsRef.current.length === 0) return true
+    const pendingList = [...unsyncedOpsRef.current]
+    const remaining: typeof pendingList = []
+    let allOk = true
+    let latestErr: string | null = null
+
+    for (let i = 0; i < pendingList.length; i++) {
+      const op = pendingList[i]
+      try {
+        const outcome = await postSyncPayload(op.payload)
+        if (!outcome.ok) {
+          allOk = false
+          latestErr = outcome.errorMsg
+          remaining.push(...pendingList.slice(i))
+          break
+        }
+      } catch {
+        allOk = false
+        latestErr = 'Mất kết nối mạng khi đồng bộ dữ liệu lên Cloud. Hệ thống sẽ tự động thử lại.'
+        remaining.push(...pendingList.slice(i))
+        break
+      }
+    }
+
+    persistUnsyncedOps(remaining)
+    if (allOk) {
+      setCloudSyncError(null)
+      setLastCloudSyncAt(Date.now())
+      broadcastSync('SYNC_TRIGGER')
+    } else if (latestErr) {
+      setCloudSyncError(latestErr)
+    }
+    return allOk
+  }
+
+  // Helper đồng bộ dữ liệu đa thiết bị qua Supabase Cloud API (kèm hàng đợi chống mất thao tác)
   const syncToCloud = (payload: {
     events?: MeetingEvent[]
     activeEventId?: string
@@ -775,35 +869,22 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
   }): Promise<boolean> => {
     if (typeof window === 'undefined') return Promise.resolve(false)
     lastClubMutationAtRef.current = Date.now()
-    const bodyStr = JSON.stringify(payload)
+    const opId = `op-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`
+    persistUnsyncedOps([...unsyncedOpsRef.current, { id: opId, payload, queuedAt: Date.now() }])
 
     const queuedWrite = syncWriteQueueRef.current.then(async (): Promise<boolean> => {
+      setIsCloudSyncing(true)
       try {
         lastClubMutationAtRef.current = Date.now()
-        const fetchInit: RequestInit = {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: bodyStr,
-        }
-        // Only enable keepalive when payload fits comfortably under browser 64 KiB limit
-        if (bodyStr.length < 56000) {
-          fetchInit.keepalive = true
-        }
-        const res = await fetch('/api/db/sync', fetchInit)
-        if (!res.ok) return false
-        let cloudSynced = true
-        try {
-          const json = await res.json()
-          if (json && json.cloudSynced === false) {
-            cloudSynced = false
-          }
-        } catch {}
+        const ok = await flushPendingClubOps()
         lastClubMutationAtRef.current = Date.now()
-        broadcastSync('SYNC_TRIGGER')
-        return cloudSynced
+        return ok
       } catch (e) {
         console.error('Cloud sync notice:', e)
+        setCloudSyncError('Không thể kết nối Cloud để lưu thay đổi. Đang chờ tự động đồng bộ lại.')
         return false
+      } finally {
+        setIsCloudSyncing(false)
       }
     })
 
@@ -822,14 +903,17 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
     return queuedWrite
   }
 
-  // Đồng bộ đám mây Supabase (PC <-> Điện thoại) - Đợi POST đang chạy trước khi GET để chống ghi đè
+  // Đồng bộ đám mây Supabase (PC <-> Điện thoại) - Đợi POST & đẩy hàng đợi lỗi trước khi GET
   const fetchCloudSync = async (): Promise<void> => {
     try {
       if (pendingClubSyncRef.current) {
         await pendingClubSyncRef.current
       }
+      if (unsyncedOpsRef.current.length > 0) {
+        await flushPendingClubOps()
+      }
       const fetchStartedAt = Date.now()
-      const res = await fetch('/api/db/sync', {
+      const res = await fetch(`/api/db/sync?_ts=${fetchStartedAt}`, {
         cache: 'no-store',
         headers: {
           'Cache-Control': 'no-cache, no-store, must-revalidate',
@@ -845,8 +929,12 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
         return
       }
       lastSyncFailedRef.current = false
+      setLastCloudSyncAt(Date.now())
+      if (unsyncedOpsRef.current.length === 0) {
+        setCloudSyncError(null)
+      }
       const data = await res.json()
-      const skipRecentLocalOverwrite = Date.now() - lastClubMutationAtRef.current < 3500
+      const skipRecentLocalOverwrite = Date.now() - lastPeriodMutationAtRef.current < 3500
 
         // 1. Đồng bộ danh sách ID đề xuất đã xóa
         if (data.deletedProposalIds && Array.isArray(data.deletedProposalIds)) {
@@ -919,10 +1007,11 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
         // 3. Hợp nhất Proposals 2 chiều (Chống ghi đè mất dữ liệu điểm số từ proposalsRef)
         const currentLocalProps = proposalsRef.current
         let latestMergedProposals: ProposalItem[] = currentLocalProps
+        let isPropsChanged = false
         if (data.proposals && Array.isArray(data.proposals)) {
           latestMergedProposals = mergeProposals(currentLocalProps, data.proposals, deletedProposalIdsRef.current)
           
-          const isPropsChanged = JSON.stringify(latestMergedProposals) !== JSON.stringify(currentLocalProps)
+          isPropsChanged = JSON.stringify(latestMergedProposals) !== JSON.stringify(currentLocalProps)
           if (isPropsChanged) {
             proposalsRef.current = latestMergedProposals
             setProposals(latestMergedProposals)
@@ -1061,7 +1150,7 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
               localStorage.setItem('issac_members_clean_v1', JSON.stringify(reconciled))
             } catch (e) {}
           }
-        } else if (activePeriodChanged && membersRef.current.length > 0) {
+        } else if ((activePeriodChanged || isPropsChanged) && membersRef.current.length > 0) {
           const reconciled = reconcileMemberScores(membersRef.current, latestMergedProposals, activePeriodToUse)
           membersRef.current = reconciled
           setMembers(reconciled)
@@ -1184,18 +1273,25 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
     }
   }
 
-  // Polling định kỳ mượt mà, chống lag và tự động tạm dừng khi tab ẩn
+  // Polling định kỳ + Supabase Realtime + Tự động đồng bộ tức thì khi quay lại app / chuyển tài khoản
   useEffect(() => {
     let isFetching = false
     let backoffUntil = 0
-    const pollSync = async () => {
-      if (isFetching || (typeof document !== 'undefined' && document.hidden)) return
-      if (Date.now() < backoffUntil) return
+    const pollSync = async (forceResume = false) => {
+      if (isFetching) return
+      if (!forceResume && typeof document !== 'undefined' && document.hidden) return
+      if (forceResume) {
+        backoffUntil = 0
+      } else if (Date.now() < backoffUntil) {
+        return
+      }
       isFetching = true
       try {
         await fetchCloudSync()
         if (lastSyncFailedRef.current) {
-          backoffUntil = Date.now() + 30000
+          backoffUntil = Date.now() + 15000
+        } else {
+          backoffUntil = 0
         }
       } finally {
         isFetching = false
@@ -1203,19 +1299,29 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
     }
 
     // Tần suất polling định kỳ 5 giây khi tab đang mở để đồng bộ gần như tức thời đa thiết bị
-    const timer = setInterval(pollSync, 5000)
+    const timer = setInterval(() => void pollSync(false), 5000)
 
     const handleVisibilityChange = () => {
       if (!document.hidden) {
-        pollSync()
+        void pollSync(true)
       }
     }
     const handleWindowFocus = () => {
-      pollSync()
+      void pollSync(true)
+    }
+    const handleOnline = () => {
+      void pollSync(true)
+    }
+    const handlePageShow = () => {
+      void pollSync(true)
+    }
+    const handleUserSwitched = () => {
+      lastPeriodMutationAtRef.current = 0
+      void pollSync(true)
     }
     const handleStorageChange = (e: StorageEvent) => {
       if (e.key && e.key.startsWith('issac_')) {
-        pollSync()
+        void pollSync(true)
       }
     }
 
@@ -1233,22 +1339,49 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
             } catch (e) {}
           }
           if (event.data?.type === 'SYNC_TRIGGER') {
-            pollSync()
+            void pollSync(true)
           }
         }
       } catch (e) {}
     }
+
+    // Lắng nghe Supabase Realtime push giữa Máy tính <-> Điện thoại
+    let supaClient: ReturnType<typeof createSupabaseBrowserClient> | null = null
+    let supaChannel: ReturnType<ReturnType<typeof createSupabaseBrowserClient>['channel']> | null = null
+    let realtimeDebounce: ReturnType<typeof setTimeout> | null = null
+    try {
+      const supaUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || ''
+      if (supaUrl && !supaUrl.includes('placeholder.supabase.co')) {
+        supaClient = createSupabaseBrowserClient()
+        supaChannel = supaClient
+          .channel('issac-club-realtime')
+          .on('broadcast', { event: 'club_sync' }, () => {
+            if (realtimeDebounce) clearTimeout(realtimeDebounce)
+            realtimeDebounce = setTimeout(() => {
+              void pollSync(true)
+            }, 150)
+          })
+          .subscribe()
+      }
+    } catch {}
 
     if (typeof document !== 'undefined') {
       document.addEventListener('visibilitychange', handleVisibilityChange)
     }
     if (typeof window !== 'undefined') {
       window.addEventListener('focus', handleWindowFocus)
+      window.addEventListener('online', handleOnline)
+      window.addEventListener('pageshow', handlePageShow)
+      window.addEventListener('issac_user_switched', handleUserSwitched)
       window.addEventListener('storage', handleStorageChange)
     }
 
     return () => {
       clearInterval(timer)
+      if (realtimeDebounce) clearTimeout(realtimeDebounce)
+      if (supaClient && supaChannel) {
+        void supaClient.removeChannel(supaChannel)
+      }
       if (broadcastChannel) {
         try {
           broadcastChannel.close()
@@ -1259,6 +1392,9 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
       }
       if (typeof window !== 'undefined') {
         window.removeEventListener('focus', handleWindowFocus)
+        window.removeEventListener('online', handleOnline)
+        window.removeEventListener('pageshow', handlePageShow)
+        window.removeEventListener('issac_user_switched', handleUserSwitched)
         window.removeEventListener('storage', handleStorageChange)
       }
     }
@@ -1589,6 +1725,7 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
           status: 'approved',
           createdAt: nowIso,
           reviewedAt: nowIso,
+          updatedAt: Date.now(),
           periodId: targetPeriodId,
         }
         updatedProps = [adjustProp, ...updatedProps]
@@ -1639,6 +1776,13 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
     setMembers(reRanked)
     try {
       localStorage.setItem('issac_members_clean_v1', JSON.stringify(reRanked))
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(
+          new CustomEvent('issac_member_updated', {
+            detail: { memberCode, updates },
+          })
+        )
+      }
     } catch (e) {
       console.error('Error saving updated members to localStorage:', e)
     }
@@ -1841,7 +1985,6 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
         proposal: record,
         proposals: updatedProps,
         customPeriodScores: updatedScores,
-        ...(isCurrentActive ? { members: updatedMembers } : {}),
       })
 
       return {
@@ -1943,7 +2086,6 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
       proposal: approvedItem,
       proposals: updatedProps,
       customPeriodScores: updatedScores,
-      ...(isCurrentActive ? { members: updatedMembers } : {}),
     })
   }
 
@@ -2050,7 +2192,6 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
       proposal: updatedItem,
       proposals: updatedProps,
       ...(prop.status === 'approved' ? { customPeriodScores: updatedScores } : {}),
-      ...(isCurrentActive ? { members: updatedMembers } : {}),
     })
 
     return {
@@ -2119,7 +2260,6 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
       deletedProposalIds: Array.from(deletedProposalIdsRef.current),
       proposals: updatedProps,
       ...(prop.status === 'approved' ? { customPeriodScores: updatedScores } : {}),
-      ...(isCurrentActive ? { members: updatedMembers } : {}),
     })
 
     return {
@@ -2372,6 +2512,7 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
         proposedByRole: 'bcn',
         status: 'approved',
         createdAt: nowStr,
+        updatedAt: Date.now(),
         periodId: targetPeriodId,
         periodName: targetPeriodName,
       })
@@ -2420,6 +2561,7 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
             isFinalized: true,
             finalizedAt: getVietnamNowFormatted(),
             finalizedBy: finalizedByName,
+            updatedAt: Date.now(),
           }
         : e
     )
@@ -2449,9 +2591,9 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
       action: 'finalize',
       eventId,
       finalizedBy: finalizedByName,
+      events: nextEvents,
       proposals: combinedProposals,
       customPeriodScores: updatedScores,
-      ...(isCurrentActivePeriod ? { members: rankedMembers } : {}),
     })
 
     return result
@@ -2548,6 +2690,7 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
 
     let updatedMembers = membersRef.current.length > 0 ? membersRef.current : members
     let updatedProposals = proposalsRef.current.length > 0 ? proposalsRef.current : proposals
+    let updatedScores = customPeriodScoresRef.current
     const verdictTime = getVietnamNowFormatted()
 
     if (approved) {
@@ -2574,12 +2717,21 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
         proposedByRole: 'bcn',
         status: 'approved',
         createdAt: verdictTime,
+        updatedAt: Date.now(),
       }
       updatedProposals = [refundRecord, ...updatedProposals]
       proposalsRef.current = updatedProposals
       setProposals(updatedProposals)
+      updatedScores = computeUpdatedPeriodScores(
+        targetPeriodId,
+        updatedProposals,
+        customPeriodScoresRef.current
+      )
+      customPeriodScoresRef.current = updatedScores
+      setCustomPeriodScores(updatedScores)
       try {
         localStorage.setItem('issac_proposals_clean_v1', JSON.stringify(updatedProposals))
+        localStorage.setItem('issac_custom_period_scores', JSON.stringify(updatedScores))
       } catch (e) {}
 
       // Tái tính toán điểm chuẩn xác cho danh sách thành viên
@@ -2618,7 +2770,7 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
     syncToCloud({
       disputes: updatedDisputes,
       action: 'resolve_dispute',
-      ...(approved ? { members: updatedMembers, proposals: updatedProposals } : {}),
+      ...(approved ? { proposals: updatedProposals, customPeriodScores: updatedScores } : {}),
     })
 
     return {
@@ -2829,6 +2981,7 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
     }
 
     // 5. Lưu lên Supabase Cloud (theo hàng đợi tuần tự & không bị giới hạn 64KB keepalive)
+    lastPeriodMutationAtRef.current = Date.now()
     const syncPromise = syncToCloud({
       periods: updatedPeriods,
       activePeriodId: activeItem.id,
@@ -2942,6 +3095,7 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
       }
     } catch (e) {}
 
+    lastPeriodMutationAtRef.current = Date.now()
     const syncPromise = syncToCloud({
       periods: updatedPeriods,
       proposals: updatedProps,
@@ -3031,6 +3185,7 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
       }
     } catch (e) {}
 
+    lastPeriodMutationAtRef.current = Date.now()
     const syncPromise = syncToCloud({
       periods: updatedPeriods,
       proposals: updatedProps,
@@ -3127,6 +3282,7 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
       console.error('Error saving updated period to localStorage:', e)
     }
 
+    lastPeriodMutationAtRef.current = Date.now()
     syncToCloud({
       periods: updatedPeriods,
       proposals: updatedProps,
@@ -3239,6 +3395,7 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
       console.error('Error deleting period from localStorage:', e)
     }
 
+    lastPeriodMutationAtRef.current = Date.now()
     syncToCloud({
       action: 'delete_period',
       periodId,
@@ -3549,6 +3706,9 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
         unregisterFromEvent,
         deleteEvent,
         refreshCloudSync: fetchCloudSync,
+        cloudSyncError,
+        isCloudSyncing,
+        lastCloudSyncAt,
       }}
     >
       {children}

@@ -6,10 +6,8 @@ import { useClub } from '@/lib/context/ClubContext'
 import { useAuth } from '@/lib/auth/AuthContext'
 import { getRatingLevel } from '@/lib/scoring/constants'
 import {
-  SEPTEMBER_2025_DELTAS,
-  AUGUST_2025_DELTAS,
-  STANDARD_MONTHLY_BASELINE,
   AVAILABLE_PERIODS,
+  type PeriodItem,
 } from '@/lib/periodData'
 import { EditMemberModal } from '@/components/admin/EditMemberModal'
 import { ScoreModal } from '@/components/admin/ScoreModal'
@@ -59,33 +57,56 @@ import {
   Lock,
 } from 'lucide-react'
 
-// Trích xuất metadata chu kỳ (tháng, năm, trạng thái khóa sổ) cho từng bản ghi lịch sử
-function getMonthMeta(timeStr: string, periodId?: string) {
-  if (periodId && periodId.startsWith('month-')) {
-    const periodObj = AVAILABLE_PERIODS.find((p) => p.id === periodId)
+function getPeriodMonthKey(period: PeriodItem): string {
+  const idMatch = period.id.match(/^month-(\d{4})-(\d{2})$/)
+  if (idMatch) return `${idMatch[1]}-${idMatch[2]}`
+  const labelMatch = period.shortLabel.match(/(\d{1,2})\/(\d{4})/)
+  if (labelMatch) return `${labelMatch[2]}-${labelMatch[1].padStart(2, '0')}`
+  return period.id
+}
+
+// Trích xuất metadata chu kỳ (tháng, năm, trạng thái khóa sổ) động từ periods Cloud
+function getMonthMeta(
+  timeStr: string,
+  periodId: string | undefined,
+  periodsList: PeriodItem[],
+  activePeriodId: string
+) {
+  const sourcePeriods = periodsList.length > 0 ? periodsList : AVAILABLE_PERIODS
+  if (periodId) {
+    const periodObj = sourcePeriods.find((p) => p.id === periodId)
     const match = periodId.match(/^month-(\d{4})-(\d{2})$/)
     if (match) {
       const year = match[1]
       const month = match[2]
       return {
         monthKey: `${year}-${month}`,
-        monthLabel: `Tháng ${parseInt(month, 10)}/${year}`,
+        monthLabel: periodObj?.name || `Tháng ${parseInt(month, 10)}/${year}`,
         periodId,
-        isCurrent: periodObj?.isCurrent ?? (periodId === 'month-2026-11'),
-        isFinalized: periodObj?.isFinalized ?? (periodId !== 'month-2026-11'),
+        isCurrent: periodObj ? Boolean(periodObj.isCurrent || periodObj.id === activePeriodId) : periodId === activePeriodId,
+        isFinalized: periodObj ? Boolean(periodObj.status === 'locked' || periodObj.isFinalized) : periodId !== activePeriodId,
+      }
+    }
+    if (periodObj) {
+      return {
+        monthKey: getPeriodMonthKey(periodObj),
+        monthLabel: periodObj.name,
+        periodId: periodObj.id,
+        isCurrent: Boolean(periodObj.isCurrent || periodObj.id === activePeriodId),
+        isFinalized: Boolean(periodObj.status === 'locked' || periodObj.isFinalized),
       }
     }
   }
 
   const p = getVietnamTimeParts(timeStr)
   const monthKey = `${p.year}-${p.month.padStart(2, '0')}`
-  const periodObj = AVAILABLE_PERIODS.find((item) => item.id === `month-${monthKey}`)
+  const periodObj = sourcePeriods.find((item) => item.id === `month-${monthKey}`)
   return {
     monthKey,
-    monthLabel: `Tháng ${parseInt(p.month, 10)}/${p.year}`,
-    periodId: `month-${monthKey}`,
-    isCurrent: periodObj?.isCurrent ?? (monthKey === '2026-11'),
-    isFinalized: periodObj?.isFinalized ?? (monthKey !== '2026-11'),
+    monthLabel: periodObj?.name || `Tháng ${parseInt(p.month, 10)}/${p.year}`,
+    periodId: periodObj?.id || `month-${monthKey}`,
+    isCurrent: periodObj ? Boolean(periodObj.isCurrent || periodObj.id === activePeriodId) : `month-${monthKey}` === activePeriodId,
+    isFinalized: periodObj ? Boolean(periodObj.status === 'locked' || periodObj.isFinalized) : `month-${monthKey}` !== activePeriodId,
   }
 }
 
@@ -112,7 +133,7 @@ interface MemberProfileViewProps {
 }
 
 export function MemberProfileView({ member, onBack }: MemberProfileViewProps) {
-  const { members, proposals, events } = useClub()
+  const { members, proposals, events, periods, currentActivePeriodId } = useClub()
   const { isBCN, canScoreMember } = useAuth()
   // Mặc định hiển thị tab 'profile' (Giao diện y hệt Figma Prototype)
   const [activeTab, setActiveTab] = useState<'profile' | 'overview' | 'history'>('profile')
@@ -174,7 +195,7 @@ export function MemberProfileView({ member, onBack }: MemberProfileViewProps) {
       .filter((p) => p.memberCode === currentMember.member_code && p.status === 'approved')
       .forEach((p) => {
         const timeStr = normalizeHistoryTimestamp(p.createdAt)
-        const monthMeta = getMonthMeta(timeStr, p.periodId)
+        const monthMeta = getMonthMeta(timeStr, p.periodId, periods, currentActivePeriodId)
         const timestamp = parseTimestampForSort(timeStr, p.createdAt)
 
         list.push({
@@ -209,7 +230,7 @@ export function MemberProfileView({ member, onBack }: MemberProfileViewProps) {
       if (rec) {
         const rawTime = `${evt.date} ${rec.checkinTime || evt.startTime}`
         const timeStr = normalizeHistoryTimestamp(rawTime)
-        const monthMeta = getMonthMeta(timeStr, evt.periodId)
+        const monthMeta = getMonthMeta(timeStr, evt.periodId, periods, currentActivePeriodId)
         const timestamp = parseTimestampForSort(timeStr, rawTime)
 
         if (rec.status === 'present_on_time') {
@@ -277,7 +298,7 @@ export function MemberProfileView({ member, onBack }: MemberProfileViewProps) {
     list.sort((a, b) => b.timestamp - a.timestamp)
 
     return list
-  }, [proposals, events, currentMember.member_code])
+  }, [proposals, events, currentMember.member_code, periods, currentActivePeriodId])
 
   // Danh sách các tháng có dữ liệu hoặc chu kỳ hiện tại
   const availableMonths = useMemo(() => {
@@ -292,15 +313,21 @@ export function MemberProfileView({ member, onBack }: MemberProfileViewProps) {
       }
     >()
 
-    // Luôn đưa Tháng 11/2026 (chu kỳ hiện tại) lên danh sách
-    const curKey = '2026-11'
-    map.set(curKey, {
-      monthKey: curKey,
-      monthLabel: 'Tháng 11/2026',
-      isCurrent: true,
-      isFinalized: false,
-      count: 0,
-    })
+    // Luôn đưa chu kỳ đang kích hoạt lên danh sách động từ periods Cloud
+    const activePeriodObj =
+      periods.find((p) => p.id === currentActivePeriodId || p.isCurrent) ||
+      periods[0] ||
+      AVAILABLE_PERIODS[0]
+    if (activePeriodObj) {
+      const curKey = getPeriodMonthKey(activePeriodObj)
+      map.set(curKey, {
+        monthKey: curKey,
+        monthLabel: activePeriodObj.name,
+        isCurrent: true,
+        isFinalized: activePeriodObj.status === 'locked' || Boolean(activePeriodObj.isFinalized),
+        count: 0,
+      })
+    }
 
     fullHistory.forEach((h) => {
       const existing = map.get(h.monthKey)
@@ -318,7 +345,7 @@ export function MemberProfileView({ member, onBack }: MemberProfileViewProps) {
     })
 
     return Array.from(map.values()).sort((a, b) => b.monthKey.localeCompare(a.monthKey))
-  }, [fullHistory])
+  }, [fullHistory, periods, currentActivePeriodId])
 
   // Dữ liệu thống kê phù hợp với kỳ thi đua đang lọc
   const activeStatsHistory = useMemo(() => {
@@ -1092,7 +1119,7 @@ export function MemberProfileView({ member, onBack }: MemberProfileViewProps) {
               </div>
 
               {/* Subtabs filter pills matching project standard */}
-              <div className="flex items-center gap-1.5 p-1 bg-slate-100/90 rounded-xl border border-slate-200/70 text-xs font-bold self-start sm:self-auto shrink-0">
+              <div className="flex items-center gap-1.5 p-1 bg-slate-100/90 rounded-xl border border-slate-200/70 text-xs font-bold self-start sm:self-auto shrink-0 max-w-full overflow-x-auto no-scrollbar">
                 <button
                   type="button"
                   onClick={() => setHistoryFilter('all')}
@@ -1134,7 +1161,7 @@ export function MemberProfileView({ member, onBack }: MemberProfileViewProps) {
 
             {/* Month Filter Selector Toolbar */}
             {availableMonths.length > 0 && (
-              <div className="flex items-center gap-2 overflow-x-auto pb-1 pt-0.5 text-xs no-scrollbar flex-wrap sm:flex-nowrap">
+              <div className="flex items-center gap-2 overflow-x-auto pb-1 pt-0.5 text-xs no-scrollbar flex-wrap lg:flex-nowrap">
                 <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider shrink-0 mr-1 flex items-center gap-1">
                   <Calendar className="w-3.5 h-3.5 text-[#0284C7]" />
                   <span>Kỳ thi đua:</span>

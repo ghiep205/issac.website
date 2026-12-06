@@ -899,7 +899,7 @@ export default function MemberPaymentPortalClient({
                   {/* Bank Information Details styled cleanly with MembersView Table Header */}
                   <div className="lg:col-span-7 space-y-4">
                     <div className="rounded-xl overflow-hidden border border-slate-200/90 shadow-2xs">
-                      <div className="bg-[#0284C7] px-4 py-2.5 flex items-center justify-between text-white">
+                      <div className="bg-[#0284C7] px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-white">
                         <span className="text-xs font-bold uppercase tracking-wider">
                           Thông tin chuyển khoản thụ hưởng
                         </span>
@@ -909,38 +909,38 @@ export default function MemberPaymentPortalClient({
                       </div>
 
                       <div className="divide-y divide-slate-100 bg-white text-sm">
-                        <div className="flex items-center justify-between px-4 py-3.5 bg-[#F0F9FF]/70">
+                        <div className="flex flex-wrap items-center justify-between gap-1.5 px-4 py-3.5 bg-[#F0F9FF]/70">
                           <span className="text-xs font-bold text-[#0284C7] uppercase tracking-wide">
                             Số tiền cần nộp
                           </span>
-                          <span className="text-2xl font-black text-[#061651]">
+                          <span className="text-xl sm:text-2xl font-black text-[#061651]">
                             {paymentData.amount.toLocaleString('vi-VN')} VNĐ
                           </span>
                         </div>
 
-                        <div className="flex items-center justify-between px-4 py-3">
+                        <div className="flex flex-wrap items-center justify-between gap-1.5 px-4 py-3">
                           <span className="text-xs text-slate-500">Ngân hàng thụ hưởng</span>
-                          <span className="font-bold text-[#061651]">
+                          <span className="font-bold text-[#061651] text-right">
                             {bankInfo?.bankCode || 'MBBank (Quân đội)'}
                           </span>
                         </div>
 
-                        <div className="flex items-center justify-between px-4 py-3">
+                        <div className="flex flex-wrap items-center justify-between gap-1.5 px-4 py-3">
                           <span className="text-xs text-slate-500">Số tài khoản</span>
-                          <span className="font-mono font-extrabold text-[#061651] text-base">
+                          <span className="font-mono font-extrabold text-[#061651] text-base break-all">
                             {bankInfo?.accountNumber || '0374140705'}
                           </span>
                         </div>
 
-                        <div className="flex items-center justify-between px-4 py-3">
+                        <div className="flex flex-wrap items-center justify-between gap-1.5 px-4 py-3">
                           <span className="text-xs text-slate-500">Chủ tài khoản</span>
-                          <span className="font-bold text-[#061651] uppercase">
+                          <span className="font-bold text-[#061651] uppercase text-right">
                             {bankInfo?.accountHolder || 'GIANG LE HIEP'}
                           </span>
                         </div>
 
                         <div className="px-4 py-3.5 bg-[#F0F9FF]">
-                          <div className="flex items-center justify-between mb-1.5">
+                          <div className="flex flex-wrap items-center justify-between gap-1.5 mb-1.5">
                             <span className="text-[11px] font-bold text-[#0284C7] uppercase tracking-wider">
                               Nội dung chuyển khoản (Bắt buộc)
                             </span>
@@ -948,8 +948,8 @@ export default function MemberPaymentPortalClient({
                               <span className="text-xs text-[#16A34A] font-bold">Đã sao chép!</span>
                             )}
                           </div>
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="font-mono font-black text-lg text-[#061651] tracking-wider">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="font-mono font-black text-base sm:text-lg text-[#061651] tracking-wider break-all">
                               {paymentData.paymentCode}
                             </span>
                             <button
@@ -1052,7 +1052,7 @@ export default function MemberPaymentPortalClient({
 
                   {/* Receipt Details Table Card matching MembersView */}
                   <div className="rounded-xl overflow-hidden border border-slate-200/90 shadow-2xs">
-                    <div className="bg-[#0284C7] px-4 py-2.5 flex items-center justify-between text-white">
+                    <div className="bg-[#0284C7] px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-white">
                       <span className="text-xs font-bold uppercase tracking-wider">
                         Biên lai xác nhận thanh toán điện tử
                       </span>

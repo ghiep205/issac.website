@@ -2157,7 +2157,7 @@ export function ScheduleView() {
       {selectedActivity && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm animate-in fade-in duration-150">
           <div className={`bg-white dark:bg-slate-900 rounded-3xl ${isEditingSelected ? 'max-w-xl sm:max-w-2xl' : 'max-w-lg'
-            } w-full p-5 sm:p-6 shadow-2xl border border-slate-100 dark:border-slate-800 animate-in zoom-in-95 duration-150`}>
+            } w-full max-h-[90vh] overflow-y-auto p-5 sm:p-6 shadow-2xl border border-slate-100 dark:border-slate-800 animate-in zoom-in-95 duration-150`}>
             {!isEditingSelected ? (
               /* CHẾ ĐỘ XEM CHI TIẾT - GỌN GÀNG TINH TẾ (BÉ GỌN CHUẨN YÊU CẦU) */
               <div className="space-y-2.5 sm:space-y-3">
@@ -2757,7 +2757,7 @@ export function ScheduleView() {
       {/* ======================================================== */}
       {isAddModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm animate-in fade-in duration-150">
-          <div className="bg-white dark:bg-slate-900 rounded-3xl max-w-xl sm:max-w-2xl w-full p-6 sm:p-7 shadow-2xl border border-slate-100 dark:border-slate-800 animate-in zoom-in-95 duration-150 space-y-4">
+          <div className="bg-white dark:bg-slate-900 rounded-3xl max-w-xl sm:max-w-2xl w-full max-h-[90vh] overflow-y-auto p-6 sm:p-7 shadow-2xl border border-slate-100 dark:border-slate-800 animate-in zoom-in-95 duration-150 space-y-4">
             {/* Header chuẩn Style Ảnh 1 */}
             <div className="flex items-center justify-between pb-3.5 border-b border-slate-100 dark:border-slate-800">
               <div className="flex items-center gap-3">
@@ -3426,7 +3426,7 @@ export function ScheduleView() {
       {/* Toast thông báo hệ thống (Thành công / Cảnh báo / Thông tin) */}
       {systemNotice && (
         <div
-          className={`fixed bottom-6 right-6 z-50 max-w-md bg-white dark:bg-slate-900 border-2 rounded-2xl shadow-2xl p-4 flex items-start gap-3 animate-in slide-in-from-bottom-5 duration-200 ${systemNotice.type === 'success'
+          className={`fixed bottom-4 sm:bottom-6 left-4 right-4 sm:left-auto sm:right-6 z-50 sm:max-w-md bg-white dark:bg-slate-900 border-2 rounded-2xl shadow-2xl p-4 flex items-start gap-3 animate-in slide-in-from-bottom-5 duration-200 ${systemNotice.type === 'success'
               ? 'border-emerald-500 dark:border-emerald-600'
               : systemNotice.type === 'warning'
                 ? 'border-rose-400 dark:border-rose-500'
@@ -3476,7 +3476,7 @@ export function ScheduleView() {
 
       {/* Toast thông báo phân quyền Ban Chủ nhiệm (BCN) */}
       {permissionNotice && (
-        <div className="fixed bottom-6 right-6 z-50 max-w-md bg-white dark:bg-slate-900 border-2 border-rose-400 dark:border-rose-500 rounded-2xl shadow-2xl p-4 flex items-start gap-3 animate-in slide-in-from-bottom-5 duration-200">
+        <div className="fixed bottom-4 sm:bottom-6 left-4 right-4 sm:left-auto sm:right-6 z-50 sm:max-w-md bg-white dark:bg-slate-900 border-2 border-rose-400 dark:border-rose-500 rounded-2xl shadow-2xl p-4 flex items-start gap-3 animate-in slide-in-from-bottom-5 duration-200">
           <div className="w-10 h-10 rounded-xl bg-rose-100 dark:bg-rose-950/60 text-rose-600 flex items-center justify-center shrink-0">
             <Shield className="w-5 h-5 text-rose-600" />
           </div>

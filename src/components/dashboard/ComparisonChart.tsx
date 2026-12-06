@@ -424,8 +424,8 @@ export function ComparisonChart({
             </div>
           </div>
 
-          {/* Tab Switcher & Dropdown (Luôn giữ trên 1 hàng ngang cân xứng) */}
-          <div className="flex items-center gap-2 sm:gap-2.5 flex-wrap sm:flex-nowrap shrink-0 self-start lg:self-center max-w-full">
+          {/* Tab Switcher & Dropdown */}
+          <div className="flex items-center gap-2 sm:gap-2.5 flex-wrap md:flex-nowrap shrink-0 self-start lg:self-center max-w-full">
             <div className="inline-flex items-center gap-0.5 sm:gap-1 p-1 bg-[#F1F5F9] rounded-xl text-xs font-medium shrink-0 max-w-full overflow-x-auto no-scrollbar">
               <button
                 type="button"
@@ -493,7 +493,7 @@ export function ComparisonChart({
                 </button>
 
                 {periodDropdownOpen && (
-                  <div className="absolute right-0 top-full mt-1.5 w-[calc(100vw-32px)] sm:w-auto sm:min-w-[280px] max-w-sm bg-white border border-slate-200/90 rounded-2xl shadow-xl z-50 p-1.5 space-y-0.5 animate-fadeIn">
+                  <div className="absolute right-0 top-full mt-1.5 w-[calc(100vw-32px)] sm:w-auto sm:min-w-[280px] max-w-sm max-h-[60vh] overflow-y-auto bg-white border border-slate-200/90 rounded-2xl shadow-xl z-50 p-1.5 space-y-0.5 animate-fadeIn">
                     {periods.map((p) => {
                       const isSelected = p.id === activePeriodId
                       const statusLabel =
@@ -721,37 +721,39 @@ export function ComparisonChart({
                       key={dept.code}
                       onMouseEnter={() => setHoveredDept(dept.code)}
                       onMouseLeave={() => setHoveredDept(null)}
-                      className={`flex items-center gap-3 sm:gap-4 p-1.5 rounded-xl transition-all duration-200 ${
+                      className={`flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4 p-2 sm:p-1.5 rounded-xl transition-all duration-200 ${
                         isHovered ? 'bg-slate-50/80 -translate-x-0.5' : ''
                       }`}
                     >
-                      {/* Số thứ hạng (1), (2), (3), (4) */}
-                      <span
-                        className={`w-7 h-7 rounded-lg flex items-center justify-center text-xs font-black shrink-0 ${rankPillStyle}`}
-                      >
-                        {rank}
-                      </span>
-
-                      {/* Icon & Tên Ban */}
-                      <div className="flex items-center gap-2.5 w-32 sm:w-40 shrink-0">
-                        <div
-                          className="w-8 h-8 rounded-full flex items-center justify-center shrink-0"
-                          style={{ backgroundColor: `${dept.color}15`, color: dept.color }}
+                      <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
+                        {/* Số thứ hạng (1), (2), (3), (4) */}
+                        <span
+                          className={`w-7 h-7 rounded-lg flex items-center justify-center text-xs font-black shrink-0 ${rankPillStyle}`}
                         >
-                          <IconComponent className="w-4 h-4" />
-                        </div>
-                        <div className="min-w-0">
-                          <span className="font-bold text-xs sm:text-sm text-[#061651] block truncate">
-                            {dept.shortName}
-                          </span>
-                          <span className="text-[11px] text-slate-400 font-normal block truncate">
-                            {dept.memberCount} {language === 'vi' ? 'thành viên' : 'members'}
-                          </span>
+                          {rank}
+                        </span>
+
+                        {/* Icon & Tên Ban */}
+                        <div className="flex items-center gap-2.5 sm:w-40 shrink-0">
+                          <div
+                            className="w-8 h-8 rounded-full flex items-center justify-center shrink-0"
+                            style={{ backgroundColor: `${dept.color}15`, color: dept.color }}
+                          >
+                            <IconComponent className="w-4 h-4" />
+                          </div>
+                          <div className="min-w-0">
+                            <span className="font-bold text-xs sm:text-sm text-[#061651] block truncate">
+                              {dept.shortName}
+                            </span>
+                            <span className="text-[11px] text-slate-400 font-normal block truncate">
+                              {dept.memberCount} {language === 'vi' ? 'thành viên' : 'members'}
+                            </span>
+                          </div>
                         </div>
                       </div>
 
                       {/* Thanh Ngang (Thanh bo tròn hoàn toàn rounded-full kèm vạch mục tiêu 80đ) */}
-                      <div className="flex-1 relative flex items-center py-2">
+                      <div className="flex-1 relative flex items-center py-1 sm:py-2 w-full">
                         <div className="w-full h-7 bg-[#EFF2F6] rounded-full overflow-hidden relative shadow-inner">
                           <div
                             className="h-full rounded-full transition-all duration-700 ease-out shadow-xs"
@@ -950,17 +952,19 @@ export function ComparisonChart({
                           }`}
                         >
                           {/* Cột 1: Ban */}
-                          <td className="py-2.5 flex items-center gap-2 font-bold text-[#061651]">
-                            <div
-                              className="w-6 h-6 rounded-full flex items-center justify-center shrink-0"
-                              style={{
-                                backgroundColor: `${dept.color}15`,
-                                color: dept.color,
-                              }}
-                            >
-                              <IconComponent className="w-3 h-3" />
+                          <td className="py-2.5 pr-2 font-bold text-[#061651]">
+                            <div className="flex items-center gap-2 min-w-0">
+                              <div
+                                className="w-6 h-6 rounded-full flex items-center justify-center shrink-0"
+                                style={{
+                                  backgroundColor: `${dept.color}15`,
+                                  color: dept.color,
+                                }}
+                              >
+                                <IconComponent className="w-3 h-3" />
+                              </div>
+                              <span className="truncate">{dept.shortName}</span>
                             </div>
-                            <span className="truncate">{dept.shortName}</span>
                           </td>
 
                           {/* Cột 2: Điểm TB */}
@@ -1036,18 +1040,18 @@ export function ComparisonChart({
                   key={dept.code}
                   className="p-5 rounded-2xl border border-slate-200/90 bg-white hover:border-slate-300 transition space-y-3 shadow-2xs hover:shadow-xs"
                 >
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2.5 min-w-0">
                       <span
-                        className="w-3.5 h-3.5 rounded-md"
+                        className="w-3.5 h-3.5 rounded-md shrink-0"
                         style={{ backgroundColor: dept.color }}
                       ></span>
-                      <span className="font-bold text-sm text-[#061651]">
+                      <span className="font-bold text-sm text-[#061651] truncate">
                         {dept.name}
                       </span>
                     </div>
 
-                    <div className="flex items-center gap-3 text-xs font-black">
+                    <div className="flex flex-wrap items-center gap-2 text-xs font-black">
                       <span className="text-emerald-600 bg-emerald-50 px-2.5 py-1 rounded-lg border border-emerald-200">
                         {t('chart.bonus_label')}: +{dept.positivePoints}đ ({plusPct}%)
                       </span>

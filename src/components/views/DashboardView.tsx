@@ -100,8 +100,10 @@ export function DashboardView({
   const nsStats = calcDeptStats(nsList)
   const bcnStats = calcDeptStats(bcnList)
 
-  // Top 5 thành viên dẫn đầu
-  const top5Members = [...members].sort((a, b) => b.current_score - a.current_score).slice(0, 5)
+  // Top 5 thành viên dẫn đầu (đồng bộ tie-breaker source_stt với BXH)
+  const top5Members = [...members]
+    .sort((a, b) => b.current_score - a.current_score || (a.source_stt || 0) - (b.source_stt || 0))
+    .slice(0, 5)
 
   // Helper dịch tên ban sang tiếng Anh
   const translateDept = (deptName?: string) => {
@@ -197,9 +199,9 @@ export function DashboardView({
                 }`}
               />
 
-              {/* Bubble tooltip nằm bên cạnh mascot (ẩn trên điện thoại giống ảnh 1 để không tràn viền) */}
+              {/* Bubble tooltip nằm bên cạnh mascot */}
               <div
-                className={`absolute left-full ml-3 top-1/2 -translate-y-1/2 px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-[#0284C7] to-[#0369A1] text-white text-[11px] font-bold shadow-lg pointer-events-none whitespace-nowrap z-40 transition-all duration-200 hidden sm:flex items-center border border-white/25 ${
+                className={`absolute left-full ml-3 top-1/2 -translate-y-1/2 px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-[#0284C7] to-[#0369A1] text-white text-[11px] font-bold shadow-lg pointer-events-none max-w-[240px] whitespace-normal leading-snug z-40 transition-all duration-200 hidden lg:flex items-center border border-white/25 ${
                   isMascotCheering
                     ? 'opacity-100 scale-105 translate-x-1'
                     : 'opacity-0 group-hover:opacity-100 group-hover:translate-x-0.5'
@@ -216,7 +218,7 @@ export function DashboardView({
         </div>
 
         {/* Item 2: Widget Thời tiết & Giờ Hà Nội (order-2 trên mobile - NẰM TRÊN CHỖ ẢNH 2; trên desktop ở cột 4 hàng 1-2) */}
-        <div className="order-2 lg:order-3 lg:col-span-1 lg:col-start-4 lg:row-start-1 lg:row-span-2 w-full md:w-[280px] lg:w-full shrink-0 flex items-center justify-start lg:justify-end">
+        <div className="order-2 lg:order-3 lg:col-span-1 lg:col-start-4 lg:row-start-1 lg:row-span-2 w-full lg:w-full shrink-0 flex items-center justify-start lg:justify-end">
           <HanoiWeatherCard className="w-full" />
         </div>
 
@@ -510,7 +512,7 @@ export function DashboardView({
                 onClick={onNavigateToLeaderboard}
                 className="text-xs font-bold text-[#1351D8] hover:underline flex items-center gap-1 cursor-pointer"
               >
-                <span>{language === 'vi' ? 'Xem tất cả 48' : 'View all 48'}</span>
+                <span>{language === 'vi' ? `Xem tất cả ${totalMembers}` : `View all ${totalMembers}`}</span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </button>
             </div>

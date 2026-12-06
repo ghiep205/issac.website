@@ -815,8 +815,8 @@ export default function AdminPage() {
                     key={item.id}
                     className="p-4 rounded-2xl bg-white/5 border border-white/10 space-y-2 hover:border-white/20 transition-all"
                   >
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-2 min-w-0">
                         <span className="font-bold text-white text-xs">{item.memberName}</span>
                         <span className="text-[10px] px-2 py-0.2 rounded bg-white/5 text-slate-300">
                           {item.memberDept}
@@ -857,7 +857,7 @@ export default function AdminPage() {
                       </div>
                     )}
 
-                    <div className="flex items-center justify-between pt-2 border-t border-white/5 text-[11px] text-slate-400">
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-white/5 text-[11px] text-slate-400">
                       <span>Người đề xuất: {item.proposedBy} - {normalizeHistoryTimestamp(item.createdAt)}</span>
 
                       {/* Approval buttons (BCN only) */}
@@ -969,13 +969,15 @@ export default function AdminPage() {
                 {members.map((m) => (
                   <tr key={m.member_code} className="hover:bg-white/[0.02]">
                     <td className="py-2.5 px-3 font-mono text-slate-500">{m.source_stt}</td>
-                    <td className="py-2.5 px-4 font-bold text-white flex items-center gap-1.5">
-                      <span>{m.full_name}</span>
-                      {m.is_core && (
-                        <span className="text-[9px] px-1.5 py-0.2 rounded font-bold badge-core">
-                          Core
-                        </span>
-                      )}
+                    <td className="py-2.5 px-4 font-bold text-white">
+                      <div className="flex items-center gap-1.5 whitespace-nowrap">
+                        <span>{m.full_name}</span>
+                        {m.is_core && (
+                          <span className="text-[9px] px-1.5 py-0.2 rounded font-bold badge-core">
+                            Core
+                          </span>
+                        )}
+                      </div>
                     </td>
                     <td className="py-2.5 px-4 text-slate-300">{m.department_name}</td>
                     <td className="py-2.5 px-4 text-slate-400">{m.position}</td>

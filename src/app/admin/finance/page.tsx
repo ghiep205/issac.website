@@ -49,25 +49,25 @@ export default function AdminFinancePage() {
   }
 
   return (
-    <div className="flex h-screen bg-[#E8EDF3] text-slate-800 font-sans antialiased overflow-hidden">
-      {/* Sidebar Navigation */}
-      <Sidebar
-        activeTab={activeTab}
-        onSelectTab={handleSelectTab}
-        pendingCount={pendingProposalsCount + pendingDisputesCount}
-        hasActiveEvent={Boolean(activeEvent)}
-        isOpen={isSidebarOpen}
-        onToggle={() => setIsSidebarOpen(!isSidebarOpen)}
+    <div className="h-screen flex flex-col bg-[#E8EDF3] dark:bg-[#0B1120] text-slate-800 dark:text-slate-100 font-sans antialiased overflow-hidden transition-colors duration-200">
+      <Header
+        searchTerm={globalSearch}
+        onSearchChange={setGlobalSearch}
       />
 
-      {/* Main Content Area */}
-      <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
-        <Header
-          searchTerm={globalSearch}
-          onSearchChange={setGlobalSearch}
+      <div className="flex-1 min-h-0 overflow-y-auto relative">
+        {/* Sidebar Navigation */}
+        <Sidebar
+          activeTab={activeTab}
+          onSelectTab={handleSelectTab}
+          pendingCount={pendingProposalsCount + pendingDisputesCount}
+          hasActiveEvent={Boolean(activeEvent)}
+          isOpen={isSidebarOpen}
+          onToggle={() => setIsSidebarOpen(!isSidebarOpen)}
         />
 
-        <main className="flex-1 overflow-y-auto py-4 sm:py-8 px-3 sm:px-6 md:px-10 lg:px-16 xl:px-20">
+        {/* Main Content Area */}
+        <main className="flex-1 py-4 sm:py-8 pl-14 pr-3 sm:px-6 md:px-10 lg:px-16 xl:px-20 w-full min-w-0 overflow-x-hidden">
           {canAccessFinance ? (
             <FinanceView />
           ) : (

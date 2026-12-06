@@ -542,10 +542,10 @@ export function SettingsView() {
 
       {/* 1. Header Trang Chuẩn Nhận Diện Dự Án (Đồng Bộ AccountsView, HistoryView, MembersView) */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-1">
-        <div className="flex items-center gap-3.5 sm:gap-4.5">
-          <div>
-            <div className="flex items-center gap-2.5">
-              <h1 className="text-2xl sm:text-[28px] font-extrabold text-[#061651] tracking-tight leading-tight whitespace-nowrap">
+        <div className="flex items-center gap-3.5 sm:gap-4.5 min-w-0">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="text-xl sm:text-2xl lg:text-[28px] font-extrabold text-[#061651] tracking-tight leading-tight">
                 {language === 'vi' ? 'Cài Đặt Hệ Thống & Quản Trị CLB' : 'System Settings & Club Admin'}
               </h1>
               <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[#0284C7]/10 text-[#0284C7] border border-sky-200/80 whitespace-nowrap shrink-0">
@@ -577,7 +577,7 @@ export function SettingsView() {
 
             {/* Bubble tooltip nằm bên cạnh mascot chuẩn style */}
             <div
-              className={`absolute left-full ml-2.5 sm:ml-3 top-1/2 -translate-y-1/2 px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-[#0284C7] to-[#0369A1] text-white text-[11px] font-bold shadow-md whitespace-nowrap z-40 transition-all duration-200 flex items-center border border-white/25 pointer-events-none ${
+              className={`hidden lg:flex absolute left-full ml-2.5 sm:ml-3 top-1/2 -translate-y-1/2 px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-[#0284C7] to-[#0369A1] text-white text-[11px] font-bold shadow-md max-w-[240px] whitespace-normal leading-snug z-40 transition-all duration-200 items-center border border-white/25 pointer-events-none ${
                 isMascotCheering || showMascotBubble
                   ? 'opacity-100 scale-105 translate-x-1 pointer-events-auto'
                   : 'opacity-0 group-hover:opacity-100 group-hover:translate-x-0.5'
@@ -611,7 +611,7 @@ export function SettingsView() {
       </div>
 
       {/* 2. Primary Sub-tabs Selection (Segmented Control Đồng Bộ Hệ Thống) */}
-      <div className="flex items-center gap-1.5 p-1 bg-slate-100 rounded-xl w-fit border border-slate-200/80 shadow-2xs overflow-x-auto">
+      <div className="flex items-center gap-1.5 p-1 bg-slate-100 rounded-xl w-full sm:w-fit max-w-full border border-slate-200/80 shadow-2xs overflow-x-auto no-scrollbar">
         <button
           type="button"
           onClick={() => setActiveSettingsTab('events')}
@@ -1118,7 +1118,7 @@ export function SettingsView() {
 
                       {/* Registration Status & Actions */}
                       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
-                        <div className="flex items-center gap-3">
+                        <div className="flex flex-wrap items-center gap-3">
                           <div className="flex items-center gap-1.5 text-xs">
                             <UserCheck className="w-4 h-4 text-emerald-600 shrink-0" />
                             <span className="font-bold text-slate-800 whitespace-nowrap">
@@ -1127,7 +1127,7 @@ export function SettingsView() {
                                 : `${registeredList.length} / ${evt.maxAttendees || 50} members registered`}
                             </span>
                           </div>
-                          <div className="w-32 h-2 rounded-full bg-slate-200 overflow-hidden shrink-0">
+                          <div className="w-28 sm:w-32 h-2 rounded-full bg-slate-200 overflow-hidden shrink-0">
                             <div
                               className="h-full bg-gradient-to-r from-emerald-500 to-teal-500 rounded-full transition-all duration-300"
                               style={{
@@ -1715,7 +1715,7 @@ export function SettingsView() {
       {/* MODAL CHỈNH SỬA CHU KỲ (CHỈ BAN CHỦ NHIỆM) */}
       {editingPeriod && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-[#061651]/60 backdrop-blur-xs animate-fadeIn">
-          <div className="bg-white rounded-3xl p-5 sm:p-7 max-w-lg w-full border border-slate-200/90 shadow-2xl relative space-y-5 animate-in fade-in zoom-in-95 duration-200">
+          <div className="bg-white rounded-3xl p-5 sm:p-7 max-w-lg w-full max-h-[90vh] overflow-y-auto border border-slate-200/90 shadow-2xl relative space-y-5 animate-in fade-in zoom-in-95 duration-200">
             {/* Modal Header */}
             <div className="flex items-start justify-between pb-3.5 border-b border-slate-100">
               <div className="flex items-center gap-3">
@@ -1823,7 +1823,7 @@ export function SettingsView() {
       {/* MODAL XÁC NHẬN XÓA CHU KỲ (CHỈ BAN CHỦ NHIỆM) */}
       {deletingPeriod && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-[#061651]/60 backdrop-blur-xs animate-fadeIn">
-          <div className="bg-white rounded-3xl p-5 sm:p-7 max-w-md w-full border border-slate-200/90 shadow-2xl relative space-y-4 animate-in fade-in zoom-in-95 duration-200">
+          <div className="bg-white rounded-3xl p-5 sm:p-7 max-w-md w-full max-h-[90vh] overflow-y-auto border border-slate-200/90 shadow-2xl relative space-y-4 animate-in fade-in zoom-in-95 duration-200">
             <div className="flex items-center gap-3">
               <div className="w-11 h-11 rounded-2xl bg-rose-50 text-rose-600 border border-rose-200/70 flex items-center justify-center shadow-xs shrink-0">
                 <Trash2 className="w-5 h-5" />

@@ -358,14 +358,14 @@ export function AdminQrScannerModal({
     <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5 animate-fadeIn">
       <div className="bg-[#F8FAFC] rounded-3xl max-w-4xl w-full max-h-[92vh] flex flex-col shadow-2xl border border-slate-200 overflow-hidden">
         {/* Top Header */}
-        <div className="bg-gradient-to-r from-[#0284C7] via-[#0369A1] to-[#075985] text-white p-5 sm:p-6 flex items-center justify-between shrink-0 border-b border-sky-800">
-          <div className="flex items-center gap-3">
-            <div className="w-11 h-11 rounded-2xl bg-white/20 border border-white/20 flex items-center justify-center shadow-md">
-              <QrCode className="w-6 h-6 text-white" />
+        <div className="bg-gradient-to-r from-[#0284C7] via-[#0369A1] to-[#075985] text-white p-4 sm:p-6 flex flex-wrap items-center justify-between gap-3 shrink-0 border-b border-sky-800">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl bg-white/20 border border-white/20 flex items-center justify-center shadow-md shrink-0">
+              <QrCode className="w-5 h-5 sm:w-6 sm:h-6 text-white" />
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h3 className="text-base sm:text-lg font-black tracking-tight">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="text-sm sm:text-lg font-black tracking-tight">
                   Máy Quét QR Điểm Danh &amp; Đối Soát Đăng Ký
                 </h3>
                 <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-emerald-500/20 text-emerald-300 border border-emerald-400/40">
@@ -398,18 +398,18 @@ export function AdminQrScannerModal({
         </div>
 
         {/* Real-time stats bar */}
-        <div className="bg-white border-b border-slate-200/80 px-6 py-3 flex flex-wrap items-center justify-between gap-3 text-xs shrink-0">
-          <div className="flex items-center gap-4">
+        <div className="bg-white border-b border-slate-200/80 px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3 text-xs shrink-0">
+          <div className="flex flex-wrap items-center gap-3 sm:gap-4">
             <div>
               <span className="text-slate-500 block text-[11px]">Đã đăng ký trước:</span>
               <span className="font-black text-slate-900 text-sm">{registeredMembers.length} thành viên</span>
             </div>
-            <div className="h-6 w-px bg-slate-200" />
+            <div className="hidden sm:block h-6 w-px bg-slate-200" />
             <div>
               <span className="text-slate-500 block text-[11px]">Đã quét vé có mặt:</span>
               <span className="font-black text-emerald-600 text-sm">{checkedInCount} người</span>
             </div>
-            <div className="h-6 w-px bg-slate-200" />
+            <div className="hidden sm:block h-6 w-px bg-slate-200" />
             <div>
               <span className="text-slate-500 block text-[11px]">Chưa đến:</span>
               <span className="font-black text-amber-600 text-sm">
@@ -487,7 +487,7 @@ export function AdminQrScannerModal({
               </div>
 
               {/* Tùy chọn quét vé từ ảnh thư viện */}
-              <div className="flex items-center justify-between px-3 py-2 bg-white rounded-xl border border-slate-200/80 shadow-2xs">
+              <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 bg-white rounded-xl border border-slate-200/80 shadow-2xs">
                 <span className="text-[11px] text-slate-600 font-semibold">Ảnh chụp màn hình vé:</span>
                 <label className="px-3 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-bold cursor-pointer inline-flex items-center gap-1.5 border border-blue-200 transition">
                   <ImageIcon className="w-3.5 h-3.5" />
@@ -513,7 +513,7 @@ export function AdminQrScannerModal({
                 <label className="text-xs font-bold text-slate-700 block">
                   Hoặc Quét Bằng Máy Quét Mã Vạch / Nhập Mã Vé:
                 </label>
-                <div className="flex gap-2">
+                <div className="flex flex-wrap sm:flex-nowrap gap-2">
                   <input
                     type="text"
                     value={manualInput}
@@ -524,7 +524,7 @@ export function AdminQrScannerModal({
                       }
                     }}
                     placeholder="Quét mã QR hoặc nhập MSSV/Mã thành viên..."
-                    className="flex-1 px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs font-mono font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    className="flex-1 min-w-0 px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs font-mono font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500"
                   />
                   <button
                     type="button"

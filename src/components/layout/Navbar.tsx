@@ -115,7 +115,7 @@ export function Navbar() {
               </button>
 
               {roleDropdownOpen && (
-                <div className="absolute right-0 mt-2 w-72 rounded-2xl glass-panel-glow border border-white/15 shadow-2xl p-2 space-y-1 z-50 animate-fadeIn">
+                <div className="absolute right-0 mt-2 w-[calc(100vw-32px)] max-w-72 rounded-2xl glass-panel-glow border border-white/15 shadow-2xl p-2 space-y-1 z-50 animate-fadeIn">
                   <div className="px-3 py-2 border-b border-white/10 mb-1">
                     <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
                       Chọn vai trò đăng nhập
@@ -193,7 +193,7 @@ export function Navbar() {
           <div className="flex md:hidden items-center gap-2">
             <button
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              className="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-white/5 focus:outline-none"
+              className="p-2.5 min-w-11 min-h-11 flex items-center justify-center rounded-lg text-slate-400 hover:text-white hover:bg-white/5 focus:outline-none"
               aria-label="Toggle menu"
             >
               {mobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}

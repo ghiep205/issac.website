@@ -301,7 +301,7 @@ export function EditMemberModal({ isOpen, onClose, member }: EditMemberModalProp
               {/* Tùy chọn nguồn Avatar */}
               {isBCN ? (
                 <div className="flex-1 w-full space-y-2.5">
-                  <div className="flex items-center gap-1.5 bg-slate-200/70 p-1 rounded-xl text-[11px] font-bold">
+                  <div className="flex flex-wrap sm:flex-nowrap items-center gap-1.5 bg-slate-200/70 p-1 rounded-xl text-[11px] font-bold">
                     <button
                       type="button"
                       onClick={() => setAvatarTab('upload')}
@@ -401,13 +401,13 @@ export function EditMemberModal({ isOpen, onClose, member }: EditMemberModalProp
 
                   {/* Tab 3: Dán link ảnh */}
                   {avatarTab === 'url' && (
-                    <div className="flex gap-2">
+                    <div className="flex flex-wrap sm:flex-nowrap gap-2">
                       <input
                         type="url"
                         placeholder="Dán đường dẫn ảnh https://... hoặc /avatars/..."
                         value={customUrlInput}
                         onChange={(e) => setCustomUrlInput(e.target.value)}
-                        className="flex-1 bg-white border border-slate-200/90 rounded-xl px-3 py-2 text-xs font-medium text-slate-800 focus:outline-none focus:border-[#0284C7] focus:ring-2 focus:ring-[#0284C7]/15"
+                        className="flex-1 min-w-0 bg-white border border-slate-200/90 rounded-xl px-3 py-2 text-xs font-medium text-slate-800 focus:outline-none focus:border-[#0284C7] focus:ring-2 focus:ring-[#0284C7]/15"
                       />
                       <button
                         type="button"

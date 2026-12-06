@@ -1,11 +1,11 @@
-import { NextResponse } from 'next/server'
+import { connection, NextResponse } from 'next/server'
 import { createAdminClient, hasSupabaseConfig } from '@/lib/supabase/admin'
 import {
   AVAILABLE_PERIODS,
   mergePeriodsWithTombstones,
   sortPeriodsChronologically,
 } from '@/lib/periodData'
-import { INITIAL_MEMBERS } from '@/lib/clubData'
+import { getRankedMembers, INITIAL_MEMBERS } from '@/lib/clubData'
 import { INITIAL_ISSUED_ACCOUNTS } from '@/lib/auth/accountData'
 import { INITIAL_ACTIVITIES } from '@/lib/scheduleData'
 import {
@@ -72,6 +72,67 @@ function getDisputeStatusWeight(status?: string): number {
   return 0
 }
 
+function isNextRequestConnectionSafe(): boolean {
+  return typeof process === 'undefined' || (!process.env.VITEST && process.env.NODE_ENV !== 'test')
+}
+
+async function broadcastClubRealtimeEvent(action?: string): Promise<void> {
+  if (!hasSupabaseConfig()) return
+  const supabase = createAdminClient()
+  const channel = supabase.channel('issac-club-realtime')
+  try {
+    await channel.httpSend(
+      'club_sync',
+      {
+        action: action || 'sync',
+        timestamp: new Date().toISOString(),
+      },
+      { timeout: 500 }
+    )
+  } catch {
+    // Non-fatal fallback: client polling guarantees eventual consistency
+  } finally {
+    try {
+      await supabase.removeChannel(channel)
+    } catch {}
+  }
+}
+
+function reconcileCloudMembersFromProposals(
+  membersList: any[],
+  proposalsList: any[] | null | undefined,
+  activePeriodId: string
+): any[] {
+  if (!Array.isArray(membersList)) return membersList
+  const deltaMap = new Map<string, number>()
+  const t02CountMap = new Map<string, number>()
+
+  if (Array.isArray(proposalsList)) {
+    for (const p of proposalsList) {
+      const pPeriod = p?.periodId || 'month-2026-10'
+      if (p?.status === 'approved' && pPeriod === activePeriodId && p?.memberCode && p.memberCode !== 'ALL-CLUB') {
+        deltaMap.set(p.memberCode, (deltaMap.get(p.memberCode) || 0) + Number(p.points || 0))
+        if (p.criterionCode === 'T02') {
+          t02CountMap.set(p.memberCode, (t02CountMap.get(p.memberCode) || 0) + 1)
+        }
+      }
+    }
+  }
+
+  const updated = membersList.map((m: any) => {
+    const delta = deltaMap.get(m.member_code) || 0
+    const nextScore = Math.max(0, Math.min(100, 60 + delta))
+    const nextT02 = t02CountMap.get(m.member_code) || 0
+    return {
+      ...m,
+      current_score: Array.isArray(proposalsList) ? nextScore : (m.current_score ?? 60),
+      absent_count_t02: Array.isArray(proposalsList) ? nextT02 : (m.absent_count_t02 ?? 0),
+    }
+  })
+
+  return getRankedMembers(updated)
+}
+
 const RAW_TEXT_SETTING_KEYS = new Set(['issac_active_period_id', 'issac_active_event_id'])
 
 async function loadSettingsBatch(
@@ -123,6 +184,11 @@ async function loadSettingJson<T>(supabase: ReturnType<typeof createAdminClient>
 
 // GET /api/db/sync — Lấy dữ liệu sự kiện & điểm danh mới nhất từ Supabase
 export async function GET(request: Request) {
+  if (isNextRequestConnectionSafe()) {
+    try {
+      await connection()
+    } catch {}
+  }
   try {
     const supabase = createAdminClient()
 
@@ -492,22 +558,29 @@ export async function GET(request: Request) {
         cachedMembers = finalMembers
       }
 
+      const resolvedActivePeriodId =
+        activePeriodFromDb ||
+        cachedActivePeriodId ||
+        safePeriods.find((p: any) => p.scope === 'month' && p.isCurrent)?.id ||
+        safePeriods.find((p: any) => p.scope === 'month' && p.status !== 'locked')?.id ||
+        safePeriods[0]?.id ||
+        'month-2026-11'
+      const resolvedProposals = proposalsFromDb !== null ? proposalsFromDb : (cachedProposals || [])
+      if (Array.isArray(finalMembers)) {
+        finalMembers = reconcileCloudMembersFromProposals(finalMembers, resolvedProposals, resolvedActivePeriodId)
+        cachedMembers = finalMembers
+      }
+
       return NextResponse.json(
         {
           success: true,
           events: finalEvents,
           activeEventId: activeEventIdFromDb !== null ? activeEventIdFromDb : (cachedActiveEventId || ''),
-          proposals: proposalsFromDb || cachedProposals,
+          proposals: resolvedProposals,
           members: finalMembers,
-          disputes: disputesFromDb || cachedDisputes,
+          disputes: disputesFromDb !== null ? disputesFromDb : (cachedDisputes || []),
           periods: safePeriods,
-          activePeriodId:
-            activePeriodFromDb ||
-            cachedActivePeriodId ||
-            safePeriods.find((p: any) => p.scope === 'month' && p.isCurrent)?.id ||
-            safePeriods.find((p: any) => p.scope === 'month' && p.status !== 'locked')?.id ||
-            safePeriods[0]?.id ||
-            'month-2026-11',
+          activePeriodId: resolvedActivePeriodId,
           customPeriodScores: scoresFromDb || cachedPeriodScores,
           customRules: customRulesFromDb || cachedCustomRules || [],
           deletedProposalIds: deletedIdsFromDb || cachedDeletedProposalIds || [],
@@ -779,6 +852,7 @@ export async function POST(request: Request) {
     }
     if (customPeriodScores !== undefined || action === 'delete_period' || action === 'reset_period_scores') {
       neededKeysSet.add('issac_custom_period_scores')
+      neededKeysSet.add('issac_proposals_cloud')
     }
     if (deletedActivityIds !== undefined || action === 'delete_activity' || activities !== undefined) {
       neededKeysSet.add('issac_deleted_activity_ids')
@@ -1506,15 +1580,45 @@ export async function POST(request: Request) {
       if (cachedPeriodScores === null) {
         cachedPeriodScores = await loadSettingJson<Record<string, any>>(supabase, 'issac_custom_period_scores')
       }
+      if (cachedProposals === null) {
+        cachedProposals = await loadSettingJson<any[]>(supabase, 'issac_proposals_cloud')
+      }
       const mergedScores: Record<string, any> = { ...(cachedPeriodScores || {}) }
+      const isProposalDrivenAction = [
+        'create_proposal',
+        'update_proposal',
+        'approve_proposal',
+        'reject_proposal',
+        'delete_proposal',
+        'finalize',
+        'resolve_dispute',
+      ].includes(String(action || ''))
+
+      // Build live totals per period directly from authoritative proposals so deleted/edited records never linger as ghosts
+      const authoritativeByPeriod: Record<string, Record<string, number>> = {}
+      if (Array.isArray(cachedProposals)) {
+        for (const p of cachedProposals) {
+          if (p?.status === 'approved' && p?.memberCode && p.memberCode !== 'ALL-CLUB') {
+            const pPid = p.periodId || 'month-2026-10'
+            if (!authoritativeByPeriod[pPid]) authoritativeByPeriod[pPid] = {}
+            authoritativeByPeriod[pPid][p.memberCode] =
+              (authoritativeByPeriod[pPid][p.memberCode] || 0) + Number(p.points || 0)
+          }
+        }
+      }
+
       if (customPeriodScores && typeof customPeriodScores === 'object') {
         for (const [pid, deltaMap] of Object.entries(customPeriodScores)) {
           if (action === 'reset_period_scores' && pid === periodId) {
             mergedScores[pid] = {}
           } else if (deltaMap && typeof deltaMap === 'object') {
-            mergedScores[pid] = {
-              ...(mergedScores[pid] || {}),
-              ...(deltaMap as Record<string, number>),
+            if (isProposalDrivenAction) {
+              mergedScores[pid] = authoritativeByPeriod[pid] || { ...(deltaMap as Record<string, number>) }
+            } else {
+              mergedScores[pid] = {
+                ...(mergedScores[pid] || {}),
+                ...(deltaMap as Record<string, number>),
+              }
             }
           }
         }
@@ -1760,6 +1864,9 @@ export async function POST(request: Request) {
     }
 
     const allSavesOk = attemptedSaves > 0 ? succeededSaves === attemptedSaves : hasSupabaseConfig() && !dbErrorMsg
+    if (allSavesOk && succeededSaves > 0) {
+      await broadcastClubRealtimeEvent(action)
+    }
 
     return NextResponse.json(
       {

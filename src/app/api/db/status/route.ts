@@ -1,4 +1,4 @@
-import { NextResponse } from 'next/server'
+import { connection, NextResponse } from 'next/server'
 import { createAdminClient, hasGenuineServiceRoleKey } from '@/lib/supabase/admin'
 
 const NO_STORE_HEADERS = {
@@ -9,6 +9,11 @@ const NO_STORE_HEADERS = {
 
 // GET /api/db/status — Kiểm tra tình trạng kết nối & thống kê dữ liệu thật trong Postgres
 export async function GET() {
+  if (typeof process === 'undefined' || (!process.env.VITEST && process.env.NODE_ENV !== 'test')) {
+    try {
+      await connection()
+    } catch {}
+  }
   try {
     const supabase = createAdminClient()
     const startTime = Date.now()

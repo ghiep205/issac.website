@@ -640,7 +640,7 @@ export function ScoreModal({
                   <label className="block text-[11px] font-bold text-[#061651] mb-1">
                     Chọn loại điểm muốn ghi nhận:
                   </label>
-                  <div className="grid grid-cols-3 gap-1.5 w-full">
+                  <div className="grid grid-cols-1 xs:grid-cols-3 gap-1.5 w-full">
                     {[
                       {
                         id: 'deduct' as const,

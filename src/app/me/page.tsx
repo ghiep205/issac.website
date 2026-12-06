@@ -23,8 +23,9 @@ import {
 
 export default function MyScorePage() {
   const router = useRouter()
-  const { members, proposals, events, currentActivePeriodId } = useClub()
-  const { currentUser, isAuthChecked } = useAuth()
+  const { members, proposals, events, periods, currentActivePeriodId } = useClub()
+  const { currentUser, isAuthChecked, isBCN, isHR } = useAuth()
+  const canSwitchMember = isBCN || isHR
 
   useEffect(() => {
     if (isAuthChecked && !currentUser) {
@@ -38,17 +39,25 @@ export default function MyScorePage() {
   const [disputeModalOpen, setDisputeModalOpen] = useState(false)
 
   useEffect(() => {
-    if (currentUser?.memberCode) {
-      setSelectedCode(currentUser.memberCode)
+    if (!currentUser) {
+      setSelectedCode('')
+      return
     }
-  }, [currentUser?.memberCode])
+    const nextCode = currentUser.memberCode || members[0]?.member_code || ''
+    setSelectedCode(nextCode)
+  }, [currentUser?.id, currentUser?.memberCode, members])
 
+  const effectiveCode = canSwitchMember
+    ? selectedCode
+    : currentUser?.memberCode || selectedCode
   const member: RosterMember =
-    members.find((m) => m.member_code === selectedCode) || members[0]
+    members.find((m) => m.member_code === effectiveCode) || members[0]
 
   const interactionQuotaUsed = useMemo(() => {
     if (!member) return 0
-    const activePid = currentActivePeriodId || 'month-2026-11'
+    const activePeriodObj =
+      periods.find((p) => p.id === currentActivePeriodId || p.isCurrent) || periods[0]
+    const activePid = currentActivePeriodId || activePeriodObj?.id || 'month-2026-11'
     const sum = proposals
       .filter(
         (p) =>
@@ -59,10 +68,14 @@ export default function MyScorePage() {
       )
       .reduce((acc, p) => acc + Math.max(0, Number(p.points || 0)), 0)
     return Math.min(15, sum)
-  }, [proposals, member, currentActivePeriodId])
+  }, [proposals, member, periods, currentActivePeriodId])
 
   const historyEntries = useMemo(() => {
     if (!member) return []
+    const activePeriodObj =
+      periods.find((p) => p.id === currentActivePeriodId || p.isCurrent) || periods[0]
+    const activePid = currentActivePeriodId || activePeriodObj?.id || 'month-2026-11'
+    const activePeriodLabel = activePeriodObj?.name || 'Chu kỳ hiện tại'
     const list: Array<{
       date: string
       criterion: string
@@ -73,9 +86,14 @@ export default function MyScorePage() {
       approver: string
     }> = []
 
-    // 1. Lấy từ các đề xuất đã được phê duyệt
+    // 1. Lấy từ các đề xuất đã được phê duyệt trong chu kỳ hiện tại
     proposals
-      .filter((p) => p.memberCode === member.member_code && p.status === 'approved')
+      .filter(
+        (p) =>
+          p.memberCode === member.member_code &&
+          p.status === 'approved' &&
+          ((p.periodId || 'month-2026-10') === activePid)
+      )
       .forEach((p) => {
         list.push({
           date: normalizeHistoryTimestamp(p.createdAt),
@@ -88,8 +106,16 @@ export default function MyScorePage() {
         })
       })
 
-    // 2. Lấy từ các buổi điểm danh sự kiện
+    // 2. Lấy từ các buổi điểm danh sự kiện (chưa trùng lặp với bản ghi đã chốt trong sổ cái)
     events.forEach((evt) => {
+      const evtPid = evt.periodId || activePid
+      if (evtPid !== activePid) return
+
+      const alreadyInProposals = proposals.some(
+        (p) => p.id === `checkin-${evt.id}-${member.member_code}`
+      )
+      if (alreadyInProposals) return
+
       const rec = evt.records?.[member.member_code]
       if (rec) {
         if (rec.status === 'present_on_time') {
@@ -112,23 +138,33 @@ export default function MyScorePage() {
             reason: `Đi muộn: ${evt.title}`,
             approver: 'Hệ thống điểm danh',
           })
+        } else if (rec.status === 'excused') {
+          list.push({
+            date: `${evt.date} ${rec.checkinTime || evt.startTime}`,
+            criterion: 'T01',
+            criterionName: 'Vắng có phép',
+            delta: -2,
+            scoreAfter: member.current_score,
+            reason: `Vắng có phép: ${evt.title}`,
+            approver: 'Hệ thống điểm danh',
+          })
         }
       }
     })
 
     // 3. Mốc xuất phát chuẩn 60đ của CLB
     list.push({
-      date: '01/10/2026 00:00',
+      date: activePeriodObj?.timeRange?.split('-')?.[0]?.trim() || 'Mốc đầu kỳ',
       criterion: 'INIT',
       criterionName: 'Mốc chuẩn xuất phát thi đua',
       delta: 60,
       scoreAfter: 60,
-      reason: 'Thiết lập mốc xuất phát chuẩn 60 điểm cho toàn CLB (Quy chế P01)',
+      reason: `Thiết lập mốc xuất phát chuẩn 60 điểm (${activePeriodLabel})`,
       approver: 'Ban Quản trị CLB',
     })
 
     return list
-  }, [proposals, events, member])
+  }, [proposals, events, member, periods, currentActivePeriodId])
 
   if (!isAuthChecked) {
     return (
@@ -161,23 +197,25 @@ export default function MyScorePage() {
           </p>
         </div>
 
-        {/* Member Switcher */}
-        <div className="flex items-center gap-2">
-          <label className="text-xs text-slate-400 font-medium whitespace-nowrap">
-            Xem hồ sơ:
-          </label>
-          <select
-            value={selectedCode}
-            onChange={(e) => setSelectedCode(e.target.value)}
-            className="bg-[#0B1530] border border-white/10 rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none focus:border-[#1E63D6]"
-          >
-            {members.map((m) => (
-              <option key={m.member_code} value={m.member_code}>
-                {m.full_name} ({m.position} - {m.department_name})
-              </option>
-            ))}
-          </select>
-        </div>
+        {/* Member Switcher (chỉ BCN / Ban Nhân sự mới chuyển xem hồ sơ thành viên khác) */}
+        {canSwitchMember && (
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="text-xs text-slate-400 font-medium whitespace-nowrap">
+              Xem hồ sơ:
+            </label>
+            <select
+              value={effectiveCode}
+              onChange={(e) => setSelectedCode(e.target.value)}
+              className="max-w-full bg-[#0B1530] border border-white/10 rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none focus:border-[#1E63D6]"
+            >
+              {members.map((m) => (
+                <option key={m.member_code} value={m.member_code}>
+                  {m.full_name} ({m.position} - {m.department_name})
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
       </div>
 
       {/* Main Profile Grid */}

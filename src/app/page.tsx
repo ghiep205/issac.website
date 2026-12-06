@@ -24,11 +24,20 @@ import {
   isUserCoreTeam,
 } from '@/lib/auth/permissions'
 import type { RosterMember } from '@/lib/clubData'
+import { AlertCircle, RefreshCw } from 'lucide-react'
 
 export default function AppHome() {
   const router = useRouter()
-  const { currentUser, isAuthChecked, isBCN, isHR } = useAuth()
-  const { proposals, disputes, activeEvent, members } = useClub()
+  const { currentUser, isAuthChecked, isBCN, isHR, cloudSyncError: authSyncError } = useAuth()
+  const {
+    proposals,
+    disputes,
+    activeEvent,
+    members,
+    cloudSyncError,
+    isCloudSyncing,
+    refreshCloudSync,
+  } = useClub()
 
   const isAccountManager = isBCN || canUserManageAccounts(currentUser)
   const isCoreUser = isUserCoreTeam(currentUser, members)
@@ -174,14 +183,10 @@ export default function AppHome() {
         searchTerm={globalSearch}
         onSearchChange={setGlobalSearch}
         pendingCount={pendingCount}
-        onHomeClick={() => {
-          setSelectedMember(null)
-          setActiveTab('dashboard')
-        }}
+        onHomeClick={() => handleSelectTab('dashboard')}
         onNotificationClick={() => {
-          if (isBCN) {
-            setSelectedMember(null)
-            setActiveTab('history')
+          if (isBCN || isHR) {
+            handleSelectTab('history')
           }
         }}
       />
@@ -198,7 +203,26 @@ export default function AppHome() {
         />
 
         {/* Main Content Area - Căn đều hai bên đồng bộ với Header 100% */}
-        <main className="flex-1 py-4 sm:py-8 px-3 sm:px-6 md:px-10 lg:px-16 xl:px-20 w-full min-w-0 overflow-x-hidden">
+        <main className="flex-1 py-4 sm:py-8 pl-14 pr-3 sm:px-6 md:px-10 lg:px-16 xl:px-20 w-full min-w-0 overflow-x-hidden">
+          {(cloudSyncError || authSyncError) && (
+            <div className="mb-4 px-3.5 py-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800/70 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-800 dark:text-amber-200 shadow-2xs">
+              <div className="flex items-center gap-2 min-w-0">
+                <AlertCircle className="w-4 h-4 shrink-0 text-amber-600 dark:text-amber-400" />
+                <span className="font-semibold break-words">
+                  {cloudSyncError || authSyncError}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => void refreshCloudSync()}
+                disabled={isCloudSyncing}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 disabled:opacity-60 text-white font-bold transition-colors cursor-pointer shrink-0"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${isCloudSyncing ? 'animate-spin' : ''}`} />
+                <span>{isCloudSyncing ? 'Đang đồng bộ...' : 'Thử đồng bộ lại'}</span>
+              </button>
+            </div>
+          )}
           {selectedMember ? (
             <MemberProfileView member={selectedMember} onBack={handleBackFromMember} />
           ) : activeTab === 'dashboard' ? (

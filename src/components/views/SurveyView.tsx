@@ -44,6 +44,7 @@ import {
   SurveyFeedbackItem,
   CORE_EVALUATION_CRITERIA,
   getStoredCustomQuestions,
+  getSurveyDraftStorageKey,
   SurveyQuestionItem,
   isSurveyEventExpired,
 } from '@/lib/surveyData'
@@ -125,8 +126,12 @@ const RATING_OPTIONS = [
 
 export function SurveyView() {
   const { currentUser, isBCN } = useAuth()
-  const { members } = useClub()
+  const { members, refreshCloudSync } = useClub()
   const { language } = useLanguage()
+
+  useEffect(() => {
+    void refreshCloudSync()
+  }, [refreshCloudSync, currentUser?.id, currentUser?.memberCode])
 
   // Navigation mode: 'survey' (phiếu đánh giá) vs 'bcn_report' (báo cáo & feedback dành riêng cho BCN)
   const [viewMode, setViewMode] = useState<'survey' | 'bcn_report'>(() => {
@@ -223,10 +228,11 @@ export function SurveyView() {
     return () => document.removeEventListener('mousedown', handleClickOutside)
   }, [])
 
-  // Dynamic Storage key per event - Đảm bảo mỗi sự kiện có kho đánh giá và lịch sử riêng biệt
+  // Dynamic Storage key per user & event - Cô lập hoàn toàn tiến độ khảo sát giữa các tài khoản
+  const evaluatorIdentity = currentUser?.memberCode || currentUser?.id || 'guest'
   const currentEventStorageKey = useMemo(() => {
-    return `issac_survey_evaluations_v5_${encodeURIComponent(selectedEvent)}`
-  }, [selectedEvent])
+    return getSurveyDraftStorageKey(selectedEvent, evaluatorIdentity)
+  }, [selectedEvent, evaluatorIdentity])
 
   // Chi tiết thông tin sự kiện hiện tại
   const currentEventItem = useMemo(() => {
@@ -374,15 +380,15 @@ export function SurveyView() {
   // Tự động khôi phục / đồng bộ evaluations của người dùng hiện tại từ Cloud (storedFeedbacks)
   // Giúp trạng thái đánh giá, số lượng hoàn thành và tích xanh ăn khớp 100% real-time trên mọi thiết bị
   useEffect(() => {
-    if (!currentUser?.memberCode || !selectedEvent) return
+    if (!currentUser || !selectedEvent) return
 
     const userEventFeedbacks = storedFeedbacks.filter(
-      (f) => f.event === selectedEvent && f.evaluatorMemberCode === currentUser.memberCode
+      (f) => f.event === selectedEvent && f.evaluatorMemberCode === evaluatorIdentity
     )
 
     if (userEventFeedbacks.length > 0) {
       setEvaluations((prev) => {
-        let updated = { ...prev }
+        const updated = { ...prev }
         let hasDiff = false
 
         userEventFeedbacks.forEach((fb) => {
@@ -414,7 +420,7 @@ export function SurveyView() {
         return prev
       })
     }
-  }, [storedFeedbacks, selectedEvent, currentUser?.memberCode, currentEventStorageKey])
+  }, [storedFeedbacks, selectedEvent, currentUser, evaluatorIdentity, currentEventStorageKey])
 
   // Set default selected member: prefer Trần Đức Thắng to match mockup if exists, else first target
   useEffect(() => {
@@ -467,19 +473,19 @@ export function SurveyView() {
     (targetCode: string) => {
       if (!targetCode) return false
       // 1. Kiểm tra từ feedback đã nộp lưu trên Cloud / localStorage
-      if (currentUser?.memberCode) {
+      if (currentUser) {
         const hasFeedback = storedFeedbacks.some(
           (f) =>
             f.event === selectedEvent &&
             f.targetMemberCode === targetCode &&
-            f.evaluatorMemberCode === currentUser.memberCode
+            f.evaluatorMemberCode === evaluatorIdentity
         )
         if (hasFeedback) return true
       }
       // 2. Kiểm tra từ evaluations cache của trình duyệt
       return evaluations[targetCode]?.status === 'completed'
     },
-    [evaluations, currentUser?.memberCode, storedFeedbacks, selectedEvent]
+    [evaluations, currentUser, evaluatorIdentity, storedFeedbacks, selectedEvent]
   )
 
   // Trạng thái thành viên đang chọn đã nộp đánh giá hay chưa
@@ -558,7 +564,7 @@ export function SurveyView() {
         targetDepartment: selectedMember.departmentName,
         targetPosition: selectedMember.position,
         targetAvatarUrl: selectedMember.avatarUrl,
-        evaluatorMemberCode: currentUser?.memberCode || 'eval-user',
+        evaluatorMemberCode: evaluatorIdentity,
         evaluatorName: currentUser?.name || 'Thành viên CLB',
         evaluatorDept: currentUser?.departmentName || 'Core Team',
         evaluatorRole:
@@ -754,7 +760,7 @@ export function SurveyView() {
         </div>
 
         {/* Mode Switcher Tabs đặt ở góc bên phải */}
-        <div className="flex items-center gap-1.5 p-1 bg-slate-100/90 dark:bg-slate-800/90 rounded-2xl border border-slate-200/80 dark:border-slate-700/80 shrink-0 self-start md:self-center">
+        <div className="flex items-center gap-1.5 p-1 bg-slate-100/90 dark:bg-slate-800/90 rounded-2xl border border-slate-200/80 dark:border-slate-700/80 shrink-0 self-start md:self-center max-w-full overflow-x-auto no-scrollbar">
           <button
             type="button"
             onClick={() => setViewMode('survey')}
@@ -935,7 +941,7 @@ export function SurveyView() {
             </div>
 
             {/* Vế phải: Huy hiệu Bảo mật & Tiến độ đánh giá của thành viên */}
-            <div className="flex items-center gap-2.5 shrink-0 self-start lg:self-center">
+            <div className="flex flex-wrap items-center gap-2.5 shrink-0 self-start lg:self-center max-w-full">
               {/* Huy hiệu Bảo mật thông tin */}
               <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200/80 dark:border-slate-700 shadow-2xs">
                 <ShieldCheck className="w-3.5 h-3.5 text-[#0284C7] dark:text-sky-400" />
@@ -1749,7 +1755,7 @@ export function SurveyView() {
 
       {/* TOAST MESSAGE */}
       {toastMessage && (
-        <div className="fixed bottom-6 right-6 z-50 animate-in slide-in-from-bottom duration-200">
+        <div className="fixed bottom-4 sm:bottom-6 left-4 right-4 sm:left-auto sm:right-6 z-50 animate-in slide-in-from-bottom duration-200">
           <div className="bg-slate-900 text-white px-4 py-3 rounded-xl shadow-xl flex items-center gap-2 text-xs sm:text-sm font-semibold border border-slate-800">
             <CheckCircle2 className="w-4 h-4 text-emerald-400" />
             <span>{toastMessage}</span>
@@ -1760,7 +1766,7 @@ export function SurveyView() {
       {/* SUCCESS MODAL */}
       {showSuccessModal && (
         <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-slate-900 rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-200 dark:border-slate-800 text-center animate-in zoom-in-95 duration-200">
+          <div className="bg-white dark:bg-slate-900 rounded-3xl max-w-md w-full max-h-[90vh] overflow-y-auto p-6 shadow-2xl border border-slate-200 dark:border-slate-800 text-center animate-in zoom-in-95 duration-200">
             <div className="w-16 h-16 rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center mx-auto mb-4">
               <Sparkles className="w-8 h-8" />
             </div>
@@ -1788,7 +1794,7 @@ export function SurveyView() {
       {/* BCN ACCESS LOCK MODAL */}
       {showBcnLockModal && (
         <div className="fixed inset-0 z-50 bg-[#061651]/50 dark:bg-black/70 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-150">
-          <div className="bg-white dark:bg-slate-900 rounded-3xl max-w-md w-full p-6 sm:p-7 shadow-2xl border border-slate-200/90 dark:border-slate-800 text-center animate-in zoom-in-95 duration-200 space-y-4">
+          <div className="bg-white dark:bg-slate-900 rounded-3xl max-w-md w-full max-h-[90vh] overflow-y-auto p-6 sm:p-7 shadow-2xl border border-slate-200/90 dark:border-slate-800 text-center animate-in zoom-in-95 duration-200 space-y-4">
             {/* 1. Icon Khóa bảo mật */}
             <div className="w-14 h-14 rounded-2xl bg-amber-50 dark:bg-amber-950/50 text-amber-500 dark:text-amber-400 flex items-center justify-center mx-auto shadow-xs border border-amber-200/60 dark:border-amber-800/60">
               <Lock className="w-7 h-7" />

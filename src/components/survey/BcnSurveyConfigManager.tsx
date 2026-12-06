@@ -270,7 +270,7 @@ export function BcnSurveyConfigManager({
     <div className="space-y-6 sm:space-y-8 animate-in fade-in duration-200">
       {/* Toast Alert */}
       {toastMessage && (
-        <div className="fixed bottom-6 right-6 z-50 px-4 py-3 bg-[#061651] text-white rounded-2xl shadow-xl flex items-center gap-2.5 text-xs sm:text-sm font-bold border border-white/20 animate-in slide-in-from-bottom-3 duration-200">
+        <div className="fixed bottom-4 sm:bottom-6 left-4 right-4 sm:left-auto sm:right-6 z-50 px-4 py-3 bg-[#061651] text-white rounded-2xl shadow-xl flex items-center gap-2.5 text-xs sm:text-sm font-bold border border-white/20 animate-in slide-in-from-bottom-3 duration-200">
           <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
           <span>{toastMessage}</span>
         </div>
@@ -551,7 +551,7 @@ export function BcnSurveyConfigManager({
           </div>
 
           {/* 2. Default General Feedback Questions (Không Viền, Nền Sắc Nét Đậm Hơn Rõ Khối Box) */}
-          <div className="p-4 sm:p-4.5 rounded-2xl bg-[#F1F5F9] dark:bg-slate-800/70 border-0 shadow-[0_2px_8px_rgba(0,0,0,0.05),0_1px_2px_rgba(0,0,0,0.03)] hover:shadow-[0_4px_12px_rgba(0,0,0,0.08)] flex items-center justify-between gap-3 transition-all">
+          <div className="p-4 sm:p-4.5 rounded-2xl bg-[#F1F5F9] dark:bg-slate-800/70 border-0 shadow-[0_2px_8px_rgba(0,0,0,0.05),0_1px_2px_rgba(0,0,0,0.03)] hover:shadow-[0_4px_12px_rgba(0,0,0,0.08)] flex flex-wrap items-center justify-between gap-3 transition-all">
             <div className="flex items-center gap-3">
               <div className="w-7 h-7 rounded-lg bg-slate-200/90 text-slate-700 dark:bg-slate-700 dark:text-slate-200 flex items-center justify-center font-bold text-xs border-0 shadow-2xs">
                 5
@@ -570,9 +570,9 @@ export function BcnSurveyConfigManager({
             </span>
           </div>
 
-          <div className="p-4 sm:p-4.5 rounded-2xl bg-[#F1F5F9] dark:bg-slate-800/70 border-0 shadow-[0_2px_8px_rgba(0,0,0,0.05),0_1px_2px_rgba(0,0,0,0.03)] hover:shadow-[0_4px_12px_rgba(0,0,0,0.08)] flex items-center justify-between gap-3 transition-all">
+          <div className="p-4 sm:p-4.5 rounded-2xl bg-[#F1F5F9] dark:bg-slate-800/70 border-0 shadow-[0_2px_8px_rgba(0,0,0,0.05),0_1px_2px_rgba(0,0,0,0.03)] hover:shadow-[0_4px_12px_rgba(0,0,0,0.08)] flex flex-wrap items-center justify-between gap-3 transition-all">
             <div className="flex items-center gap-3">
-              <div className="w-7 h-7 rounded-lg bg-slate-200/90 text-slate-700 dark:bg-slate-700 dark:text-slate-200 flex items-center justify-center font-bold text-xs border-0 shadow-2xs">
+              <div className="w-7 h-7 rounded-lg bg-slate-200/90 text-slate-700 dark:bg-slate-700 dark:text-slate-200 flex items-center justify-center font-bold text-xs border-0 shadow-2xs shrink-0">
                 6
               </div>
               <div>
@@ -593,7 +593,7 @@ export function BcnSurveyConfigManager({
           {customQuestions.map((q, qIdx) => (
             <div
               key={q.id}
-              className="p-4 sm:p-4.5 rounded-2xl bg-[#F1F5F9] dark:bg-slate-800/80 border-0 shadow-[0_2px_8px_rgba(0,0,0,0.05),0_1px_2px_rgba(0,0,0,0.03)] hover:shadow-[0_4px_12px_rgba(0,0,0,0.08)] flex items-center justify-between gap-3 transition-all"
+              className="p-4 sm:p-4.5 rounded-2xl bg-[#F1F5F9] dark:bg-slate-800/80 border-0 shadow-[0_2px_8px_rgba(0,0,0,0.05),0_1px_2px_rgba(0,0,0,0.03)] hover:shadow-[0_4px_12px_rgba(0,0,0,0.08)] flex flex-wrap items-center justify-between gap-3 transition-all"
             >
               <div className="flex items-center gap-3">
                 <div className="w-7 h-7 rounded-lg bg-emerald-100 text-emerald-700 dark:bg-emerald-950/80 dark:text-emerald-300 flex items-center justify-center font-bold text-xs border-0 shadow-2xs">

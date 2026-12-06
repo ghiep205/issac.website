@@ -1,6 +1,7 @@
 'use client'
 
 import React, { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react'
+import { createClient as createSupabaseBrowserClient } from '@/lib/supabase/client'
 import type { UserRole, DepartmentCode } from '@/types/database'
 import {
   isUserBCN,
@@ -323,6 +324,8 @@ function persistUnsyncedAccountRecords(map: Map<string, UnsyncedAccountRecord>) 
   } catch {}
 }
 
+const STATIC_MEMBER_BASELINE_MS = Date.parse('2026-11-01T00:00:00.000Z')
+
 export function resolveAuthUserSession(params: {
   issued?: IssuedAccount
   member?: RosterMember
@@ -332,10 +335,25 @@ export function resolveAuthUserSession(params: {
   let finalRole: UserRole = 'member'
   let finalRoleTitle = ''
   let isCore = false
+  let resolvedDeptCode: DepartmentCode | undefined
+  let resolvedDeptName: string | undefined
 
-  if (issued && (!member || !issued.isFixed)) {
+  const issuedUpdatedMs = Number(issued?.updatedAt || 0)
+  const memberUpdatedMs = member?.updated_at ? Date.parse(member.updated_at) : 0
+  const memberProfileIsNewer = Boolean(
+    member &&
+      issued &&
+      !issued.isFixed &&
+      Number.isFinite(memberUpdatedMs) &&
+      memberUpdatedMs > STATIC_MEMBER_BASELINE_MS &&
+      memberUpdatedMs > issuedUpdatedMs
+  )
+
+  if (issued && (!member || !issued.isFixed) && !memberProfileIsNewer) {
     finalRole = issued.role
     finalRoleTitle = issued.roleTitle
+    resolvedDeptCode = issued.departmentCode
+    resolvedDeptName = issued.departmentName
     isCore = issued.role === 'bcn' || issued.role === 'admin' || issued.role === 'hr' || issued.role === 'dept_head'
     if (
       (issued.departmentCode === 'B03' || issued.departmentSlug === 'nhan-su') &&
@@ -359,10 +377,14 @@ export function resolveAuthUserSession(params: {
     finalRole = derived.role
     isCore = derived.isCore
     finalRoleTitle = derived.roleTitle
+    resolvedDeptCode = member.department_code
+    resolvedDeptName = member.department_name
   } else if (preset) {
     finalRole = preset.role
     finalRoleTitle = preset.roleTitle
     isCore = preset.isCore
+    resolvedDeptCode = preset.departmentCode
+    resolvedDeptName = preset.departmentName
   }
 
   const cleanIssuedStudentId =
@@ -370,18 +392,18 @@ export function resolveAuthUserSession(params: {
 
   return {
     id: issued?.id || member?.member_code || preset?.id || `user-${Date.now()}`,
-    name: issued?.fullName || member?.full_name || preset?.name || 'Thành viên iSSAC',
+    name: memberProfileIsNewer && member?.full_name ? member.full_name : issued?.fullName || member?.full_name || preset?.name || 'Thành viên iSSAC',
     role: finalRole,
     roleTitle:
       finalRoleTitle ||
       issued?.roleTitle ||
       `${member?.position || 'Thành viên'} - ${member?.department_name || 'CLB iSSAC'}`,
-    departmentCode: issued?.departmentCode || member?.department_code || preset?.departmentCode,
-    departmentName: issued?.departmentName || member?.department_name || preset?.departmentName,
+    departmentCode: resolvedDeptCode || issued?.departmentCode || member?.department_code || preset?.departmentCode,
+    departmentName: resolvedDeptName || issued?.departmentName || member?.department_name || preset?.departmentName,
     memberCode: member?.member_code || cleanIssuedStudentId || preset?.memberCode || issued?.id || member?.student_id,
     isCore,
     avatarBg: 'bg-blue-600',
-    avatarUrl: issued?.avatarUrl || member?.avatar_url || preset?.avatarUrl,
+    avatarUrl: member?.avatar_url || issued?.avatarUrl || preset?.avatarUrl,
   }
 }
 
@@ -665,6 +687,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     issuedAccountsRef.current = issuedAccounts
   }, [issuedAccounts])
+  const [cloudMembers, setCloudMembers] = useState<RosterMember[]>(INITIAL_MEMBERS)
   const cloudMembersRef = useRef<RosterMember[]>(INITIAL_MEMBERS)
   const deletedAccountIdsRef = useRef<Set<string>>(new Set(DEFAULT_DELETED_ACCOUNT_IDS))
   const deletedMemberCodesRef = useRef<Set<string>>(new Set())
@@ -672,6 +695,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const pendingAccountSyncRef = useRef<Promise<boolean> | null>(null)
   const lastLocalAccountMutationAtRef = useRef<number>(0)
   const lastUnsyncedRetryAtRef = useRef<number>(0)
+
+  const notifySessionChanged = useCallback((nextUser: AuthUser | null) => {
+    if (typeof window === 'undefined') return
+    try {
+      window.dispatchEvent(
+        new CustomEvent('issac_user_switched', {
+          detail: { userId: nextUser?.id || null, memberCode: nextUser?.memberCode || null },
+        })
+      )
+    } catch {}
+  }, [])
 
   const commitIssuedAccounts = useCallback((nextList: IssuedAccount[]) => {
     issuedAccountsRef.current = nextList
@@ -818,7 +852,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
 
       const fetchStartedAt = Date.now()
-      const res = await fetch('/api/db/sync', {
+      const res = await fetch(`/api/db/sync?_ts=${fetchStartedAt}`, {
         cache: 'no-store',
         headers: {
           'Cache-Control': 'no-cache, no-store, must-revalidate',
@@ -847,6 +881,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
       if (data.members && Array.isArray(data.members) && data.members.length > 0) {
         cloudMembersRef.current = data.members
+        setCloudMembers(data.members)
       }
 
       // Thu thập identity của các tài khoản ĐANG HOẠT ĐỘNG trên Cloud
@@ -1083,7 +1118,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               refreshed.role !== current.role ||
               refreshed.roleTitle !== current.roleTitle ||
               refreshed.departmentCode !== current.departmentCode ||
-              refreshed.name !== current.name
+              refreshed.departmentName !== current.departmentName ||
+              refreshed.name !== current.name ||
+              refreshed.isCore !== current.isCore ||
+              refreshed.memberCode !== current.memberCode ||
+              refreshed.avatarUrl !== current.avatarUrl
+            ) {
+              return refreshed
+            }
+          } else if (!matchedIssued && matchedMember) {
+            const refreshed = resolveAuthUserSession({ member: matchedMember })
+            if (
+              refreshed.role !== current.role ||
+              refreshed.roleTitle !== current.roleTitle ||
+              refreshed.departmentCode !== current.departmentCode ||
+              refreshed.departmentName !== current.departmentName ||
+              refreshed.name !== current.name ||
+              refreshed.isCore !== current.isCore ||
+              refreshed.avatarUrl !== current.avatarUrl
             ) {
               return refreshed
             }
@@ -1237,6 +1289,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                 (m) => !deletedMemberCodesRef.current.has(m.member_code)
               )
               cloudMembersRef.current = localRoster
+              setCloudMembers(localRoster)
             }
           }
         } catch {}
@@ -1300,15 +1353,41 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, [commitIssuedAccounts, fetchCloudAccounts, isEntityDeleted, isIdentityDeleted])
 
-  // Lắng nghe visibilitychange, storage và chu kỳ polling để cập nhật tài khoản trên mọi thiết bị
+  // Lắng nghe visibilitychange, storage, Supabase Realtime và chu kỳ polling để cập nhật tài khoản trên mọi thiết bị
   useEffect(() => {
+    let backoffUntil = 0
+    const pollAccounts = async (forceResume = false) => {
+      if (!forceResume && typeof document !== 'undefined' && document.hidden) return
+      if (forceResume) {
+        backoffUntil = 0
+      } else if (Date.now() < backoffUntil) {
+        return
+      }
+      try {
+        const res = await fetchCloudAccounts()
+        if (!res) {
+          backoffUntil = Date.now() + 15000
+        } else {
+          backoffUntil = 0
+        }
+      } catch {
+        backoffUntil = Date.now() + 15000
+      }
+    }
+
     const handleVisibility = () => {
       if (typeof document !== 'undefined' && !document.hidden) {
-        fetchCloudAccounts()
+        void pollAccounts(true)
       }
     }
     const handleFocus = () => {
-      fetchCloudAccounts()
+      void pollAccounts(true)
+    }
+    const handleOnline = () => {
+      void pollAccounts(true)
+    }
+    const handlePageShow = () => {
+      void pollAccounts(true)
     }
     const handleStorage = (e: StorageEvent) => {
       if (
@@ -1343,7 +1422,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             }
           }
         } catch {}
-        fetchCloudAccounts()
+        void pollAccounts(true)
       }
     }
 
@@ -1356,29 +1435,50 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         broadcastChannel = new BroadcastChannel('issac_realtime_bus')
         broadcastChannel.onmessage = (event) => {
           if (event.data?.type === 'SYNC_TRIGGER') {
-            fetchCloudAccounts()
+            void pollAccounts(true)
           }
         }
       } catch {}
     }
+
+    let supaClient: ReturnType<typeof createSupabaseBrowserClient> | null = null
+    let supaChannel: ReturnType<ReturnType<typeof createSupabaseBrowserClient>['channel']> | null = null
+    let realtimeDebounce: ReturnType<typeof setTimeout> | null = null
+    try {
+      const supaUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || ''
+      if (supaUrl && !supaUrl.includes('placeholder.supabase.co')) {
+        supaClient = createSupabaseBrowserClient()
+        supaChannel = supaClient
+          .channel('issac-club-realtime')
+          .on('broadcast', { event: 'club_sync' }, () => {
+            if (realtimeDebounce) clearTimeout(realtimeDebounce)
+            realtimeDebounce = setTimeout(() => {
+              void pollAccounts(true)
+            }, 180)
+          })
+          .subscribe()
+      }
+    } catch {}
+
+    const handleMemberUpdated = () => {
+      void pollAccounts(true)
+    }
+
     if (typeof window !== 'undefined') {
       window.addEventListener('focus', handleFocus)
+      window.addEventListener('online', handleOnline)
+      window.addEventListener('pageshow', handlePageShow)
       window.addEventListener('storage', handleStorage)
+      window.addEventListener('issac_member_updated', handleMemberUpdated)
     }
-    // Poll mỗi 15 giây để đồng bộ tài khoản giữa các thiết bị nhẹ nhàng, không gây nghẽn mạng
-    let backoffUntil = 0
-    const pollAccounts = async () => {
-      if (typeof document !== 'undefined' && document.hidden) return
-      if (Date.now() < backoffUntil) return
-      try {
-        await fetchCloudAccounts()
-      } catch {
-        backoffUntil = Date.now() + 30000
-      }
-    }
-    const timer = setInterval(pollAccounts, 10000)
+    // Poll mỗi 10 giây khi tab đang active
+    const timer = setInterval(() => void pollAccounts(false), 10000)
 
     return () => {
+      if (realtimeDebounce) clearTimeout(realtimeDebounce)
+      if (supaClient && supaChannel) {
+        void supaClient.removeChannel(supaChannel)
+      }
       if (broadcastChannel) {
         try {
           broadcastChannel.close()
@@ -1389,7 +1489,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
       if (typeof window !== 'undefined') {
         window.removeEventListener('focus', handleFocus)
+        window.removeEventListener('online', handleOnline)
+        window.removeEventListener('pageshow', handlePageShow)
         window.removeEventListener('storage', handleStorage)
+        window.removeEventListener('issac_member_updated', handleMemberUpdated)
       }
       clearInterval(timer)
     }
@@ -1400,6 +1503,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (foundPreset) {
       setCurrentUser(foundPreset)
       localStorage.setItem('issac_active_user', foundPreset.id)
+      notifySessionChanged(foundPreset)
+      void fetchCloudAccounts()
       return
     }
 
@@ -1425,6 +1530,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
       setCurrentUser(mappedUser)
       localStorage.setItem('issac_active_user', mappedUser.id)
+      notifySessionChanged(mappedUser)
+      void fetchCloudAccounts()
     }
   }
 
@@ -1775,6 +1882,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       try {
         localStorage.setItem('issac_active_user', outcome.user.id)
       } catch {}
+      notifySessionChanged(outcome.user)
     }
 
     return {
@@ -1793,6 +1901,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const logout = () => {
     localStorage.removeItem('issac_active_user')
     setCurrentUser(null)
+    notifySessionChanged(null)
   }
 
   const isBCN = isUserBCN(currentUser)
@@ -1812,12 +1921,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     currentUser?.role === 'member' ||
     (!hasLeadershipRole && Boolean(currentUser?.roleTitle?.includes('Thành viên'))) ||
     false
-  const isCoreTeam = isUserCoreTeam(currentUser, cloudMembersRef.current)
-  const isCoreBanNhanSu = isUserCoreBanNhanSu(currentUser, cloudMembersRef.current)
+  const isCoreTeam = isUserCoreTeam(currentUser, cloudMembers)
+  const isCoreBanNhanSu = isUserCoreBanNhanSu(currentUser, cloudMembers)
   const canManageAccounts = canUserManageAccounts(currentUser)
   const canAddOrProposeScore = Boolean(canUserAddOrProposeScore(currentUser))
-  const canViewFinance = canUserViewFinance(currentUser, cloudMembersRef.current)
-  const canCreateFinanceCampaign = canUserCreateFinanceCampaign(currentUser, cloudMembersRef.current)
+  const canViewFinance = canUserViewFinance(currentUser, cloudMembers)
+  const canCreateFinanceCampaign = canUserCreateFinanceCampaign(currentUser, cloudMembers)
   const canApproveFinanceCampaign = canUserApproveFinanceCampaign(currentUser)
 
   const canScoreMember = useCallback(

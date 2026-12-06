@@ -578,12 +578,18 @@ export function applyCloudSurveyData(cloudData: {
   }
 }
 
-export const EVENT_EVALS_PREFIX = 'issac_survey_evaluations_'
+export const EVENT_EVALS_PREFIX = 'issac_survey_evaluations_v6_'
 
-export function getStoredEventEvaluations(eventName: string): Record<string, any> | null {
+export function getSurveyDraftStorageKey(eventName: string, userIdentity?: string): string {
+  const safeUser = encodeURIComponent((userIdentity || 'guest').trim() || 'guest')
+  const safeEvent = encodeURIComponent(eventName || '')
+  return `${EVENT_EVALS_PREFIX}${safeUser}_${safeEvent}`
+}
+
+export function getStoredEventEvaluations(eventName: string, userIdentity?: string): Record<string, any> | null {
   if (typeof window === 'undefined') return null
   try {
-    const key = `${EVENT_EVALS_PREFIX}${encodeURIComponent(eventName)}`
+    const key = getSurveyDraftStorageKey(eventName, userIdentity)
     const raw = localStorage.getItem(key)
     if (raw) {
       return JSON.parse(raw)
@@ -594,10 +600,14 @@ export function getStoredEventEvaluations(eventName: string): Record<string, any
   }
 }
 
-export function saveStoredEventEvaluations(eventName: string, evals: Record<string, any>): void {
+export function saveStoredEventEvaluations(
+  eventName: string,
+  evals: Record<string, any>,
+  userIdentity?: string
+): void {
   if (typeof window === 'undefined') return
   try {
-    const key = `${EVENT_EVALS_PREFIX}${encodeURIComponent(eventName)}`
+    const key = getSurveyDraftStorageKey(eventName, userIdentity)
     localStorage.setItem(key, JSON.stringify(evals))
     window.dispatchEvent(new Event('storage'))
   } catch (err) {

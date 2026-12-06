@@ -294,7 +294,7 @@ export function Sidebar({
         <button
           type="button"
           onClick={onToggle}
-          className="w-10 h-10 rounded-r-xl rounded-l-none bg-[#EFF6FF] dark:bg-slate-800 border border-l-0 border-blue-200/90 dark:border-slate-700 hover:bg-[#DBEAFE] dark:hover:bg-slate-700 hover:border-blue-300 dark:hover:border-slate-600 shadow-md hover:shadow-lg flex items-center justify-center cursor-pointer transition-all active:scale-95 group text-slate-600 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400"
+          className="w-11 h-11 sm:w-10 sm:h-10 rounded-r-xl rounded-l-none bg-[#EFF6FF] dark:bg-slate-800 border border-l-0 border-blue-200/90 dark:border-slate-700 hover:bg-[#DBEAFE] dark:hover:bg-slate-700 hover:border-blue-300 dark:hover:border-slate-600 shadow-md hover:shadow-lg flex items-center justify-center cursor-pointer transition-all active:scale-95 group text-slate-600 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400"
           title="Mở thanh điều hướng (Menu 9 chấm)"
         >
           <NineDotsIcon className="w-5 h-5 text-slate-600 dark:text-slate-300 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors" />
@@ -309,7 +309,7 @@ export function Sidebar({
     <>
       {/* Click-outside backdrop to dismiss */}
       <div
-        className="fixed inset-0 z-30 bg-black/40 backdrop-blur-2xs sm:bg-transparent"
+        className="fixed inset-0 z-40 bg-black/40 backdrop-blur-2xs sm:bg-transparent"
         onClick={onToggle}
         aria-hidden="true"
       />
@@ -317,14 +317,14 @@ export function Sidebar({
       {/* Floating Menu Drawer: Flush against left edge (left-0), Fixed with 18px gap below Header (top-[74px]) */}
       <div
         ref={menuRef}
-        className="fixed left-0 top-[70px] sm:top-[74px] z-40 select-none animate-fadeIn max-h-[calc(100vh-80px)]"
+        className="fixed left-0 top-[70px] sm:top-[74px] z-50 select-none animate-fadeIn max-h-[calc(100vh-80px)]"
       >
         <div className="relative">
           {/* Launcher button attached to top-right of the menu drawer: rounded-xl */}
           <button
             type="button"
             onClick={onToggle}
-            className="absolute -right-11 sm:-right-12 top-2 w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-[#EFF6FF] dark:bg-slate-800 border border-blue-200/90 dark:border-slate-700 hover:bg-[#DBEAFE] dark:hover:bg-slate-700 hover:border-blue-300 dark:hover:border-slate-600 shadow-md hover:shadow-lg flex items-center justify-center cursor-pointer transition-all active:scale-95 z-50 group text-slate-600 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400"
+            className="absolute -right-12 top-2 w-11 h-11 sm:w-10 sm:h-10 rounded-xl bg-[#EFF6FF] dark:bg-slate-800 border border-blue-200/90 dark:border-slate-700 hover:bg-[#DBEAFE] dark:hover:bg-slate-700 hover:border-blue-300 dark:hover:border-slate-600 shadow-md hover:shadow-lg flex items-center justify-center cursor-pointer transition-all active:scale-95 z-50 group text-slate-600 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400"
             title="Thu gọn thanh điều hướng (Menu 9 chấm)"
           >
             <NineDotsIcon className="w-4.5 h-4.5 sm:w-5 sm:h-5 text-slate-600 dark:text-slate-300 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors" />

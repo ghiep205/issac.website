@@ -350,7 +350,13 @@ export default function FinanceView() {
         void supabaseClient.removeChannel(supabaseChannel)
       }
     }
-  }, [canViewFinance])
+  }, [
+    canViewFinance,
+    currentUser?.id,
+    currentUser?.role,
+    currentUser?.departmentCode,
+    currentUser?.isCore,
+  ])
 
   // Create Campaign (BCN opens immediately; Core Ban Nhan su submits for BCN final approval)
   const handleCreateCampaign = async (e: React.FormEvent) => {
@@ -1082,7 +1088,7 @@ export default function FinanceView() {
             <span className="text-xs sm:text-[13px] font-medium text-slate-600 block">
               Tổng thu
             </span>
-            <div className="text-2xl sm:text-[28px] font-black text-[#0284C7] tracking-tight leading-none py-0.5 whitespace-nowrap truncate">
+            <div className="text-lg sm:text-2xl lg:text-[26px] font-black text-[#0284C7] tracking-tight leading-none py-0.5 whitespace-nowrap truncate">
               {stats.totalIncome.toLocaleString('vi-VN')}đ
             </div>
           </div>
@@ -1097,7 +1103,7 @@ export default function FinanceView() {
             <span className="text-xs sm:text-[13px] font-medium text-slate-600 block">
               Tổng chi
             </span>
-            <div className="text-2xl sm:text-[28px] font-black text-[#D97706] tracking-tight leading-none py-0.5 whitespace-nowrap truncate">
+            <div className="text-lg sm:text-2xl lg:text-[26px] font-black text-[#D97706] tracking-tight leading-none py-0.5 whitespace-nowrap truncate">
               {stats.totalExpense.toLocaleString('vi-VN')}đ
             </div>
           </div>
@@ -1112,7 +1118,7 @@ export default function FinanceView() {
             <span className="text-xs sm:text-[13px] font-medium text-slate-600 block">
               Số dư ghi sổ
             </span>
-            <div className="text-2xl sm:text-[28px] font-black text-[#16A34A] tracking-tight leading-none py-0.5 whitespace-nowrap truncate">
+            <div className="text-lg sm:text-2xl lg:text-[26px] font-black text-[#16A34A] tracking-tight leading-none py-0.5 whitespace-nowrap truncate">
               {stats.balance.toLocaleString('vi-VN')}đ
             </div>
           </div>
@@ -1130,7 +1136,7 @@ export default function FinanceView() {
             <span className="text-xs sm:text-[13px] font-medium text-slate-600 block">
               Chờ đối soát
             </span>
-            <div className="text-2xl sm:text-[28px] font-black text-[#9333EA] tracking-tight leading-none py-0.5 whitespace-nowrap">
+            <div className="text-lg sm:text-2xl lg:text-[26px] font-black text-[#9333EA] tracking-tight leading-none py-0.5 whitespace-nowrap">
               {stats.pendingReconciliationCount}
             </div>
           </div>
@@ -1805,7 +1811,7 @@ export default function FinanceView() {
             </p>
           </div>
 
-          <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 shrink-0">
+          <div className="flex flex-wrap lg:flex-nowrap items-center gap-2 shrink-0 max-w-full">
             <div className="relative w-full sm:w-52">
               <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
@@ -2432,42 +2438,42 @@ export default function FinanceView() {
           </div>
 
           <div className="space-y-2.5 text-xs flex-1">
-            <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-slate-50/90 border border-slate-100">
+            <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3 p-3 rounded-xl bg-slate-50/90 border border-slate-100">
               <div className="flex items-center gap-2 min-w-0">
                 <span className="text-amber-500 shrink-0">👑</span>
-                <span className="font-semibold text-slate-800 whitespace-nowrap">Ban Chủ nhiệm</span>
+                <span className="font-semibold text-slate-800 sm:whitespace-nowrap">Ban Chủ nhiệm</span>
               </div>
-              <span className="px-2.5 py-1 rounded-lg bg-[#F0F9FF] text-[#0284C7] border border-sky-200/70 font-bold text-[11px] whitespace-nowrap shrink-0">
+              <span className="px-2.5 py-1 rounded-lg bg-[#F0F9FF] text-[#0284C7] border border-sky-200/70 font-bold text-[11px] sm:whitespace-nowrap shrink-0">
                 Xem &amp; Duyệt cuối
               </span>
             </div>
 
-            <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-slate-50/90 border border-slate-100">
+            <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3 p-3 rounded-xl bg-slate-50/90 border border-slate-100">
               <div className="flex items-center gap-2 min-w-0">
                 <span className="text-blue-500 shrink-0">👥</span>
-                <span className="font-semibold text-slate-800 whitespace-nowrap">Core Ban Nhân sự</span>
+                <span className="font-semibold text-slate-800 sm:whitespace-nowrap">Core Ban Nhân sự</span>
               </div>
-              <span className="px-2.5 py-1 rounded-lg bg-[#F0F9FF] text-[#0284C7] border border-sky-200/70 font-bold text-[11px] whitespace-nowrap shrink-0">
+              <span className="px-2.5 py-1 rounded-lg bg-[#F0F9FF] text-[#0284C7] border border-sky-200/70 font-bold text-[11px] sm:whitespace-nowrap shrink-0">
                 Xem &amp; Tạo sự kiện thu quỹ
               </span>
             </div>
 
-            <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-slate-50/90 border border-slate-100">
+            <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3 p-3 rounded-xl bg-slate-50/90 border border-slate-100">
               <div className="flex items-center gap-2 min-w-0">
                 <span className="text-purple-500 shrink-0">📋</span>
-                <span className="font-semibold text-slate-800 whitespace-nowrap">Thành viên Ban Nhân sự</span>
+                <span className="font-semibold text-slate-800 sm:whitespace-nowrap">Thành viên Ban Nhân sự</span>
               </div>
-              <span className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600 border border-slate-200/70 font-semibold text-[11px] whitespace-nowrap shrink-0">
+              <span className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600 border border-slate-200/70 font-semibold text-[11px] sm:whitespace-nowrap shrink-0">
                 Không xem sổ quỹ
               </span>
             </div>
 
-            <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-slate-50/90 border border-slate-100">
+            <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3 p-3 rounded-xl bg-slate-50/90 border border-slate-100">
               <div className="flex items-center gap-2 min-w-0">
                 <span className="text-slate-400 shrink-0">👤</span>
-                <span className="font-semibold text-slate-800 whitespace-nowrap">Các ban khác &amp; TV</span>
+                <span className="font-semibold text-slate-800 sm:whitespace-nowrap">Các ban khác &amp; TV</span>
               </div>
-              <span className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600 border border-slate-200/70 font-semibold text-[11px] whitespace-nowrap shrink-0">
+              <span className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600 border border-slate-200/70 font-semibold text-[11px] sm:whitespace-nowrap shrink-0">
                 Không có quyền xem
               </span>
             </div>
@@ -2541,7 +2547,7 @@ export default function FinanceView() {
       {/* ======================================================== */}
       {showCreateCampaignModal && canCreateCampaign && (
         <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-slate-200">
+          <div className="bg-white rounded-2xl max-w-md w-full max-h-[90vh] overflow-y-auto p-5 sm:p-6 shadow-xl border border-slate-200">
             <h3 className="text-lg font-bold text-[#0B1B55] mb-1">
               Tạo chiến dịch đóng quỹ / thu phí sự kiện
             </h3>
@@ -2747,7 +2753,7 @@ export default function FinanceView() {
       {/* ======================================================== */}
       {showExpenseModal && (
         <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-slate-200">
+          <div className="bg-white rounded-2xl max-w-md w-full max-h-[90vh] overflow-y-auto p-5 sm:p-6 shadow-xl border border-slate-200">
             <h3 className="text-lg font-bold text-[#0B1B55] mb-2">Đề xuất chi quỹ CLB</h3>
             <p className="text-xs text-slate-500 mb-4">
               Khoản chi sau khi được phê duyệt sẽ tự động ghi một bút toán EXPENSE vào Sổ cái bất biến.
@@ -2819,7 +2825,7 @@ export default function FinanceView() {
       {/* ======================================================== */}
       {showAuditModal && auditResult && (
         <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-xl border border-slate-200">
+          <div className="bg-white rounded-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-5 sm:p-6 shadow-xl border border-slate-200">
             <div className="flex items-center space-x-3 mb-4">
               <div className="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-600 flex items-center justify-center">
                 <ShieldCheck className="w-6 h-6" />
@@ -2877,7 +2883,7 @@ export default function FinanceView() {
       {/* ======================================================== */}
       {showAdjustModal && (
         <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-slate-200">
+          <div className="bg-white rounded-2xl max-w-md w-full max-h-[90vh] overflow-y-auto p-5 sm:p-6 shadow-xl border border-slate-200">
             <h3 className="text-lg font-bold text-[#0B1B55] mb-1">
               Ghi bút toán điều chỉnh Sổ cái
             </h3>
@@ -2994,7 +3000,7 @@ export default function FinanceView() {
       {/* ======================================================== */}
       {reconcilingIntent && (
         <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-slate-200">
+          <div className="bg-white rounded-2xl max-w-md w-full max-h-[90vh] overflow-y-auto p-5 sm:p-6 shadow-xl border border-slate-200">
             <h3 className="text-lg font-bold text-[#0B1B55] mb-1">
               Đối soát &amp; Điều chỉnh vào Sổ cái
             </h3>
@@ -3064,7 +3070,7 @@ export default function FinanceView() {
       {/* ======================================================== */}
       {showResetModal && (
         <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-rose-200">
+          <div className="bg-white rounded-2xl max-w-md w-full max-h-[90vh] overflow-y-auto p-5 sm:p-6 shadow-xl border border-rose-200">
             <div className="flex items-start gap-3 mb-3">
               <div className="w-10 h-10 rounded-full bg-rose-50 border border-rose-200 text-rose-600 flex items-center justify-center shrink-0">
                 <AlertTriangle className="w-5 h-5" />
