@@ -1,5 +1,6 @@
 import { connection, NextResponse } from 'next/server'
 import { createAdminClient, hasSupabaseConfig } from '@/lib/supabase/admin'
+import { parseFlexibleTimestampMs } from '@/lib/supabase/realtimeBus'
 import {
   AVAILABLE_PERIODS,
   mergePeriodsWithTombstones,
@@ -49,14 +50,7 @@ let cachedSurveyCustomQuestions: Record<string, any> | null = null
 let cachedBcnSurveyNotes: Record<string, string> | null = null
 
 function getTimestampMs(val: unknown): number {
-  if (typeof val === 'number' && Number.isFinite(val)) return val
-  if (typeof val === 'string' && val.trim()) {
-    const num = Number(val)
-    if (Number.isFinite(num) && num > 1000000000) return num
-    const parsed = Date.parse(val)
-    if (Number.isFinite(parsed)) return parsed
-  }
-  return 0
+  return parseFlexibleTimestampMs(val)
 }
 
 function getProposalStatusWeight(status?: string): number {

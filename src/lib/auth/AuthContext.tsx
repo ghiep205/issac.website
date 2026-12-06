@@ -1,7 +1,7 @@
 'use client'
 
 import React, { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react'
-import { createClient as createSupabaseBrowserClient } from '@/lib/supabase/client'
+import { subscribeClubRealtime } from '@/lib/supabase/realtimeBus'
 import type { UserRole, DepartmentCode } from '@/types/database'
 import {
   isUserBCN,
@@ -1441,24 +1441,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       } catch {}
     }
 
-    let supaClient: ReturnType<typeof createSupabaseBrowserClient> | null = null
-    let supaChannel: ReturnType<ReturnType<typeof createSupabaseBrowserClient>['channel']> | null = null
-    let realtimeDebounce: ReturnType<typeof setTimeout> | null = null
-    try {
-      const supaUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || ''
-      if (supaUrl && !supaUrl.includes('placeholder.supabase.co')) {
-        supaClient = createSupabaseBrowserClient()
-        supaChannel = supaClient
-          .channel('issac-club-realtime')
-          .on('broadcast', { event: 'club_sync' }, () => {
-            if (realtimeDebounce) clearTimeout(realtimeDebounce)
-            realtimeDebounce = setTimeout(() => {
-              void pollAccounts(true)
-            }, 180)
-          })
-          .subscribe()
-      }
-    } catch {}
+    const unsubscribeRealtime = subscribeClubRealtime(() => {
+      void pollAccounts(true)
+    })
 
     const handleMemberUpdated = () => {
       void pollAccounts(true)
@@ -1475,10 +1460,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const timer = setInterval(() => void pollAccounts(false), 10000)
 
     return () => {
-      if (realtimeDebounce) clearTimeout(realtimeDebounce)
-      if (supaClient && supaChannel) {
-        void supaClient.removeChannel(supaChannel)
-      }
+      unsubscribeRealtime()
       if (broadcastChannel) {
         try {
           broadcastChannel.close()

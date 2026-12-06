@@ -45,6 +45,10 @@ import {
   getVietnamCurrentDate,
 } from '@/lib/scheduleData'
 import { useAuth } from '@/lib/auth/AuthContext'
+import {
+  reconcileTombstonesWithCloud,
+  subscribeClubRealtime,
+} from '@/lib/supabase/realtimeBus'
 
 export type ActivityCategoryKey = 'training' | 'meeting' | 'recruitment' | 'gala'
 
@@ -396,11 +400,12 @@ export function ScheduleView() {
               } catch {}
             }
           }
+          const bodyStr = JSON.stringify(payload)
           await fetch('/api/db/sync', {
             method: 'POST',
-            keepalive: true,
+            keepalive: bodyStr.length < 56000,
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(payload),
+            body: bodyStr,
           })
         } catch (err) {
           console.warn('Lỗi đồng bộ lịch hoạt động lên cloud:', err)
@@ -426,16 +431,26 @@ export function ScheduleView() {
         return
       }
       const fetchStartedAt = Date.now()
-      const res = await fetch('/api/db/sync', {
+      const res = await fetch(`/api/db/sync?_ts=${fetchStartedAt}`, {
         cache: 'no-store',
-        headers: { 'Cache-Control': 'no-cache' },
+        headers: {
+          'Cache-Control': 'no-cache, no-store, must-revalidate',
+          Pragma: 'no-cache',
+        },
       })
       if (!res.ok) return
       if (lastLocalScheduleMutationAtRef.current > fetchStartedAt) return
       const data = await res.json()
       if (data.success) {
+        const canTrustCloud =
+          data.source === 'supabase_cloud' &&
+          Date.now() - lastLocalScheduleMutationAtRef.current >= 4000
         if (Array.isArray(data.deletedActivityIds)) {
-          data.deletedActivityIds.forEach((id: string) => deletedActivityIdsRef.current.add(id))
+          deletedActivityIdsRef.current = reconcileTombstonesWithCloud({
+            cloudDeletedCodes: data.deletedActivityIds,
+            localDeletedCodes: deletedActivityIdsRef.current,
+            canTrustCloudTruth: canTrustCloud,
+          })
           if (typeof window !== 'undefined') {
             localStorage.setItem(
               'issac_deleted_activity_ids',
@@ -543,13 +558,26 @@ export function ScheduleView() {
       } catch {}
     }
 
+    const handleOnline = () => {
+      void fetchCloudSchedule()
+    }
+    const handlePageShow = () => {
+      void fetchCloudSchedule()
+    }
+    const unsubscribeRealtime = subscribeClubRealtime(() => {
+      void fetchCloudSchedule()
+    })
+
     window.addEventListener('storage', handleStorageChange)
     window.addEventListener('issac_schedule_sync', handleCustomSync as EventListener)
     window.addEventListener('focus', handleFocus)
+    window.addEventListener('online', handleOnline)
+    window.addEventListener('pageshow', handlePageShow)
     document.addEventListener('visibilitychange', handleVisibilityChange)
 
     return () => {
       clearInterval(timer)
+      unsubscribeRealtime()
       if (broadcastChannel) {
         try {
           broadcastChannel.close()
@@ -558,6 +586,8 @@ export function ScheduleView() {
       window.removeEventListener('storage', handleStorageChange)
       window.removeEventListener('issac_schedule_sync', handleCustomSync as EventListener)
       window.removeEventListener('focus', handleFocus)
+      window.removeEventListener('online', handleOnline)
+      window.removeEventListener('pageshow', handlePageShow)
       document.removeEventListener('visibilitychange', handleVisibilityChange)
     }
   }, [fetchCloudSchedule])

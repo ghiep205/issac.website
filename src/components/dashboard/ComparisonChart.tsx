@@ -101,7 +101,7 @@ export function ComparisonChart({
   periodId: propPeriodId,
   periodName: propPeriodName,
 }: ComparisonChartProps = {}) {
-  const { members, proposals, periods, customPeriodScores, currentActivePeriodId, setCurrentActivePeriodId } = useClub()
+  const { members, proposals, periods, customPeriodScores, currentActivePeriodId } = useClub()
   const { language, t } = useLanguage()
   const [mode, setMode] = useState<ComparisonMode>('dept_score')
   const [sortBy, setSortBy] = useState<SortOption>('default')
@@ -504,7 +504,6 @@ export function ComparisonChart({
                           type="button"
                           onClick={() => {
                             setInternalPeriodId(p.id)
-                            setCurrentActivePeriodId(p.id)
                             setPeriodDropdownOpen(false)
                           }}
                           className={`w-full text-left px-3 py-2 rounded-xl text-[13px] transition-colors cursor-pointer flex items-center ${

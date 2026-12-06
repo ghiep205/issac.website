@@ -1,7 +1,11 @@
 'use client'
 
 import React, { createContext, useContext, useState, useEffect, useRef } from 'react'
-import { createClient as createSupabaseBrowserClient } from '@/lib/supabase/client'
+import {
+  parseFlexibleTimestampMs,
+  reconcileTombstonesWithCloud,
+  subscribeClubRealtime,
+} from '@/lib/supabase/realtimeBus'
 import { INITIAL_MEMBERS, type RosterMember, getRankedMembers, getActiveRosterMembers, getMemberAvatarUrl } from '@/lib/clubData'
 import type { DepartmentCode, DepartmentSlug, RuleCode } from '@/types/database'
 import { CRITERIA_RULES } from '@/lib/scoring/constants'
@@ -300,14 +304,7 @@ const INITIAL_CUSTOM_RULES: CustomRuleItem[] = [
 ]
 
 function getEntityTimestampMs(val: unknown): number {
-  if (typeof val === 'number' && Number.isFinite(val)) return val
-  if (typeof val === 'string' && val.trim()) {
-    const asNum = Number(val)
-    if (Number.isFinite(asNum) && asNum > 1000000000) return asNum
-    const parsed = Date.parse(val)
-    if (Number.isFinite(parsed)) return parsed
-  }
-  return 0
+  return parseFlexibleTimestampMs(val)
 }
 
 function getProposalStatusWeight(status?: string): number {
@@ -935,10 +932,31 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
       }
       const data = await res.json()
       const skipRecentLocalOverwrite = Date.now() - lastPeriodMutationAtRef.current < 3500
+      const canTrustCloudTruth =
+        data.source === 'supabase_cloud' &&
+        unsyncedOpsRef.current.length === 0 &&
+        Date.now() - lastClubMutationAtRef.current >= 4000
+
+      const pendingAddCodes = new Set<string>()
+      const pendingDeleteCodes = new Set<string>()
+      for (const op of unsyncedOpsRef.current) {
+        const p = op?.payload
+        if (!p) continue
+        if (p.action === 'add_member' && p.member?.member_code) {
+          pendingAddCodes.add(String(p.member.member_code))
+        }
+        if (p.action === 'delete_member' && p.memberCode) {
+          pendingDeleteCodes.add(String(p.memberCode))
+        }
+      }
 
         // 1. Đồng bộ danh sách ID đề xuất đã xóa
         if (data.deletedProposalIds && Array.isArray(data.deletedProposalIds)) {
-          data.deletedProposalIds.forEach((id: string) => deletedProposalIdsRef.current.add(id))
+          deletedProposalIdsRef.current = reconcileTombstonesWithCloud({
+            cloudDeletedCodes: data.deletedProposalIds,
+            localDeletedCodes: deletedProposalIdsRef.current,
+            canTrustCloudTruth,
+          })
           try {
             localStorage.setItem(
               'issac_deleted_proposal_ids',
@@ -949,7 +967,11 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
 
         // 1.1 Đồng bộ danh sách ID sự kiện đã xóa
         if (data.deletedEventIds && Array.isArray(data.deletedEventIds)) {
-          data.deletedEventIds.forEach((id: string) => deletedEventIdsRef.current.add(id))
+          deletedEventIdsRef.current = reconcileTombstonesWithCloud({
+            cloudDeletedCodes: data.deletedEventIds,
+            localDeletedCodes: deletedEventIdsRef.current,
+            canTrustCloudTruth,
+          })
           try {
             localStorage.setItem(
               'issac_deleted_event_ids',
@@ -991,10 +1013,14 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
           })
         }
 
-        // 2. Hợp nhất Sự kiện (Events) 2 chiều (Lọc bỏ sự kiện đã xóa)
+        // 2. Hợp nhất Sự kiện (Events) 2 chiều (hoặc hội tụ chuẩn Cloud khi không còn hàng đợi cục bộ)
         if (data.events && Array.isArray(data.events)) {
           const currentEvents = eventsRef.current
-          const merged = mergeEvents(currentEvents, data.events, deletedEventIdsRef.current)
+          const merged = canTrustCloudTruth
+            ? data.events.filter(
+                (evt: MeetingEvent) => evt?.id && !deletedEventIdsRef.current.has(evt.id)
+              )
+            : mergeEvents(currentEvents, data.events, deletedEventIdsRef.current)
           if (JSON.stringify(merged) !== JSON.stringify(currentEvents)) {
             eventsRef.current = merged
             setEvents(merged)
@@ -1004,13 +1030,23 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
           }
         }
 
-        // 3. Hợp nhất Proposals 2 chiều (Chống ghi đè mất dữ liệu điểm số từ proposalsRef)
+        // 3. Hợp nhất Proposals 2 chiều (hoặc hội tụ chuẩn Cloud khi không còn hàng đợi cục bộ)
         const currentLocalProps = proposalsRef.current
         let latestMergedProposals: ProposalItem[] = currentLocalProps
         let isPropsChanged = false
         if (data.proposals && Array.isArray(data.proposals)) {
-          latestMergedProposals = mergeProposals(currentLocalProps, data.proposals, deletedProposalIdsRef.current)
-          
+          latestMergedProposals = canTrustCloudTruth
+            ? data.proposals
+                .filter(
+                  (p: ProposalItem) =>
+                    p?.id && !deletedProposalIdsRef.current.has(p.id) && p.status !== 'deleted'
+                )
+                .map((p: ProposalItem) => ({
+                  ...p,
+                  createdAt: normalizeHistoryTimestamp(p.createdAt),
+                }))
+            : mergeProposals(currentLocalProps, data.proposals, deletedProposalIdsRef.current)
+
           isPropsChanged = JSON.stringify(latestMergedProposals) !== JSON.stringify(currentLocalProps)
           if (isPropsChanged) {
             proposalsRef.current = latestMergedProposals
@@ -1069,8 +1105,12 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
 
         // Hợp nhất Danh sách Thành viên & Điểm số (Khớp 100% giữa Mobile và Desktop, Chống nhảy lại dữ liệu)
         if (data.deletedMemberCodes && Array.isArray(data.deletedMemberCodes)) {
-          data.deletedMemberCodes.forEach((code: string) => {
-            if (code) deletedMemberCodesRef.current.add(code)
+          deletedMemberCodesRef.current = reconcileTombstonesWithCloud({
+            cloudDeletedCodes: data.deletedMemberCodes,
+            localDeletedCodes: deletedMemberCodesRef.current,
+            canTrustCloudTruth,
+            pendingAddCodes,
+            pendingDeleteCodes,
           })
           try {
             localStorage.setItem(
@@ -1087,7 +1127,6 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
 
           const currentMembers = membersRef.current.filter((m) => !deletedCodes.has(m.member_code))
           const curMap = new Map(currentMembers.map((m) => [m.member_code, m]))
-          let hasLocalNewer = false
 
           const merged = safeCloudMembers.map((cloudM: RosterMember) => {
             const cleanCloudM: RosterMember = {
@@ -1100,9 +1139,9 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
             const localTime = localM.updated_at ? new Date(localM.updated_at).getTime() : 0
             const cloudTime = cleanCloudM.updated_at ? new Date(cleanCloudM.updated_at).getTime() : 0
 
-            // Nếu local có cập nhật mới hơn cloud, bảo toàn tuyệt đối dữ liệu local!
-            if (localTime > cloudTime) {
-              hasLocalNewer = true
+            // Nếu đang có mutation cục bộ chưa lên Cloud hoặc local mới hơn, bảo toàn tạm thời local;
+            // khi Cloud đã là nguồn sự thật đồng nhất, hội tụ hoàn toàn theo Cloud
+            if (!canTrustCloudTruth && localTime > cloudTime) {
               return {
                 ...cleanCloudM,
                 ...localM,
@@ -1121,28 +1160,28 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
             }
           })
 
-          // Giữ lại các thành viên mới tạo ở local mà cloud chưa kịp có (loại trừ đã xóa)
-          const cloudCodes = new Set(safeCloudMembers.map((m: any) => m.member_code))
-          const localOnlyMembers = currentMembers.filter((m) => !cloudCodes.has(m.member_code) && !deletedCodes.has(m.member_code))
-          if (localOnlyMembers.length > 0) {
-            merged.push(...localOnlyMembers.map((m) => ({
-              ...m,
-              avatar_url: sanitizeMemberAvatar(m.avatar_url),
-            })))
-            hasLocalNewer = true
-          }
+          // Khi đang ngoại tuyến / chưa đồng bộ Cloud xong thì giữ localOnlyMembers để không mất dữ liệu vừa tạo
+          if (!canTrustCloudTruth) {
+            const cloudCodes = new Set(safeCloudMembers.map((m: any) => m.member_code))
+            const localOnlyMembers = currentMembers.filter((m) => !cloudCodes.has(m.member_code) && !deletedCodes.has(m.member_code))
+            if (localOnlyMembers.length > 0) {
+              merged.push(...localOnlyMembers.map((m) => ({
+                ...m,
+                avatar_url: sanitizeMemberAvatar(m.avatar_url),
+              })))
+            }
 
-          // Chỉ bù thành viên mặc định nếu chưa có trong danh sách và chưa bị xóa trong issac_deleted_member_codes_v2
-          const mergedCodes = new Set(merged.map((m: any) => m.member_code))
-          const missingCore = INITIAL_MEMBERS.filter((m) => !mergedCodes.has(m.member_code) && !deletedCodes.has(m.member_code))
-          if (missingCore.length > 0) {
-            merged.push(...missingCore)
-            hasLocalNewer = true
+            // Chỉ bù thành viên mặc định nếu chưa có trong danh sách và chưa bị xóa trong issac_deleted_member_codes_v2
+            const mergedCodes = new Set(merged.map((m: any) => m.member_code))
+            const missingCore = INITIAL_MEMBERS.filter((m) => !mergedCodes.has(m.member_code) && !deletedCodes.has(m.member_code))
+            if (missingCore.length > 0) {
+              merged.push(...missingCore)
+            }
           }
 
           // Tự động chuẩn hóa điểm số thực tế từ sổ cái proposals cho chu kỳ đang kích hoạt
           const reconciled = reconcileMemberScores(merged, latestMergedProposals, activePeriodToUse)
-          const isMembersChanged = JSON.stringify(reconciled) !== JSON.stringify(currentMembers)
+          const isMembersChanged = JSON.stringify(reconciled) !== JSON.stringify(membersRef.current)
           if (isMembersChanged) {
             membersRef.current = reconciled
             setMembers(reconciled)
@@ -1162,57 +1201,53 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
         if (data.disputes && Array.isArray(data.disputes)) {
           const cloudDisputes = data.disputes
           const localDisputes = disputesRef.current
-          const dispMap = new Map<string, DisputeItem>()
+          let mergedDisputes: DisputeItem[]
 
-          // 1. Đưa các khiếu nại hiện có ở local vào map
-          localDisputes.forEach((d) => {
-            if (d?.id) dispMap.set(d.id, d)
-          })
+          if (canTrustCloudTruth) {
+            mergedDisputes = cloudDisputes
+          } else {
+            const dispMap = new Map<string, DisputeItem>()
 
-          let hasNewerLocal = false
+            // 1. Đưa các khiếu nại hiện có ở local vào map
+            localDisputes.forEach((d) => {
+              if (d?.id) dispMap.set(d.id, d)
+            })
 
-          // Trọng số trạng thái để không bị downgrade khi sync đa thiết bị
-          const getStatusWeight = (s?: string) => {
-            if (s === 'approved_resolved' || s === 'rejected') return 3
-            if (s === 'pending_bcn') return 2
-            return 1 // pending_hr_review
-          }
-
-          // 2. Hợp nhất dữ liệu khiếu nại từ Supabase Cloud
-          cloudDisputes.forEach((cloudD: DisputeItem) => {
-            if (!cloudD?.id) return
-            const localD = dispMap.get(cloudD.id)
-            if (!localD) {
-              dispMap.set(cloudD.id, cloudD)
-            } else {
-              const localTime = getEntityTimestampMs(localD.updatedAt || localD.resolvedAt || localD.hrReviewedAt)
-              const cloudTime = getEntityTimestampMs(cloudD.updatedAt || cloudD.resolvedAt || cloudD.hrReviewedAt)
-              const localWeight = getStatusWeight(localD.status)
-              const cloudWeight = getStatusWeight(cloudD.status)
-
-              if (cloudTime > localTime || (cloudTime === localTime && cloudWeight >= localWeight)) {
-                dispMap.set(cloudD.id, {
-                  ...localD,
-                  ...cloudD,
-                  hrReviewedAt: cloudD.hrReviewedAt || localD.hrReviewedAt,
-                  resolvedAt: cloudD.resolvedAt || localD.resolvedAt,
-                  hrNote: cloudD.hrNote || localD.hrNote,
-                  bcnVerdict: cloudD.bcnVerdict || localD.bcnVerdict,
-                })
-              } else {
-                hasNewerLocal = true
-              }
+            // Trọng số trạng thái để không bị downgrade khi sync đa thiết bị
+            const getStatusWeight = (s?: string) => {
+              if (s === 'approved_resolved' || s === 'rejected') return 3
+              if (s === 'pending_bcn') return 2
+              return 1 // pending_hr_review
             }
-          })
 
-          // 3. Kiểm tra nếu local có đơn khiếu nại mới hơn mà cloud chưa kịp nhận
-          const cloudIdSet = new Set(cloudDisputes.map((d: any) => d?.id))
-          const localOnly = localDisputes.filter((d) => !cloudIdSet.has(d.id))
-          if (localOnly.length > 0) {
-            hasNewerLocal = true
+            // 2. Hợp nhất dữ liệu khiếu nại từ Supabase Cloud
+            cloudDisputes.forEach((cloudD: DisputeItem) => {
+              if (!cloudD?.id) return
+              const localD = dispMap.get(cloudD.id)
+              if (!localD) {
+                dispMap.set(cloudD.id, cloudD)
+              } else {
+                const localTime = getEntityTimestampMs(localD.updatedAt || localD.resolvedAt || localD.hrReviewedAt)
+                const cloudTime = getEntityTimestampMs(cloudD.updatedAt || cloudD.resolvedAt || cloudD.hrReviewedAt)
+                const localWeight = getStatusWeight(localD.status)
+                const cloudWeight = getStatusWeight(cloudD.status)
+
+                if (cloudTime > localTime || (cloudTime === localTime && cloudWeight >= localWeight)) {
+                  dispMap.set(cloudD.id, {
+                    ...localD,
+                    ...cloudD,
+                    hrReviewedAt: cloudD.hrReviewedAt || localD.hrReviewedAt,
+                    resolvedAt: cloudD.resolvedAt || localD.resolvedAt,
+                    hrNote: cloudD.hrNote || localD.hrNote,
+                    bcnVerdict: cloudD.bcnVerdict || localD.bcnVerdict,
+                  })
+                }
+              }
+            })
+
+            mergedDisputes = Array.from(dispMap.values())
           }
 
-          const mergedDisputes = Array.from(dispMap.values())
           if (JSON.stringify(mergedDisputes) !== JSON.stringify(localDisputes)) {
             disputesRef.current = mergedDisputes
             setDisputes(mergedDisputes)
@@ -1345,25 +1380,10 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
       } catch (e) {}
     }
 
-    // Lắng nghe Supabase Realtime push giữa Máy tính <-> Điện thoại
-    let supaClient: ReturnType<typeof createSupabaseBrowserClient> | null = null
-    let supaChannel: ReturnType<ReturnType<typeof createSupabaseBrowserClient>['channel']> | null = null
-    let realtimeDebounce: ReturnType<typeof setTimeout> | null = null
-    try {
-      const supaUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || ''
-      if (supaUrl && !supaUrl.includes('placeholder.supabase.co')) {
-        supaClient = createSupabaseBrowserClient()
-        supaChannel = supaClient
-          .channel('issac-club-realtime')
-          .on('broadcast', { event: 'club_sync' }, () => {
-            if (realtimeDebounce) clearTimeout(realtimeDebounce)
-            realtimeDebounce = setTimeout(() => {
-              void pollSync(true)
-            }, 150)
-          })
-          .subscribe()
-      }
-    } catch {}
+    // Lắng nghe Supabase Realtime push dùng chung kênh để tránh ngắt kênh giữa AuthProvider và ClubProvider
+    const unsubscribeRealtime = subscribeClubRealtime(() => {
+      void pollSync(true)
+    })
 
     if (typeof document !== 'undefined') {
       document.addEventListener('visibilitychange', handleVisibilityChange)
@@ -1378,10 +1398,7 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
 
     return () => {
       clearInterval(timer)
-      if (realtimeDebounce) clearTimeout(realtimeDebounce)
-      if (supaClient && supaChannel) {
-        void supaClient.removeChannel(supaChannel)
-      }
+      unsubscribeRealtime()
       if (broadcastChannel) {
         try {
           broadcastChannel.close()

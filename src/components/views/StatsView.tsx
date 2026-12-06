@@ -47,7 +47,6 @@ export function StatsView({ onSelectMember }: StatsViewProps) {
     proposals,
     periods,
     currentActivePeriodId,
-    setCurrentActivePeriodId,
     customPeriodScores,
     lockMonthPeriod,
     unlockMonthPeriod,
@@ -457,9 +456,6 @@ export function StatsView({ onSelectMember }: StatsViewProps) {
                 onChange={(e) => {
                   const newId = e.target.value
                   setSelectedPeriodId(newId)
-                  if (selectedScope === 'month') {
-                    setCurrentActivePeriodId(newId)
-                  }
                   setCurrentPage(1)
                 }}
                 className="w-full pl-3.5 pr-8 py-2 bg-white/95 hover:bg-white border border-sky-200/90 focus:border-sky-400 focus:ring-2 focus:ring-sky-300/30 rounded-xl text-xs font-bold text-[#061651] focus:outline-none transition shadow-2xs cursor-pointer appearance-none"

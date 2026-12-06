@@ -5,6 +5,10 @@ import { reconcileMemberScores } from '@/lib/context/ClubContext'
 import { resolveAuthUserSession } from '@/lib/auth/AuthContext'
 import type { IssuedAccount } from '@/lib/auth/accountData'
 import { getSurveyDraftStorageKey } from '@/lib/surveyData'
+import {
+  parseFlexibleTimestampMs,
+  reconcileTombstonesWithCloud,
+} from '@/lib/supabase/realtimeBus'
 
 // In-memory Supabase settings store + realtime broadcast spy for /api/db/sync tests
 const mockSettingsStore = new Map<string, string>()
@@ -317,5 +321,38 @@ describe('Real-Time Cross-Device Sync, Account Isolation & Cross-Module Parity',
     )
     const entry = leaderboard.find((item) => item.member.member_code === '23070691')
     expect(entry?.finalScore).toBe(60)
+  })
+
+  it('5. parseFlexibleTimestampMs parses Vietnamese timestamps so older records without updatedAt merge cleanly', () => {
+    const t1 = parseFlexibleTimestampMs('12:07 27/11/2026')
+    const t2 = parseFlexibleTimestampMs('17:36 25/11/2026')
+    const t3 = parseFlexibleTimestampMs('27/11/2026 12:10')
+    expect(t1).toBeGreaterThan(t2)
+    expect(t3).toBeGreaterThan(t1)
+    expect(parseFlexibleTimestampMs(1795756052888)).toBe(1795756052888)
+  })
+
+  it('6. reconcileTombstonesWithCloud clears stale local member deletions when Cloud is authoritative, while preserving pending offline ops', () => {
+    // Device A had 3 extra stale deleted codes locally (causing 43 vs Cloud 46)
+    const staleLocal = ['25070278', '24310072', '24310088', '25070203', '24310078']
+    const authoritativeCloud = ['25070278', '24310072']
+
+    const converged = reconcileTombstonesWithCloud({
+      cloudDeletedCodes: authoritativeCloud,
+      localDeletedCodes: staleLocal,
+      canTrustCloudTruth: true,
+    })
+    expect(Array.from(converged)).toEqual(['25070278', '24310072'])
+
+    // When an offline delete_member or add_member op is pending in queue, preserve/apply it
+    const offlinePreserved = reconcileTombstonesWithCloud({
+      cloudDeletedCodes: authoritativeCloud,
+      localDeletedCodes: ['25070278', '24310072'],
+      canTrustCloudTruth: false,
+      pendingDeleteCodes: ['26070772'],
+      pendingAddCodes: ['24310072'],
+    })
+    expect(offlinePreserved.has('26070772')).toBe(true)
+    expect(offlinePreserved.has('24310072')).toBe(false)
   })
 })

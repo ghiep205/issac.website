@@ -264,14 +264,18 @@ export function syncSurveyToCloud(payload: Record<string, any>): void {
   if (typeof window === 'undefined') return
   lastLocalSurveyMutationAt = Date.now()
   try {
+    const bodyStr = JSON.stringify(payload)
     const p = fetch('/api/db/sync', {
       method: 'POST',
-      keepalive: true,
+      keepalive: bodyStr.length < 56000,
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
+      body: bodyStr,
     })
-      .then((res) => {
-        if (res.ok && typeof BroadcastChannel !== 'undefined') {
+      .then(async (res) => {
+        if (!res.ok) return
+        const data = await res.json().catch(() => null)
+        if (data && data.cloudSynced === false) return
+        if (typeof BroadcastChannel !== 'undefined') {
           try {
             const bc = new BroadcastChannel('issac_realtime_bus')
             bc.postMessage({ type: 'SYNC_TRIGGER' })
