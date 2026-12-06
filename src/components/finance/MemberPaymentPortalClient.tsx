@@ -4,6 +4,7 @@ import React, { useState, useEffect, useRef } from 'react'
 import Link from 'next/link'
 import { createClient as createSupabaseBrowserClient } from '@/lib/supabase/client'
 import { formatVietnamDateTimeWithSeconds } from '@/lib/vietnamTime'
+import type { CampaignApprovalStatus } from '@/types/finance'
 import {
   ShieldCheck,
   QrCode,
@@ -95,6 +96,7 @@ export default function MemberPaymentPortalClient({
     campaignType?: 'fund' | 'event'
     defaultAmount: number
     status: string
+    approvalStatus?: CampaignApprovalStatus
     isFrozen?: boolean
   } | null>(null)
   const [isCampaignLoading, setIsCampaignLoading] = useState(true)
@@ -724,12 +726,25 @@ export default function MemberPaymentPortalClient({
                   </div>
                 )}
 
-                {campaignInfo && (campaignInfo.status === 'closed' || campaignInfo.isFrozen) && (
+                {campaignInfo && campaignInfo.approvalStatus === 'pending_bcn' && (
                   <div className="mb-5 p-4 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-sm flex items-start space-x-3">
                     <AlertCircle className="w-5 h-5 flex-shrink-0 mt-0.5" />
-                    <span>Chiến dịch này hiện đang tạm đóng hoặc đã kết thúc.</span>
+                    <span>
+                      Chiến dịch / sự kiện thu quỹ này đang chờ Ban Chủ nhiệm phê duyệt cuối trước khi mở cổng thanh toán.
+                    </span>
                   </div>
                 )}
+
+                {campaignInfo &&
+                  campaignInfo.approvalStatus !== 'pending_bcn' &&
+                  (campaignInfo.approvalStatus === 'rejected' ||
+                    campaignInfo.status === 'closed' ||
+                    campaignInfo.isFrozen) && (
+                    <div className="mb-5 p-4 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-sm flex items-start space-x-3">
+                      <AlertCircle className="w-5 h-5 flex-shrink-0 mt-0.5" />
+                      <span>Chiến dịch này hiện đang tạm đóng hoặc đã kết thúc.</span>
+                    </div>
+                  )}
 
                 {verifyError && (
                   <div className="mb-5 p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-sm flex items-start space-x-3">

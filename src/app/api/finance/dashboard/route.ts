@@ -1,6 +1,7 @@
 import { connection, NextResponse } from 'next/server'
 import { getSePayConfig } from '@/lib/finance/sepay'
 import { syncRecentSePayTransactions } from '@/lib/finance/sepaySync'
+import { extractFinanceActorFromHeaders, resolveFinanceActorPermissions } from '@/lib/finance/rbac'
 import { FinancialStore } from '@/lib/finance/store'
 
 const NO_STORE_HEADERS = {
@@ -9,9 +10,22 @@ const NO_STORE_HEADERS = {
   Expires: '0',
 }
 
-export async function GET() {
+export async function GET(request: Request) {
   await connection()
   try {
+    const actor = extractFinanceActorFromHeaders(request.headers)
+    if (actor) {
+      const perms = resolveFinanceActorPermissions(actor)
+      if (!perms.canViewFinance) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: 'Chỉ Ban Chủ nhiệm và Core Ban Nhân sự mới có quyền xem Sổ cái & Quỹ CLB.',
+          },
+          { status: 403, headers: NO_STORE_HEADERS }
+        )
+      }
+    }
     // Sync latest SePay transactions automatically (throttled & bounded so admin polling never hangs)
     const apiSyncStatus = await syncRecentSePayTransactions({ maxWaitMs: 1200 })
 

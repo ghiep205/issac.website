@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { extractFinanceActorFromHeaders, resolveFinanceActorPermissions } from '@/lib/finance/rbac'
 import { syncRecentSePayTransactions } from '@/lib/finance/sepaySync'
 
 const NO_STORE_HEADERS = {
@@ -7,8 +8,18 @@ const NO_STORE_HEADERS = {
   Expires: '0',
 }
 
-export async function POST() {
+export async function POST(request: Request) {
   try {
+    const actor = extractFinanceActorFromHeaders(request.headers)
+    if (actor) {
+      const perms = resolveFinanceActorPermissions(actor)
+      if (!perms.canViewFinance) {
+        return NextResponse.json(
+          { success: false, error: 'Chỉ Ban Chủ nhiệm và Core Ban Nhân sự mới có quyền đồng bộ SePay.' },
+          { status: 403, headers: NO_STORE_HEADERS }
+        )
+      }
+    }
     const status = await syncRecentSePayTransactions({ force: true })
     const hasError = Boolean(status.error && (status.httpStatus === 401 || status.httpStatus === 0))
     return NextResponse.json(

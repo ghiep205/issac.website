@@ -1,5 +1,6 @@
 import { connection, NextResponse } from 'next/server'
 import { FinancialStore } from '@/lib/finance/store'
+import { resolveFinanceActorPermissions } from '@/lib/finance/rbac'
 
 const NO_STORE_HEADERS = {
   'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
@@ -37,7 +38,33 @@ export async function POST(request: Request) {
         creatorId,
         creatorName,
         creatorRole,
+        creatorDepartmentCode,
+        creatorDepartmentSlug,
+        creatorIsCore,
       } = body
+
+      if (
+        creatorDepartmentCode !== undefined ||
+        creatorDepartmentSlug !== undefined ||
+        (creatorRole !== undefined && ['bcn', 'admin', 'hr', 'dept_head', 'member'].includes(String(creatorRole).toLowerCase()))
+      ) {
+        const perms = resolveFinanceActorPermissions({
+          role: creatorRole,
+          departmentCode: creatorDepartmentCode,
+          departmentSlug: creatorDepartmentSlug,
+          roleTitle: creatorRole,
+          isCore: creatorIsCore,
+        })
+        if (!perms.canCreateExpenseRequest) {
+          return NextResponse.json(
+            {
+              success: false,
+              error: 'Chỉ Ban Chủ nhiệm và Core Ban Nhân sự mới có quyền lập đề xuất chi quỹ.',
+            },
+            { status: 403 }
+          )
+        }
+      }
 
       if (!amount || !reason || !recipient || !creatorId) {
         return NextResponse.json(
@@ -63,13 +90,40 @@ export async function POST(request: Request) {
     }
 
     if (action === 'approve') {
-      const { expenseId, approverId, approverName, approverRole } = body
+      const {
+        expenseId,
+        approverId,
+        approverName,
+        approverRole,
+        approverAuthRole,
+        approverDepartmentCode,
+        approverDepartmentSlug,
+      } = body
 
       if (!expenseId || !approverId) {
         return NextResponse.json(
           { success: false, error: 'Thiếu thông tin người phê duyệt' },
           { status: 400 }
         )
+      }
+
+      if (
+        approverAuthRole !== undefined ||
+        approverDepartmentCode !== undefined ||
+        approverDepartmentSlug !== undefined
+      ) {
+        const perms = resolveFinanceActorPermissions({
+          role: approverAuthRole,
+          departmentCode: approverDepartmentCode,
+          departmentSlug: approverDepartmentSlug,
+          roleTitle: approverRole,
+        })
+        if (!perms.canManageLedger) {
+          return NextResponse.json(
+            { success: false, error: 'Chỉ Ban Chủ nhiệm mới có quyền phê duyệt chi quỹ.' },
+            { status: 403 }
+          )
+        }
       }
 
       // Segregation of duties is checked inside FinancialStore.approveExpenseRequest
@@ -88,7 +142,35 @@ export async function POST(request: Request) {
     }
 
     if (action === 'reject') {
-      const { expenseId, approverId, approverName, approverRole, reason } = body
+      const {
+        expenseId,
+        approverId,
+        approverName,
+        approverRole,
+        approverAuthRole,
+        approverDepartmentCode,
+        approverDepartmentSlug,
+        reason,
+      } = body
+
+      if (
+        approverAuthRole !== undefined ||
+        approverDepartmentCode !== undefined ||
+        approverDepartmentSlug !== undefined
+      ) {
+        const perms = resolveFinanceActorPermissions({
+          role: approverAuthRole,
+          departmentCode: approverDepartmentCode,
+          departmentSlug: approverDepartmentSlug,
+          roleTitle: approverRole,
+        })
+        if (!perms.canManageLedger) {
+          return NextResponse.json(
+            { success: false, error: 'Chỉ Ban Chủ nhiệm mới có quyền từ chối chi quỹ.' },
+            { status: 403 }
+          )
+        }
+      }
 
       const updatedExpense = await FinancialStore.rejectExpenseRequest({
         expenseId,

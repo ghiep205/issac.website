@@ -16,7 +16,11 @@ import {
   Coins,
 } from 'lucide-react'
 import { useAuth } from '@/lib/auth/AuthContext'
-import { canUserManageAccounts, isUserCoreTeam } from '@/lib/auth/permissions'
+import {
+  canUserManageAccounts,
+  canUserViewFinance,
+  isUserCoreTeam,
+} from '@/lib/auth/permissions'
 import { useClub } from '@/lib/context/ClubContext'
 import { useLanguage } from '@/lib/context/LanguageContext'
 
@@ -122,6 +126,9 @@ export function Sidebar({
   // Chỉ thành viên Core Team (Ban Chủ nhiệm, Trưởng/Phó ban hoặc thành viên có cờ is_core) mới thấy tab Khảo sát Core Team
   // Thành viên thường (kể cả thành viên Ban Nhân sự) KHÔNG được thấy tab này!
   const isCoreUser = isUserCoreTeam(currentUser, members)
+
+  // Chỉ Ban Chủ nhiệm và Core Ban Nhân sự mới có quyền xem Sổ cái & Quỹ CLB
+  const canViewFinance = canUserViewFinance(currentUser, members)
 
   // Theme state: defaults to Royal Blue (#1451D8)
   const [themeId, setThemeId] = useState<string>('blue')
@@ -235,13 +242,17 @@ export function Sidebar({
       badge: `TOP ${members.length}`,
       badgeType: 'pill',
     },
-    {
-      id: 'finance' as ActiveNavTab,
-      label: 'Sổ quỹ & Tài chính',
-      icon: Coins,
-      badge: 'MỚI',
-      badgeType: 'pill' as const,
-    },
+    ...(canViewFinance
+      ? [
+          {
+            id: 'finance' as ActiveNavTab,
+            label: 'Sổ quỹ & Tài chính',
+            icon: Coins,
+            badge: 'MỚI',
+            badgeType: 'pill' as const,
+          },
+        ]
+      : []),
     ...(isAccountManager
       ? [
           {

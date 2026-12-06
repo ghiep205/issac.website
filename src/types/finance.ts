@@ -28,6 +28,8 @@ export type ExpenseStatus = 'pending' | 'approved' | 'rejected'
 
 export type CampaignStatus = 'active' | 'closed' | 'draft'
 
+export type CampaignApprovalStatus = 'approved' | 'pending_bcn' | 'rejected'
+
 export interface FundCampaign {
   id: string
   slug: string
@@ -40,8 +42,16 @@ export interface FundCampaign {
   endDate: string
   targetCount: number
   status: CampaignStatus
+  approvalStatus?: CampaignApprovalStatus
   isFrozen?: boolean
   createdBy: string
+  createdByRole?: string
+  createdByDepartmentCode?: string
+  approvedBy?: string
+  approvedAt?: string
+  rejectedBy?: string
+  rejectedAt?: string
+  rejectionReason?: string
   createdAt: string
   updatedAt: string
 }

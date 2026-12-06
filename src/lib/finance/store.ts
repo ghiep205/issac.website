@@ -410,7 +410,7 @@ export function mergeFinanceStates(
   const deletedIntentIds = Array.from(deletedSet).slice(-200)
   const activeDeletedSet = new Set(deletedIntentIds)
 
-  // 1. Campaigns: union by id, preferring newer updatedAt
+  // 1. Campaigns: union by id, preferring newer updatedAt (tie-break: approved/rejected over pending_bcn)
   const campMap = new Map<string, FundCampaign>()
   for (const c of Array.isArray(cloud.campaigns) ? cloud.campaigns : []) {
     if (c?.id) campMap.set(c.id, c)
@@ -418,7 +418,11 @@ export function mergeFinanceStates(
   for (const c of local.campaigns) {
     if (!c?.id) continue
     const existing = campMap.get(c.id)
-    if (!existing || (c.updatedAt || '') >= (existing.updatedAt || '')) {
+    const cTime = c.updatedAt || ''
+    const eTime = existing?.updatedAt || ''
+    const cFinalized = c.approvalStatus === 'approved' || c.approvalStatus === 'rejected'
+    const ePending = existing?.approvalStatus === 'pending_bcn'
+    if (!existing || cTime > eTime || (cTime === eTime && cFinalized && ePending)) {
       campMap.set(c.id, c)
     }
   }
@@ -934,10 +938,25 @@ export class FinancialStore {
         uniqueId = `camp-${Date.now()}-${Math.random().toString(36).substring(2, 6).toUpperCase()}`
       }
 
+      const approvalStatus = campaign.approvalStatus || 'approved'
+      const normalizedStatus: CampaignStatus =
+        approvalStatus === 'pending_bcn'
+          ? 'draft'
+          : approvalStatus === 'rejected'
+          ? 'closed'
+          : campaign.status || 'active'
+
       const newCamp: FundCampaign = {
         ...campaign,
         slug: uniqueSlug,
         campaignType: inferredType,
+        status: normalizedStatus,
+        approvalStatus,
+        approvedBy:
+          approvalStatus === 'approved'
+            ? campaign.approvedBy || campaign.createdBy
+            : undefined,
+        approvedAt: approvalStatus === 'approved' ? campaign.approvedAt || nowIso : undefined,
         id: uniqueId,
         createdAt: nowIso,
         updatedAt: nowIso,
@@ -946,14 +965,103 @@ export class FinancialStore {
 
       this.pushAuditLog({
         actor: campaign.createdBy,
-        actorRole: 'MANAGER',
-        action: 'TẠO_CHIẾN_DỊCH_THU',
+        actorRole: campaign.createdByRole || (approvalStatus === 'pending_bcn' ? 'CORE_HR' : 'MANAGER'),
+        action: approvalStatus === 'pending_bcn' ? 'ĐỀ_XUẤT_CHIẾN_DỊCH_THU' : 'TẠO_CHIẾN_DỊCH_THU',
         targetRecord: newCamp.id,
-        details: `Tạo chiến dịch (${inferredType === 'event' ? 'Sự kiện' : 'Quỹ CLB'}): ${newCamp.title} [${uniqueSlug}] - Mức thu: ${newCamp.defaultAmount.toLocaleString('vi-VN')}đ`,
+        details: `${
+          approvalStatus === 'pending_bcn' ? 'Đề xuất tạo' : 'Tạo'
+        } chiến dịch (${inferredType === 'event' ? 'Sự kiện' : 'Quỹ CLB'}): ${newCamp.title} [${uniqueSlug}] - Mức thu: ${newCamp.defaultAmount.toLocaleString('vi-VN')}đ${
+          approvalStatus === 'pending_bcn' ? ' (Chờ Ban Chủ nhiệm duyệt cuối)' : ''
+        }`,
       })
 
       await persistFinanceStore()
+      void broadcastFinanceRealtimeEvent({ type: 'ledger_updated' })
       return newCamp
+    })
+  }
+
+  static async approveCampaign(params: {
+    campaignId: string
+    approverName: string
+    approverRole?: string
+  }): Promise<FundCampaign> {
+    return await runFinanceWrite(async () => {
+      const idx = store.campaigns.findIndex((c) => c.id === params.campaignId)
+      if (idx < 0) {
+        throw new Error('Không tìm thấy chiến dịch / sự kiện thu quỹ cần phê duyệt.')
+      }
+
+      const current = store.campaigns[idx]
+      const currentApproval = current.approvalStatus || 'approved'
+      if (currentApproval === 'approved' && current.status === 'active') {
+        return current
+      }
+
+      const nowIso = new Date().toISOString()
+      const updated: FundCampaign = {
+        ...current,
+        status: 'active',
+        approvalStatus: 'approved',
+        isFrozen: false,
+        approvedBy: params.approverName || 'Ban Chủ nhiệm',
+        approvedAt: nowIso,
+        updatedAt: nowIso,
+      }
+      store.campaigns[idx] = updated
+
+      this.pushAuditLog({
+        actor: params.approverName || 'Ban Chủ nhiệm',
+        actorRole: params.approverRole || 'BCN',
+        action: 'DUYỆT_CHIẾN_DỊCH_THU',
+        targetRecord: updated.id,
+        details: `Ban Chủ nhiệm phê duyệt cuối chiến dịch "${updated.title}" [${updated.slug}] (Người tạo: ${updated.createdBy}). Cổng đóng quỹ đã mở.`,
+      })
+
+      await persistFinanceStore()
+      void broadcastFinanceRealtimeEvent({ type: 'ledger_updated' })
+      return updated
+    })
+  }
+
+  static async rejectCampaign(params: {
+    campaignId: string
+    approverName: string
+    approverRole?: string
+    reason?: string
+  }): Promise<FundCampaign> {
+    return await runFinanceWrite(async () => {
+      const idx = store.campaigns.findIndex((c) => c.id === params.campaignId)
+      if (idx < 0) {
+        throw new Error('Không tìm thấy chiến dịch / sự kiện thu quỹ cần từ chối.')
+      }
+
+      const current = store.campaigns[idx]
+      const nowIso = new Date().toISOString()
+      const cleanReason =
+        params.reason?.trim() || 'Ban Chủ nhiệm chưa phê duyệt mở cổng thu này'
+      const updated: FundCampaign = {
+        ...current,
+        status: 'closed',
+        approvalStatus: 'rejected',
+        rejectedBy: params.approverName || 'Ban Chủ nhiệm',
+        rejectedAt: nowIso,
+        rejectionReason: cleanReason,
+        updatedAt: nowIso,
+      }
+      store.campaigns[idx] = updated
+
+      this.pushAuditLog({
+        actor: params.approverName || 'Ban Chủ nhiệm',
+        actorRole: params.approverRole || 'BCN',
+        action: 'TỪ_CHỐI_CHIẾN_DỊCH_THU',
+        targetRecord: updated.id,
+        details: `Ban Chủ nhiệm từ chối chiến dịch "${updated.title}" [${updated.slug}]. Lý do: ${cleanReason}`,
+      })
+
+      await persistFinanceStore()
+      void broadcastFinanceRealtimeEvent({ type: 'ledger_updated' })
+      return updated
     })
   }
 
@@ -1948,7 +2056,9 @@ export class FinancialStore {
     const totalMemberCount = await getActiveClubMemberCount()
     const paidMembersCount = store.intents.filter((p) => p.status === 'success').length
     const pendingReconciliationCount = store.intents.filter((p) => p.status === 'disputed').length
-    const activeCampaignsCount = store.campaigns.filter((c) => c.status === 'active').length
+    const activeCampaignsCount = store.campaigns.filter(
+      (c) => c.status === 'active' && (c.approvalStatus || 'approved') === 'approved'
+    ).length
 
     return {
       totalIncome,

@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { extractFinanceActorFromHeaders, resolveFinanceActorPermissions } from '@/lib/finance/rbac'
 import { generatePaymentCode, generateVietQrUrl, getSePayConfig } from '@/lib/finance/sepay'
 import { FinancialStore } from '@/lib/finance/store'
 import { verifyClubMemberIdentityWithCloud } from '@/lib/finance/verifyMember'
@@ -20,7 +21,17 @@ export async function POST(request: Request) {
       )
     }
 
-    if (campaign.status === 'closed' || campaign.isFrozen) {
+    if (campaign.approvalStatus === 'pending_bcn' || campaign.status === 'draft') {
+      return NextResponse.json(
+        {
+          success: false,
+          error: 'Chiến dịch thu quỹ đang chờ Ban Chủ nhiệm phê duyệt cuối.',
+        },
+        { status: 400 }
+      )
+    }
+
+    if (campaign.approvalStatus === 'rejected' || campaign.status === 'closed' || campaign.isFrozen) {
       return NextResponse.json(
         { success: false, error: 'Chiến dịch thu quỹ đã đóng.' },
         { status: 400 }
@@ -133,6 +144,17 @@ export async function POST(request: Request) {
 
 export async function DELETE(request: Request) {
   try {
+    const headerActor = extractFinanceActorFromHeaders(request.headers)
+    if (headerActor) {
+      const perms = resolveFinanceActorPermissions(headerActor)
+      if (!perms.canManageLedger) {
+        return NextResponse.json(
+          { success: false, error: 'Chỉ Ban Chủ nhiệm mới có quyền hủy mã thanh toán chờ.' },
+          { status: 403 }
+        )
+      }
+    }
+
     const { searchParams } = new URL(request.url)
     let idOrCode = searchParams.get('id') || searchParams.get('code') || ''
     let actor = searchParams.get('actor') || 'Ban Quản trị'

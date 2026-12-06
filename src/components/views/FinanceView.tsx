@@ -36,8 +36,16 @@ import {
   Clock,
   RotateCcw,
   X,
+  XCircle,
 } from 'lucide-react'
 import { useAuth } from '@/lib/auth/AuthContext'
+import {
+  canUserApproveFinanceCampaign,
+  canUserCreateFinanceCampaign,
+  canUserViewFinance,
+  isUserBCN,
+  isUserCoreBanNhanSu,
+} from '@/lib/auth/permissions'
 import { createClient as createSupabaseBrowserClient } from '@/lib/supabase/client'
 import { useClub } from '@/lib/context/ClubContext'
 import {
@@ -75,6 +83,20 @@ function toCampaignSlug(input: string): string {
 export default function FinanceView() {
   const { currentUser } = useAuth()
   const { members: clubMembers, events: clubEvents } = useClub()
+
+  const isBCN = isUserBCN(currentUser)
+  const isCoreBanNhanSu = isUserCoreBanNhanSu(currentUser, clubMembers)
+  const canViewFinance = canUserViewFinance(currentUser, clubMembers)
+  const canCreateCampaign = canUserCreateFinanceCampaign(currentUser, clubMembers)
+  const canApproveCampaign = canUserApproveFinanceCampaign(currentUser)
+  const canManageFinance = isBCN
+
+  const getFinanceAuthHeaders = (): Record<string, string> => ({
+    'x-issac-role': currentUser?.role || '',
+    'x-issac-dept': currentUser?.departmentCode || '',
+    'x-issac-core': String(Boolean(currentUser?.isCore || isCoreBanNhanSu)),
+    'x-issac-title': encodeURIComponent(currentUser?.roleTitle || ''),
+  })
 
   // State
   const [activeTab, setActiveTab] = useState<
@@ -198,9 +220,16 @@ export default function FinanceView() {
 
   // Fetch initial data & real-time background sync
   const fetchData = async (silent = false) => {
+    if (!canViewFinance) {
+      if (!silent) setIsLoading(false)
+      return
+    }
     if (!silent) setIsLoading(true)
     try {
-      const res = await fetch('/api/finance/dashboard', { cache: 'no-store' })
+      const res = await fetch('/api/finance/dashboard', {
+        cache: 'no-store',
+        headers: getFinanceAuthHeaders(),
+      })
       const json = await res.json()
       if (res.ok && json.success) {
         const nextLedger: FinancialLedgerEntry[] = json.data.ledger || []
@@ -258,10 +287,14 @@ export default function FinanceView() {
   }
 
   const handleSyncSePayNow = async () => {
-    if (isSyncingSePay) return
+    if (isSyncingSePay || !canViewFinance) return
     setIsSyncingSePay(true)
     try {
-      const res = await fetch('/api/finance/sync-sepay', { method: 'POST', cache: 'no-store' })
+      const res = await fetch('/api/finance/sync-sepay', {
+        method: 'POST',
+        cache: 'no-store',
+        headers: getFinanceAuthHeaders(),
+      })
       const json = await res.json()
       if (json.message) {
         setActionMessage(json.message)
@@ -275,6 +308,10 @@ export default function FinanceView() {
   }
 
   useEffect(() => {
+    if (!canViewFinance) {
+      setIsLoading(false)
+      return
+    }
     let active = true
     let debounceTimer: ReturnType<typeof setTimeout> | null = null
 
@@ -313,33 +350,46 @@ export default function FinanceView() {
         void supabaseClient.removeChannel(supabaseChannel)
       }
     }
-  }, [])
+  }, [canViewFinance])
 
-  // Create Campaign
+  // Create Campaign (BCN opens immediately; Core Ban Nhan su submits for BCN final approval)
   const handleCreateCampaign = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (isSubmittingAction) return
+    if (isSubmittingAction || !canCreateCampaign) return
     setIsSubmittingAction(true)
     try {
       const normalizedSlug = toCampaignSlug(campaignForm.slug) || toCampaignSlug(campaignForm.title)
       const res = await fetch('/api/finance/campaigns', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...getFinanceAuthHeaders(),
+        },
         body: JSON.stringify({
+          action: 'create',
           title: campaignForm.title,
           slug: normalizedSlug,
           defaultAmount: Number(campaignForm.defaultAmount),
           description: campaignForm.description,
           campaignType: campaignForm.campaignType,
           eventId: campaignForm.eventId || undefined,
-          createdBy: currentUser?.name || 'Ban Quản trị',
+          createdBy: currentUser?.name
+            ? `${currentUser.name} (${currentUser.roleTitle || 'Ban Nhân sự'})`
+            : 'Ban Quản trị',
+          creatorRole: currentUser?.role || '',
+          creatorDepartmentCode: currentUser?.departmentCode || '',
+          creatorDepartmentName: currentUser?.departmentName || '',
+          creatorRoleTitle: currentUser?.roleTitle || '',
+          creatorIsCore: Boolean(currentUser?.isCore || isCoreBanNhanSu),
         }),
       })
       const json = await res.json()
       if (res.ok && json.success) {
         const created: FundCampaign = json.data
         setActionMessage(
-          `Đã tạo "${created.title}" (${created.defaultAmount.toLocaleString('vi-VN')}đ) — Cổng thanh toán: /dong-quy/${created.slug}`
+          created.approvalStatus === 'pending_bcn'
+            ? `Đã gửi đề xuất "${created.title}" (${created.defaultAmount.toLocaleString('vi-VN')}đ) chờ Ban Chủ nhiệm duyệt cuối trước khi mở cổng VietQR.`
+            : `Đã tạo "${created.title}" (${created.defaultAmount.toLocaleString('vi-VN')}đ) — Cổng thanh toán: /dong-quy/${created.slug}`
         )
         setShowCreateCampaignModal(false)
         setCampaignForm({
@@ -362,24 +412,96 @@ export default function FinanceView() {
     }
   }
 
-  // Create Expense Request
-  const handleCreateExpense = async (e: React.FormEvent) => {
-    e.preventDefault()
+  // Final Approval / Rejection by BCN for Fund Campaigns
+  const handleApproveCampaign = async (camp: FundCampaign) => {
+    if (!canApproveCampaign || isSubmittingAction) return
+    setIsSubmittingAction(true)
     try {
-      const res = await fetch('/api/finance/expenses', {
+      const res = await fetch('/api/finance/campaigns', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...getFinanceAuthHeaders() },
         body: JSON.stringify({
-          action: 'create',
-          ...expenseForm,
-          creatorId: currentUser?.id || '23070691',
-          creatorName: currentUser?.name || 'Giang Lê Hiệp',
-          creatorRole: currentUser?.roleTitle || 'Phó chủ nhiệm',
+          action: 'approve',
+          campaignId: camp.id,
+          approverName: currentUser?.name || 'Ban Chủ nhiệm',
+          approverRole: currentUser?.role || '',
+          approverDepartmentCode: currentUser?.departmentCode || '',
+          approverRoleTitle: currentUser?.roleTitle || 'Ban Chủ nhiệm',
+          approverIsCore: Boolean(currentUser?.isCore),
         }),
       })
       const json = await res.json()
       if (res.ok && json.success) {
-        setActionMessage('Đề xuất chi quỹ đã được gửi để phê duyệt.')
+        setActionMessage(json.message || `Đã duyệt cuối chiến dịch "${camp.title}".`)
+        await fetchData()
+      } else {
+        alert(json.error || 'Không thể duyệt chiến dịch này.')
+      }
+    } catch (err: any) {
+      alert(err?.message || 'Lỗi khi duyệt chiến dịch')
+    } finally {
+      setIsSubmittingAction(false)
+    }
+  }
+
+  const handleRejectCampaign = async (camp: FundCampaign) => {
+    if (!canApproveCampaign || isSubmittingAction) return
+    const reason =
+      typeof window !== 'undefined'
+        ? window.prompt(`Nhập lý do từ chối chiến dịch "${camp.title}" (tùy chọn):`)
+        : ''
+    if (reason === null) return
+    setIsSubmittingAction(true)
+    try {
+      const res = await fetch('/api/finance/campaigns', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...getFinanceAuthHeaders() },
+        body: JSON.stringify({
+          action: 'reject',
+          campaignId: camp.id,
+          approverName: currentUser?.name || 'Ban Chủ nhiệm',
+          approverRole: currentUser?.role || '',
+          approverDepartmentCode: currentUser?.departmentCode || '',
+          approverRoleTitle: currentUser?.roleTitle || 'Ban Chủ nhiệm',
+          approverIsCore: Boolean(currentUser?.isCore),
+          reason: reason.trim() || undefined,
+        }),
+      })
+      const json = await res.json()
+      if (res.ok && json.success) {
+        setActionMessage(json.message || `Đã từ chối chiến dịch "${camp.title}".`)
+        await fetchData()
+      } else {
+        alert(json.error || 'Không thể từ chối chiến dịch này.')
+      }
+    } catch (err: any) {
+      alert(err?.message || 'Lỗi khi từ chối chiến dịch')
+    } finally {
+      setIsSubmittingAction(false)
+    }
+  }
+
+  // Create Expense Request
+  const handleCreateExpense = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!canCreateCampaign) return
+    try {
+      const res = await fetch('/api/finance/expenses', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...getFinanceAuthHeaders() },
+        body: JSON.stringify({
+          action: 'create',
+          ...expenseForm,
+          creatorId: currentUser?.id || '23070691',
+          creatorName: currentUser?.name || 'Ban Quản trị',
+          creatorRole: currentUser?.role || '',
+          creatorDepartmentCode: currentUser?.departmentCode || '',
+          creatorIsCore: Boolean(currentUser?.isCore || isCoreBanNhanSu),
+        }),
+      })
+      const json = await res.json()
+      if (res.ok && json.success) {
+        setActionMessage('Đề xuất chi quỹ đã được gửi để Ban Chủ nhiệm phê duyệt.')
         setShowExpenseModal(false)
         fetchData()
       } else {
@@ -390,11 +512,15 @@ export default function FinanceView() {
     }
   }
 
-  // Approve Expense with segregation of duties check
+  // Approve Expense with segregation of duties check (BCN only)
   const handleApproveExpense = async (expense: ExpenseRequest) => {
+    if (!canManageFinance) {
+      alert('Chỉ Ban Chủ nhiệm mới có quyền phê duyệt chi quỹ.')
+      return
+    }
     try {
       const approverId = currentUser?.id || '22073125'
-      const approverName = currentUser?.name || 'Nguyễn Trịnh Minh Trang'
+      const approverName = currentUser?.name || 'Ban Chủ nhiệm'
 
       if (expense.creatorId === approverId) {
         alert(
@@ -405,13 +531,15 @@ export default function FinanceView() {
 
       const res = await fetch('/api/finance/expenses', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...getFinanceAuthHeaders() },
         body: JSON.stringify({
           action: 'approve',
           expenseId: expense.id,
           approverId,
           approverName,
-          approverRole: 'Ban Chủ nhiệm',
+          approverRole: currentUser?.roleTitle || 'Ban Chủ nhiệm',
+          approverAuthRole: currentUser?.role || '',
+          approverDepartmentCode: currentUser?.departmentCode || '',
         }),
       })
       const json = await res.json()
@@ -428,8 +556,11 @@ export default function FinanceView() {
 
   // Verify Hash Chain
   const handleVerifyLedger = async () => {
+    if (!canViewFinance) return
     try {
-      const res = await fetch('/api/finance/verify-ledger')
+      const res = await fetch('/api/finance/verify-ledger', {
+        headers: getFinanceAuthHeaders(),
+      })
       const json = await res.json()
       setAuditResult(json)
       setShowAuditModal(true)
@@ -438,21 +569,25 @@ export default function FinanceView() {
     }
   }
 
-  // Direct Ledger Adjustment (+ / -)
+  // Direct Ledger Adjustment (+ / -) (BCN only)
   const handleAdjustLedger = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (isSubmittingAction) return
+    if (isSubmittingAction || !canManageFinance) return
     setIsSubmittingAction(true)
     try {
       const res = await fetch('/api/finance/ledger-adjust', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...getFinanceAuthHeaders() },
         body: JSON.stringify({
           ...adjustForm,
           amount: Number(adjustForm.amount),
           actor: currentUser?.name
             ? `${currentUser.name} (${currentUser.roleTitle || 'Ban Chủ nhiệm'})`
             : 'Ban Chủ nhiệm (Điều chỉnh)',
+          actorRole: currentUser?.role || '',
+          actorDepartmentCode: currentUser?.departmentCode || '',
+          actorRoleTitle: currentUser?.roleTitle || '',
+          actorIsCore: Boolean(currentUser?.isCore),
         }),
       })
       const json = await res.json()
@@ -478,20 +613,24 @@ export default function FinanceView() {
     }
   }
 
-  // Full Reset to 0đ clean slate
+  // Full Reset to 0đ clean slate (BCN only)
   const handleResetFinanceData = async () => {
-    if (isSubmittingAction) return
+    if (isSubmittingAction || !canManageFinance) return
     setIsSubmittingAction(true)
     try {
       const res = await fetch('/api/finance/reset', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...getFinanceAuthHeaders() },
         cache: 'no-store',
         body: JSON.stringify({
           confirm: true,
           actor: currentUser?.name
             ? `${currentUser.name} (${currentUser.roleTitle || 'Ban Chủ nhiệm'})`
             : 'Ban Chủ nhiệm',
+          actorRole: currentUser?.role || '',
+          actorDepartmentCode: currentUser?.departmentCode || '',
+          actorRoleTitle: currentUser?.roleTitle || '',
+          actorIsCore: Boolean(currentUser?.isCore),
         }),
       })
       const json = await res.json()
@@ -532,12 +671,12 @@ export default function FinanceView() {
 
   const handleReconcileSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!reconcilingIntent || isSubmittingAction) return
+    if (!reconcilingIntent || isSubmittingAction || !canManageFinance) return
     setIsSubmittingAction(true)
     try {
       const res = await fetch('/api/finance/reconcile', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...getFinanceAuthHeaders() },
         body: JSON.stringify({
           intentId: reconcilingIntent.id,
           adjustedAmount: Number(reconcileForm.adjustedAmount),
@@ -545,6 +684,10 @@ export default function FinanceView() {
           actor: currentUser?.name
             ? `${currentUser.name} (${currentUser.roleTitle || 'Ban Chủ nhiệm'})`
             : 'Ban Chủ nhiệm (Đối soát)',
+          actorRole: currentUser?.role || '',
+          actorDepartmentCode: currentUser?.departmentCode || '',
+          actorRoleTitle: currentUser?.roleTitle || '',
+          actorIsCore: Boolean(currentUser?.isCore),
         }),
       })
       const json = await res.json()
@@ -591,9 +734,9 @@ export default function FinanceView() {
     return () => clearInterval(timer)
   }, [paymentIntents])
 
-  // Cancel & Delete an unpaid/pending/disputed payment intent manually
+  // Cancel & Delete an unpaid/pending/disputed payment intent manually (BCN only)
   const handleDeletePendingIntent = async (intent: PaymentIntentSummary) => {
-    if (deletingIntentId) return
+    if (deletingIntentId || !canManageFinance) return
     setDeletingIntentId(intent.id)
     try {
       const actor = currentUser
@@ -601,7 +744,7 @@ export default function FinanceView() {
         : 'Ban Chủ nhiệm'
       const res = await fetch(
         `/api/finance/payment-intent?id=${encodeURIComponent(intent.id)}&actor=${encodeURIComponent(actor)}`,
-        { method: 'DELETE', cache: 'no-store' }
+        { method: 'DELETE', cache: 'no-store', headers: getFinanceAuthHeaders() }
       )
       const json = await res.json()
       if (res.ok && json.success) {
@@ -824,6 +967,22 @@ export default function FinanceView() {
   // Hash info of last entry for footer
   const lastEntry = ledgerEntries.length > 0 ? ledgerEntries[ledgerEntries.length - 1] : null
 
+  if (!canViewFinance) {
+    return (
+      <div className="bg-white rounded-2xl border border-slate-200/90 p-8 sm:p-12 text-center max-w-lg mx-auto my-12 shadow-sm space-y-4">
+        <div className="w-16 h-16 rounded-2xl bg-amber-50 text-amber-600 border border-amber-200/90 flex items-center justify-center mx-auto shadow-2xs">
+          <Lock className="w-8 h-8 text-amber-600" />
+        </div>
+        <div className="space-y-2">
+          <h2 className="text-xl font-black text-[#061651]">Quyền Hạn Hạn Chế</h2>
+          <p className="text-xs sm:text-sm text-slate-500 leading-relaxed">
+            Chức năng Sổ quỹ &amp; Kiểm toán giao dịch chỉ dành riêng cho <strong>Ban Chủ nhiệm</strong> và <strong>Core Ban Nhân sự</strong>. Các ban khác và thành viên thường không có quyền xem sổ cái hay tạo sự kiện thu quỹ.
+          </p>
+        </div>
+      </div>
+    )
+  }
+
   return (
     <div className="space-y-6 pb-12 font-sans antialiased text-slate-800">
       {/* Action Notification Toast */}
@@ -857,51 +1016,59 @@ export default function FinanceView() {
 
         {/* Action Triggers */}
         <div className="flex flex-wrap items-center gap-2.5 flex-shrink-0 self-start md:self-center">
-          <button
-            type="button"
-            onClick={() => setShowResetModal(true)}
-            className="px-3.5 py-2.5 rounded-xl bg-white hover:bg-rose-50 text-rose-600 border border-rose-200 hover:border-rose-300 font-bold text-xs sm:text-[13px] transition shadow-2xs hover:shadow-xs flex items-center gap-1.5 whitespace-nowrap active:scale-95 cursor-pointer"
-          >
-            <RotateCcw className="w-4 h-4 flex-shrink-0" />
-            <span>Reset dữ liệu</span>
-          </button>
+          {canManageFinance && (
+            <button
+              type="button"
+              onClick={() => setShowResetModal(true)}
+              className="px-3.5 py-2.5 rounded-xl bg-white hover:bg-rose-50 text-rose-600 border border-rose-200 hover:border-rose-300 font-bold text-xs sm:text-[13px] transition shadow-2xs hover:shadow-xs flex items-center gap-1.5 whitespace-nowrap active:scale-95 cursor-pointer"
+            >
+              <RotateCcw className="w-4 h-4 flex-shrink-0" />
+              <span>Reset dữ liệu</span>
+            </button>
+          )}
 
-          <button
-            type="button"
-            onClick={() => {
-              setAdjustForm({
-                direction: 'increase',
-                amount: 100000,
-                reason: '',
-                referenceEntryId: '',
-                memberCode: '',
-                memberName: '',
-              })
-              setShowAdjustModal(true)
-            }}
-            className="px-3.5 py-2.5 rounded-xl bg-white hover:bg-slate-50 text-[#061651] border border-slate-200/90 hover:border-slate-300 font-bold text-xs sm:text-[13px] transition shadow-2xs hover:shadow-xs flex items-center gap-1.5 whitespace-nowrap active:scale-95 cursor-pointer"
-          >
-            <SlidersHorizontal className="w-4 h-4 text-[#16A34A] flex-shrink-0" />
-            <span>Điều chỉnh sổ cái</span>
-          </button>
+          {canManageFinance && (
+            <button
+              type="button"
+              onClick={() => {
+                setAdjustForm({
+                  direction: 'increase',
+                  amount: 100000,
+                  reason: '',
+                  referenceEntryId: '',
+                  memberCode: '',
+                  memberName: '',
+                })
+                setShowAdjustModal(true)
+              }}
+              className="px-3.5 py-2.5 rounded-xl bg-white hover:bg-slate-50 text-[#061651] border border-slate-200/90 hover:border-slate-300 font-bold text-xs sm:text-[13px] transition shadow-2xs hover:shadow-xs flex items-center gap-1.5 whitespace-nowrap active:scale-95 cursor-pointer"
+            >
+              <SlidersHorizontal className="w-4 h-4 text-[#16A34A] flex-shrink-0" />
+              <span>Điều chỉnh sổ cái</span>
+            </button>
+          )}
 
-          <button
-            type="button"
-            onClick={() => setShowExpenseModal(true)}
-            className="px-3.5 py-2.5 rounded-xl bg-white hover:bg-slate-50 text-[#061651] border border-slate-200/90 hover:border-slate-300 font-bold text-xs sm:text-[13px] transition shadow-2xs hover:shadow-xs flex items-center gap-1.5 whitespace-nowrap active:scale-95 cursor-pointer"
-          >
-            <Plus className="w-4 h-4 text-[#D97706] flex-shrink-0" />
-            <span>Đề xuất chi</span>
-          </button>
+          {canCreateCampaign && (
+            <button
+              type="button"
+              onClick={() => setShowExpenseModal(true)}
+              className="px-3.5 py-2.5 rounded-xl bg-white hover:bg-slate-50 text-[#061651] border border-slate-200/90 hover:border-slate-300 font-bold text-xs sm:text-[13px] transition shadow-2xs hover:shadow-xs flex items-center gap-1.5 whitespace-nowrap active:scale-95 cursor-pointer"
+            >
+              <Plus className="w-4 h-4 text-[#D97706] flex-shrink-0" />
+              <span>Đề xuất chi</span>
+            </button>
+          )}
 
-          <button
-            type="button"
-            onClick={() => setShowCreateCampaignModal(true)}
-            className="px-4 py-2.5 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] text-white font-bold text-xs sm:text-[13px] transition shadow-xs hover:shadow flex items-center gap-1.5 whitespace-nowrap active:scale-95 cursor-pointer"
-          >
-            <Plus className="w-4 h-4 stroke-[2.2] flex-shrink-0" />
-            <span>Tạo chiến dịch</span>
-          </button>
+          {canCreateCampaign && (
+            <button
+              type="button"
+              onClick={() => setShowCreateCampaignModal(true)}
+              className="px-4 py-2.5 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] text-white font-bold text-xs sm:text-[13px] transition shadow-xs hover:shadow flex items-center gap-1.5 whitespace-nowrap active:scale-95 cursor-pointer"
+            >
+              <Plus className="w-4 h-4 stroke-[2.2] flex-shrink-0" />
+              <span>{canApproveCampaign ? 'Tạo chiến dịch' : 'Đề xuất tạo chiến dịch'}</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -1150,26 +1317,28 @@ export default function FinanceView() {
                     )}
                   </div>
 
-                  <div className="flex items-center gap-2 flex-shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => handleOpenReconcile(intent)}
-                      className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-2xs whitespace-nowrap cursor-pointer"
-                    >
-                      <Check className="w-3.5 h-3.5" />
-                      <span>Điều chỉnh &amp; Cộng vào sổ cái</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleDeletePendingIntent(intent)}
-                      disabled={deletingIntentId === intent.id}
-                      title="Hủy và xóa mã giao dịch chưa thanh toán này"
-                      className="px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 font-bold text-xs flex items-center justify-center gap-1.5 transition disabled:opacity-50 whitespace-nowrap cursor-pointer"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                      <span>{deletingIntentId === intent.id ? 'Đang xóa...' : 'Xóa'}</span>
-                    </button>
-                  </div>
+                  {canManageFinance && (
+                    <div className="flex items-center gap-2 flex-shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => handleOpenReconcile(intent)}
+                        className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-2xs whitespace-nowrap cursor-pointer"
+                      >
+                        <Check className="w-3.5 h-3.5" />
+                        <span>Điều chỉnh &amp; Cộng vào sổ cái</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeletePendingIntent(intent)}
+                        disabled={deletingIntentId === intent.id}
+                        title="Hủy và xóa mã giao dịch chưa thanh toán này"
+                        className="px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 font-bold text-xs flex items-center justify-center gap-1.5 transition disabled:opacity-50 whitespace-nowrap cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>{deletingIntentId === intent.id ? 'Đang xóa...' : 'Xóa'}</span>
+                      </button>
+                    </div>
+                  )}
                 </div>
               )
             })}
@@ -1747,24 +1916,26 @@ export default function FinanceView() {
                           <p className="text-xs sm:text-[13px] font-medium text-slate-500">
                             Chưa có bút toán nào trong Sổ quỹ CLB (đang khởi tạo ở 0đ).
                           </p>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setAdjustForm({
-                                direction: 'increase',
-                                amount: 1000000,
-                                reason: 'Số dư quỹ CLB đầu kỳ',
-                                referenceEntryId: '',
-                                memberCode: '',
-                                memberName: '',
-                              })
-                              setShowAdjustModal(true)
-                            }}
-                            className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-xs transition cursor-pointer"
-                          >
-                            <SlidersHorizontal className="w-3.5 h-3.5" />
-                            <span>Nhập số dư quỹ CLB hiện tại</span>
-                          </button>
+                          {canManageFinance && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setAdjustForm({
+                                  direction: 'increase',
+                                  amount: 1000000,
+                                  reason: 'Số dư quỹ CLB đầu kỳ',
+                                  referenceEntryId: '',
+                                  memberCode: '',
+                                  memberName: '',
+                                })
+                                setShowAdjustModal(true)
+                              }}
+                              className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-xs transition cursor-pointer"
+                            >
+                              <SlidersHorizontal className="w-3.5 h-3.5" />
+                              <span>Nhập số dư quỹ CLB hiện tại</span>
+                            </button>
+                          )}
                         </div>
                       ) : (
                         <span className="text-xs text-slate-400">
@@ -1916,8 +2087,8 @@ export default function FinanceView() {
             </div>
           </div>
 
-          <div className="flex items-center gap-3 shrink-0 self-end sm:self-auto">
-            {activeTab === 'events' && (
+          <div className="flex items-center gap-2.5 flex-wrap shrink-0 self-end sm:self-auto">
+            {activeTab === 'events' && canCreateCampaign && (
               <button
                 type="button"
                 onClick={() => {
@@ -1937,8 +2108,13 @@ export default function FinanceView() {
                 + Tạo thu phí sự kiện
               </button>
             )}
+            {visibleCampaigns.some((c) => c.approvalStatus === 'pending_bcn') && (
+              <span className="px-3 py-1 rounded-full bg-amber-100 text-amber-800 border border-amber-200/80 text-xs font-bold whitespace-nowrap">
+                {visibleCampaigns.filter((c) => c.approvalStatus === 'pending_bcn').length} chờ BCN duyệt cuối
+              </span>
+            )}
             <span className="px-3 py-1 rounded-full bg-slate-100 text-slate-700 text-xs font-bold whitespace-nowrap">
-              {visibleCampaigns.filter((c) => c.status === 'active').length} chiến dịch hoạt động
+              {visibleCampaigns.filter((c) => c.status === 'active' && (c.approvalStatus || 'approved') === 'approved').length} chiến dịch hoạt động
             </span>
           </div>
         </div>
@@ -1964,14 +2140,23 @@ export default function FinanceView() {
               ).length
               const campIsEvent = isEventCampaign(camp)
               const portalPath = getCampaignPortalUrl(camp)
+              const approval = camp.approvalStatus || 'approved'
+              const isPendingBcn = approval === 'pending_bcn'
+              const isRejected = approval === 'rejected'
               return (
                 <div
                   key={camp.id}
-                  className="p-4 rounded-xl bg-slate-50/70 border border-slate-200/80 hover:border-[#0284C7] hover:bg-white transition-all flex flex-col justify-between"
+                  className={`p-4 rounded-xl border transition-all flex flex-col justify-between ${
+                    isPendingBcn
+                      ? 'bg-amber-50/40 border-amber-200/90 hover:border-amber-300'
+                      : isRejected
+                      ? 'bg-rose-50/30 border-rose-200/80 opacity-85'
+                      : 'bg-slate-50/70 border-slate-200/80 hover:border-[#0284C7] hover:bg-white'
+                  }`}
                 >
                   <div>
                     <div className="flex flex-wrap items-center justify-between gap-1.5">
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex items-center gap-1.5 flex-wrap">
                         <span
                           className={`text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full whitespace-nowrap ${
                             campIsEvent
@@ -1985,43 +2170,100 @@ export default function FinanceView() {
                           {camp.defaultAmount.toLocaleString('vi-VN')}đ
                         </span>
                       </div>
-                      <span className="text-[10px] font-bold text-[#16A34A] bg-[#F0FDF4] px-2.5 py-0.5 rounded-full border border-emerald-200/70 whitespace-nowrap">
-                        Đã đóng: {paidForCamp} / {camp.targetCount}
-                      </span>
+                      {isPendingBcn ? (
+                        <span className="text-[10px] font-bold text-amber-800 bg-amber-100 px-2.5 py-0.5 rounded-full border border-amber-200/80 whitespace-nowrap">
+                          Chờ BCN duyệt cuối
+                        </span>
+                      ) : isRejected ? (
+                        <span className="text-[10px] font-bold text-rose-700 bg-rose-100 px-2.5 py-0.5 rounded-full border border-rose-200/80 whitespace-nowrap">
+                          Đã từ chối
+                        </span>
+                      ) : (
+                        <span className="text-[10px] font-bold text-[#16A34A] bg-[#F0FDF4] px-2.5 py-0.5 rounded-full border border-emerald-200/70 whitespace-nowrap">
+                          Đã đóng: {paidForCamp} / {camp.targetCount}
+                        </span>
+                      )}
                     </div>
                     <h4 className="font-bold text-[#061651] text-sm mt-2.5">{camp.title}</h4>
                     <p className="text-xs text-[#64748B] mt-1 line-clamp-2">{camp.description}</p>
-                    <div className="mt-1.5 text-[11px] font-mono text-slate-400 truncate">
+                    <div className="mt-1.5 text-[11px] text-slate-500">
+                      Người tạo: <strong className="text-slate-700">{camp.createdBy}</strong>
+                      {camp.approvedBy && !isPendingBcn && !isRejected && (
+                        <span> • Duyệt bởi: {camp.approvedBy}</span>
+                      )}
+                    </div>
+                    {isRejected && camp.rejectionReason && (
+                      <div className="mt-1 text-[11px] text-rose-600 font-medium">
+                        Lý do: {camp.rejectionReason}
+                      </div>
+                    )}
+                    <div className="mt-1 text-[11px] font-mono text-slate-400 truncate">
                       {portalPath}
                     </div>
                   </div>
 
-                  <div className="mt-4 pt-3 border-t border-slate-200/60 flex items-center justify-between gap-2 text-xs">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const fullUrl =
-                          typeof window !== 'undefined'
-                            ? `${window.location.origin}${portalPath}`
-                            : portalPath
-                        void navigator.clipboard?.writeText(fullUrl)
-                        setActionMessage(`Đã sao chép link thanh toán "${camp.title}": ${fullUrl}`)
-                      }}
-                      className="text-slate-600 hover:text-[#0284C7] font-bold flex items-center gap-1 whitespace-nowrap cursor-pointer"
-                    >
-                      <Copy className="w-3.5 h-3.5" />
-                      <span>Copy link</span>
-                    </button>
-                    <a
-                      href={portalPath}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="font-bold text-[#0284C7] hover:underline flex items-center gap-1 whitespace-nowrap"
-                    >
-                      <span>Mở cổng đóng quỹ</span>
-                      <ExternalLink className="w-3.5 h-3.5" />
-                    </a>
-                  </div>
+                  {isPendingBcn ? (
+                    <div className="mt-4 pt-3 border-t border-amber-200/70 flex items-center justify-between gap-2 text-xs">
+                      {canApproveCampaign ? (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => handleRejectCampaign(camp)}
+                            disabled={isSubmittingAction}
+                            className="px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold flex items-center gap-1 whitespace-nowrap cursor-pointer disabled:opacity-50"
+                          >
+                            <XCircle className="w-3.5 h-3.5" />
+                            <span>Từ chối</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleApproveCampaign(camp)}
+                            disabled={isSubmittingAction}
+                            className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold flex items-center gap-1 shadow-2xs whitespace-nowrap cursor-pointer disabled:opacity-50"
+                          >
+                            <Check className="w-3.5 h-3.5" />
+                            <span>Duyệt mở cổng</span>
+                          </button>
+                        </>
+                      ) : (
+                        <span className="text-[11px] font-semibold text-amber-700 flex items-center gap-1.5">
+                          <Clock className="w-3.5 h-3.5 shrink-0" />
+                          <span>Đang chờ Ban Chủ nhiệm phê duyệt cuối để mở cổng thu</span>
+                        </span>
+                      )}
+                    </div>
+                  ) : isRejected ? (
+                    <div className="mt-4 pt-3 border-t border-rose-200/70 text-[11px] text-rose-600 font-semibold">
+                      Chiến dịch không được phê duyệt mở thu.
+                    </div>
+                  ) : (
+                    <div className="mt-4 pt-3 border-t border-slate-200/60 flex items-center justify-between gap-2 text-xs">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const fullUrl =
+                            typeof window !== 'undefined'
+                              ? `${window.location.origin}${portalPath}`
+                              : portalPath
+                          void navigator.clipboard?.writeText(fullUrl)
+                          setActionMessage(`Đã sao chép link thanh toán "${camp.title}": ${fullUrl}`)
+                        }}
+                        className="text-slate-600 hover:text-[#0284C7] font-bold flex items-center gap-1 whitespace-nowrap cursor-pointer"
+                      >
+                        <Copy className="w-3.5 h-3.5" />
+                        <span>Copy link</span>
+                      </button>
+                      <a
+                        href={portalPath}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="font-bold text-[#0284C7] hover:underline flex items-center gap-1 whitespace-nowrap"
+                      >
+                        <span>Mở cổng đóng quỹ</span>
+                        <ExternalLink className="w-3.5 h-3.5" />
+                      </a>
+                    </div>
+                  )}
                 </div>
               )
             })}
@@ -2196,37 +2438,37 @@ export default function FinanceView() {
                 <span className="font-semibold text-slate-800 whitespace-nowrap">Ban Chủ nhiệm</span>
               </div>
               <span className="px-2.5 py-1 rounded-lg bg-[#F0F9FF] text-[#0284C7] border border-sky-200/70 font-bold text-[11px] whitespace-nowrap shrink-0">
-                Xem báo cáo
+                Xem &amp; Duyệt cuối
               </span>
             </div>
 
             <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-slate-50/90 border border-slate-100">
               <div className="flex items-center gap-2 min-w-0">
                 <span className="text-blue-500 shrink-0">👥</span>
-                <span className="font-semibold text-slate-800 whitespace-nowrap">Ban Nhân sự</span>
+                <span className="font-semibold text-slate-800 whitespace-nowrap">Core Ban Nhân sự</span>
               </div>
               <span className="px-2.5 py-1 rounded-lg bg-[#F0F9FF] text-[#0284C7] border border-sky-200/70 font-bold text-[11px] whitespace-nowrap shrink-0">
-                Xem sổ quỹ
+                Xem &amp; Tạo sự kiện thu quỹ
               </span>
             </div>
 
             <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-slate-50/90 border border-slate-100">
               <div className="flex items-center gap-2 min-w-0">
                 <span className="text-purple-500 shrink-0">📋</span>
-                <span className="font-semibold text-slate-800 whitespace-nowrap">Nhân sự ủy quyền</span>
+                <span className="font-semibold text-slate-800 whitespace-nowrap">Thành viên Ban Nhân sự</span>
               </div>
-              <span className="px-2.5 py-1 rounded-lg bg-[#FAF5FF] text-[#9333EA] border border-purple-200/70 font-bold text-[11px] whitespace-nowrap shrink-0">
-                Theo phạm vi
+              <span className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600 border border-slate-200/70 font-semibold text-[11px] whitespace-nowrap shrink-0">
+                Không xem sổ quỹ
               </span>
             </div>
 
             <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-slate-50/90 border border-slate-100">
               <div className="flex items-center gap-2 min-w-0">
                 <span className="text-slate-400 shrink-0">👤</span>
-                <span className="font-semibold text-slate-800 whitespace-nowrap">Thành viên</span>
+                <span className="font-semibold text-slate-800 whitespace-nowrap">Các ban khác &amp; TV</span>
               </div>
               <span className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600 border border-slate-200/70 font-semibold text-[11px] whitespace-nowrap shrink-0">
-                Chỉ xem khoản của mình
+                Không có quyền xem
               </span>
             </div>
           </div>
@@ -2271,16 +2513,22 @@ export default function FinanceView() {
                     <div className="text-slate-500 text-[11px]">
                       Người tạo: {exp.creatorName} • Chi cho: {exp.recipient}
                     </div>
-                    <div className="pt-1 flex items-center justify-end">
-                      <button
-                        type="button"
-                        onClick={() => handleApproveExpense(exp)}
-                        className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] flex items-center gap-1 whitespace-nowrap cursor-pointer"
-                      >
-                        <Check className="w-3.5 h-3.5" />
-                        <span>Duyệt chi</span>
-                      </button>
-                    </div>
+                    {canManageFinance ? (
+                      <div className="pt-1 flex items-center justify-end">
+                        <button
+                          type="button"
+                          onClick={() => handleApproveExpense(exp)}
+                          className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] flex items-center gap-1 whitespace-nowrap cursor-pointer"
+                        >
+                          <Check className="w-3.5 h-3.5" />
+                          <span>Duyệt chi</span>
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="pt-1 text-[11px] font-semibold text-amber-700">
+                        Chờ Ban Chủ nhiệm phê duyệt cuối
+                      </div>
+                    )}
                   </div>
                 ))
             )}
@@ -2291,15 +2539,20 @@ export default function FinanceView() {
       {/* ======================================================== */}
       {/* MODAL: CREATE CAMPAIGN                                   */}
       {/* ======================================================== */}
-      {showCreateCampaignModal && (
+      {showCreateCampaignModal && canCreateCampaign && (
         <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-slate-200">
             <h3 className="text-lg font-bold text-[#0B1B55] mb-1">
               Tạo chiến dịch đóng quỹ / thu phí sự kiện
             </h3>
-            <p className="text-xs text-slate-500 mb-4">
+            <p className="text-xs text-slate-500 mb-3">
               Hệ thống tự tạo đường dẫn thanh toán riêng và đối soát SePay độc lập theo từng chiến dịch/sự kiện.
             </p>
+            {!canApproveCampaign && (
+              <div className="mb-3 p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-semibold">
+                Lưu ý: Chiến dịch / sự kiện thu quỹ do Core Ban Nhân sự tạo sẽ gửi về <strong>Ban Chủ nhiệm duyệt cuối</strong> trước khi mở cổng VietQR thanh toán.
+              </div>
+            )}
             <form onSubmit={handleCreateCampaign} className="space-y-4 text-xs">
               <div>
                 <label className="block font-bold text-slate-700 mb-1">Loại khoản thu</label>
@@ -2477,7 +2730,11 @@ export default function FinanceView() {
                   disabled={isSubmittingAction}
                   className="px-4 py-2 rounded-xl bg-[#078FE0] hover:bg-blue-600 text-white font-bold disabled:opacity-50"
                 >
-                  {isSubmittingAction ? 'Đang tạo...' : 'Tạo chiến dịch'}
+                  {isSubmittingAction
+                    ? 'Đang tạo...'
+                    : canApproveCampaign
+                    ? 'Tạo chiến dịch'
+                    : 'Gửi BCN duyệt cuối'}
                 </button>
               </div>
             </form>

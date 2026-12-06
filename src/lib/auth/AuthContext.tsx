@@ -3,8 +3,13 @@
 import React, { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react'
 import type { UserRole, DepartmentCode } from '@/types/database'
 import {
+  isUserBCN,
+  isUserCoreBanNhanSu,
+  canUserApproveFinanceCampaign,
+  canUserCreateFinanceCampaign,
   canUserManageAccounts,
   canUserScoreMember,
+  canUserViewFinance,
   getAllowedScoringMembers,
   isUserCoreTeam,
   canUserAddOrProposeScore,
@@ -174,8 +179,12 @@ export interface AuthContextType {
   isDeptHead: boolean
   isMember: boolean
   isCoreTeam: boolean
+  isCoreBanNhanSu: boolean
   canManageAccounts: boolean
   canAddOrProposeScore: boolean
+  canViewFinance: boolean
+  canCreateFinanceCampaign: boolean
+  canApproveFinanceCampaign: boolean
   canScoreMember: (targetMember: { department_code?: string; department_slug?: string; full_name?: string } | null) => { allowed: boolean; reason?: string }
   getAllowedMembers: (members: RosterMember[]) => RosterMember[]
 }
@@ -1786,11 +1795,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setCurrentUser(null)
   }
 
-  const isBCN =
-    currentUser?.role === 'bcn' ||
-    currentUser?.role === 'admin' ||
-    (currentUser?.departmentCode === 'B04' && currentUser?.role !== 'member') ||
-    false
+  const isBCN = isUserBCN(currentUser)
   const isHR =
     currentUser?.role === 'hr' ||
     (currentUser?.departmentCode === 'B03' &&
@@ -1808,8 +1813,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     (!hasLeadershipRole && Boolean(currentUser?.roleTitle?.includes('Thành viên'))) ||
     false
   const isCoreTeam = isUserCoreTeam(currentUser, cloudMembersRef.current)
+  const isCoreBanNhanSu = isUserCoreBanNhanSu(currentUser, cloudMembersRef.current)
   const canManageAccounts = canUserManageAccounts(currentUser)
   const canAddOrProposeScore = Boolean(canUserAddOrProposeScore(currentUser))
+  const canViewFinance = canUserViewFinance(currentUser, cloudMembersRef.current)
+  const canCreateFinanceCampaign = canUserCreateFinanceCampaign(currentUser, cloudMembersRef.current)
+  const canApproveFinanceCampaign = canUserApproveFinanceCampaign(currentUser)
 
   const canScoreMember = useCallback(
     (targetMember: { department_code?: string; department_slug?: string; full_name?: string } | null) => {
@@ -1850,8 +1859,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         isDeptHead,
         isMember,
         isCoreTeam,
+        isCoreBanNhanSu,
         canManageAccounts,
         canAddOrProposeScore,
+        canViewFinance,
+        canCreateFinanceCampaign,
+        canApproveFinanceCampaign,
         canScoreMember,
         getAllowedMembers,
       }}

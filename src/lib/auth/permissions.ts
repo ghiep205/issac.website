@@ -6,7 +6,7 @@
 import type { AuthUser } from './AuthContext'
 import type { RosterMember } from '@/lib/clubData'
 
-function isUserBCN(user: AuthUser | null | undefined): boolean {
+export function isUserBCN(user: AuthUser | null | undefined): boolean {
   if (!user) return false
   return (
     user.role === 'bcn' ||
@@ -16,7 +16,7 @@ function isUserBCN(user: AuthUser | null | undefined): boolean {
   )
 }
 
-function isUserBanNhanSu(user: AuthUser | null | undefined): boolean {
+export function isUserBanNhanSu(user: AuthUser | null | undefined): boolean {
   if (!user) return false
   return (
     user.role === 'hr' ||
@@ -24,6 +24,57 @@ function isUserBanNhanSu(user: AuthUser | null | undefined): boolean {
     Boolean(user.roleTitle && user.roleTitle.toLowerCase().includes('nhân sự')) ||
     Boolean(user.departmentName && user.departmentName.toLowerCase().includes('nhân sự'))
   )
+}
+
+/**
+ * Core Ban Nhân sự:
+ * - Cán bộ Ban Nhân sự (role === 'hr', hoặc Trưởng/Phó ban Nhân sự)
+ * - Hoặc thành viên Ban Nhân sự (B03) được phân định nòng cốt chính thức (is_core === true trong danh sách CLB)
+ * Thành viên thường của Ban Nhân sự (is_core === false) KHÔNG thuộc Core Ban Nhân sự.
+ */
+export function isUserCoreBanNhanSu(
+  user: AuthUser | null | undefined,
+  membersList?: RosterMember[]
+): boolean {
+  if (!user || isUserBCN(user) || !isUserBanNhanSu(user)) return false
+  if (user.role === 'hr' || user.role === 'dept_head') {
+    return true
+  }
+  return isUserCoreTeam(user, membersList)
+}
+
+/**
+ * Quyền xem Sổ cái & Quỹ CLB:
+ * DUY NHẤT Ban Chủ nhiệm (BCN) và Core Ban Nhân sự được xem.
+ * Các ban khác (Truyền thông, Tư vấn, kể cả Trưởng/Phó ban) và thành viên thường KHÔNG có quyền xem.
+ */
+export function canUserViewFinance(
+  user: AuthUser | null | undefined,
+  membersList?: RosterMember[]
+): boolean {
+  if (!user) return false
+  return isUserBCN(user) || isUserCoreBanNhanSu(user, membersList)
+}
+
+/**
+ * Quyền tạo sự kiện thu quỹ / chiến dịch thu quỹ:
+ * DUY NHẤT Ban Chủ nhiệm và Core Ban Nhân sự được phép tạo.
+ * (Core Ban Nhân sự tạo xong phải chờ Ban Chủ nhiệm duyệt cuối).
+ */
+export function canUserCreateFinanceCampaign(
+  user: AuthUser | null | undefined,
+  membersList?: RosterMember[]
+): boolean {
+  if (!user) return false
+  return isUserBCN(user) || isUserCoreBanNhanSu(user, membersList)
+}
+
+/**
+ * Quyền duyệt cuối các sự kiện / chiến dịch thu quỹ và điều chỉnh trực tiếp sổ cái:
+ * DUY NHẤT Ban Chủ nhiệm (BCN).
+ */
+export function canUserApproveFinanceCampaign(user: AuthUser | null | undefined): boolean {
+  return isUserBCN(user)
 }
 
 /**

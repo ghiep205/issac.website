@@ -26,7 +26,17 @@ export async function POST(request: Request) {
       )
     }
 
-    if (campaign.status === 'closed' || campaign.isFrozen) {
+    if (campaign.approvalStatus === 'pending_bcn' || campaign.status === 'draft') {
+      return NextResponse.json(
+        {
+          success: false,
+          error: 'Chiến dịch / sự kiện thu quỹ này đang chờ Ban Chủ nhiệm phê duyệt cuối, chưa mở cổng thanh toán.',
+        },
+        { status: 400 }
+      )
+    }
+
+    if (campaign.approvalStatus === 'rejected' || campaign.status === 'closed' || campaign.isFrozen) {
       return NextResponse.json(
         { success: false, error: 'Chiến dịch thu quỹ này hiện đang tạm dừng hoặc đã kết thúc.' },
         { status: 400 }

@@ -18,7 +18,11 @@ import { SurveyView } from '@/components/views/SurveyView'
 import { ScheduleView } from '@/components/views/ScheduleView'
 import { useClub } from '@/lib/context/ClubContext'
 import { useAuth } from '@/lib/auth/AuthContext'
-import { canUserManageAccounts, isUserCoreTeam } from '@/lib/auth/permissions'
+import {
+  canUserManageAccounts,
+  canUserViewFinance,
+  isUserCoreTeam,
+} from '@/lib/auth/permissions'
 import type { RosterMember } from '@/lib/clubData'
 
 export default function AppHome() {
@@ -28,6 +32,7 @@ export default function AppHome() {
 
   const isAccountManager = isBCN || canUserManageAccounts(currentUser)
   const isCoreUser = isUserCoreTeam(currentUser, members)
+  const canAccessFinance = canUserViewFinance(currentUser, members)
 
   const [activeTab, setActiveTab] = useState<ActiveNavTab>('dashboard')
   const [selectedMember, setSelectedMember] = useState<RosterMember | null>(null)
@@ -62,6 +67,13 @@ export default function AppHome() {
     }
   }, [activeTab, isCoreUser])
 
+  // Quyền hạn: Chỉ Ban Chủ nhiệm và Core Ban Nhân sự mới được xem tab finance
+  useEffect(() => {
+    if (activeTab === 'finance' && !canAccessFinance) {
+      setActiveTab('dashboard')
+    }
+  }, [activeTab, canAccessFinance])
+
   // Đọc tab từ URL param hoặc khởi tạo
   useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -78,6 +90,7 @@ export default function AppHome() {
           'history',
           'rules',
           'stats',
+          'finance',
           'accounts',
           'settings',
         ].includes(tabParam)
@@ -86,12 +99,14 @@ export default function AppHome() {
           setActiveTab('dashboard')
         } else if (tabParam === 'core-survey' && !isCoreUser) {
           setActiveTab('dashboard')
+        } else if (tabParam === 'finance' && !canAccessFinance) {
+          setActiveTab('dashboard')
         } else {
           setActiveTab(tabParam)
         }
       }
     }
-  }, [isAccountManager, isCoreUser])
+  }, [isAccountManager, isCoreUser, canAccessFinance])
 
 
   if (!isAuthChecked) {
@@ -214,7 +229,7 @@ export default function AppHome() {
             <RulesView />
           ) : activeTab === 'stats' ? (
             <StatsView onSelectMember={handleSelectMember} />
-          ) : activeTab === 'finance' ? (
+          ) : activeTab === 'finance' && canAccessFinance ? (
             <FinanceView />
           ) : activeTab === 'accounts' && isAccountManager ? (
             <AccountsView />

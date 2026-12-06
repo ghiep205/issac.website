@@ -184,7 +184,9 @@ export function buildCampaignTrackingSummary(params: {
 
   const scopedCampaigns =
     activeTab === 'events' ? campaigns.filter(isEventCampaign) : campaigns
-  const activeScopedCampaigns = scopedCampaigns.filter((c) => c.status === 'active')
+  const activeScopedCampaigns = scopedCampaigns.filter(
+    (c) => c.status === 'active' && (c.approvalStatus || 'approved') === 'approved'
+  )
   const targetCampaigns = selectedCampaign
     ? [selectedCampaign]
     : activeScopedCampaigns.length > 0

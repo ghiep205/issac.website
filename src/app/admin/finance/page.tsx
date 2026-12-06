@@ -6,12 +6,16 @@ import { Header } from '@/components/layout/Header'
 import { Sidebar, type ActiveNavTab } from '@/components/layout/Sidebar'
 import FinanceView from '@/components/views/FinanceView'
 import { useAuth } from '@/lib/auth/AuthContext'
+import { canUserViewFinance } from '@/lib/auth/permissions'
 import { useClub } from '@/lib/context/ClubContext'
+import { Lock } from 'lucide-react'
 
 export default function AdminFinancePage() {
   const router = useRouter()
   const { currentUser, isAuthChecked } = useAuth()
-  const { proposals, disputes, activeEvent } = useClub()
+  const { members, proposals, disputes, activeEvent } = useClub()
+
+  const canAccessFinance = canUserViewFinance(currentUser, members)
 
   const [activeTab, setActiveTab] = useState<ActiveNavTab>('finance')
   const [globalSearch, setGlobalSearch] = useState<string>('')
@@ -37,10 +41,10 @@ export default function AdminFinancePage() {
   ).length
 
   const handleSelectTab = (tab: ActiveNavTab) => {
-    if (tab === 'finance') {
+    if (tab === 'finance' && canAccessFinance) {
       setActiveTab('finance')
     } else {
-      router.push('/')
+      router.push(`/?tab=${tab}`)
     }
   }
 
@@ -64,7 +68,30 @@ export default function AdminFinancePage() {
         />
 
         <main className="flex-1 overflow-y-auto py-4 sm:py-8 px-3 sm:px-6 md:px-10 lg:px-16 xl:px-20">
-          <FinanceView />
+          {canAccessFinance ? (
+            <FinanceView />
+          ) : (
+            <div className="bg-white rounded-2xl border border-slate-200/90 p-8 sm:p-12 text-center max-w-lg mx-auto my-12 shadow-sm space-y-4">
+              <div className="w-16 h-16 rounded-2xl bg-amber-50 text-amber-600 border border-amber-200/90 flex items-center justify-center mx-auto shadow-2xs">
+                <Lock className="w-8 h-8 text-amber-600" />
+              </div>
+              <div className="space-y-2">
+                <h2 className="text-xl font-black text-[#061651]">
+                  Không có quyền truy cập Sổ cái &amp; Quỹ
+                </h2>
+                <p className="text-xs sm:text-sm text-slate-500 leading-relaxed">
+                  Chức năng Sổ quỹ &amp; Kiểm toán giao dịch chỉ dành cho Ban Chủ nhiệm và Core Ban Nhân sự. Các ban khác chỉ thực hiện đóng quỹ qua cổng VietQR của chiến dịch.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => router.replace('/')}
+                className="px-4 py-2 bg-[#0284C7] hover:bg-[#0369A1] text-white rounded-xl text-xs font-bold cursor-pointer transition-colors"
+              >
+                Về Trang chủ
+              </button>
+            </div>
+          )}
         </main>
       </div>
     </div>
