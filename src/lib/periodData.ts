@@ -205,6 +205,108 @@ export function createMonthlyPeriodItem(
 }
 
 /**
+ * Lấy tháng & năm hiện tại theo múi giờ Việt Nam (Asia/Ho_Chi_Minh).
+ */
+export function getVietnamCurrentMonthYear(now: Date = new Date()): { month: number; year: number } {
+  try {
+    const parts = new Intl.DateTimeFormat('en-US', {
+      timeZone: 'Asia/Ho_Chi_Minh',
+      year: 'numeric',
+      month: 'numeric',
+    }).formatToParts(now)
+    const month = Number(parts.find((p) => p.type === 'month')?.value)
+    const year = Number(parts.find((p) => p.type === 'year')?.value)
+    if (Number.isFinite(month) && month >= 1 && month <= 12 && Number.isFinite(year) && year >= 2020) {
+      return { month, year }
+    }
+  } catch {}
+  return { month: now.getMonth() + 1, year: now.getFullYear() }
+}
+
+function getPeriodSortWeight(period: PeriodItem): { scopeOrder: number; numericOrder: number } {
+  const scopeOrder = period.scope === 'month' ? 0 : period.scope === 'quarter' ? 1 : 2
+  const monthMatch = /^month-(\d{4})-(\d{2})$/.exec(period.id || '')
+  if (monthMatch) {
+    return { scopeOrder, numericOrder: Number(monthMatch[1]) * 100 + Number(monthMatch[2]) }
+  }
+  const quarterMatch = /^quarter-(\d{4})-q(\d)$/.exec(period.id || '')
+  if (quarterMatch) {
+    return { scopeOrder, numericOrder: Number(quarterMatch[1]) * 10 + Number(quarterMatch[2]) }
+  }
+  const yearMatch = /^year-(\d{4})-(\d{4})$/.exec(period.id || '')
+  if (yearMatch) {
+    return { scopeOrder, numericOrder: Number(yearMatch[1]) }
+  }
+  return { scopeOrder, numericOrder: 0 }
+}
+
+/**
+ * Sắp xếp chu kỳ theo thứ tự phạm vi (Tháng -> Quý -> Năm), mới nhất lên đầu mỗi nhóm.
+ */
+export function sortPeriodsChronologically(list: PeriodItem[]): PeriodItem[] {
+  return [...list].sort((a, b) => {
+    const wa = getPeriodSortWeight(a)
+    const wb = getPeriodSortWeight(b)
+    if (wa.scopeOrder !== wb.scopeOrder) return wa.scopeOrder - wb.scopeOrder
+    if (wa.numericOrder !== wb.numericOrder) return wb.numericOrder - wa.numericOrder
+    return String(b.id || '').localeCompare(String(a.id || ''))
+  })
+}
+
+/**
+ * Hợp nhất danh sách chu kỳ giữa client và server:
+ * - Xóa `lockedAt` / `lockedBy` khi chu kỳ được mở khóa lại (`status !== 'locked'`)
+ * - Đảm bảo trong mỗi scope chỉ có tối đa 1 chu kỳ `isCurrent: true` nếu dữ liệu mới có chỉ định
+ * - Lọc bỏ ID đã xóa (tombstones) và sắp xếp mới nhất lên đầu
+ */
+export function mergePeriodsWithTombstones(
+  existingPeriods: PeriodItem[],
+  incomingPeriods: PeriodItem[] | undefined,
+  deletedIds: Iterable<string> = []
+): PeriodItem[] {
+  const deletedSet = new Set(deletedIds)
+  const periodMap = new Map<string, PeriodItem>()
+
+  for (const p of existingPeriods) {
+    if (p?.id && !deletedSet.has(p.id)) {
+      periodMap.set(p.id, { ...p })
+    }
+  }
+
+  if (Array.isArray(incomingPeriods)) {
+    // Nếu incoming có đánh dấu isCurrent trong một scope, hạ cờ isCurrent của các chu kỳ cùng scope trên server
+    const scopesWithIncomingCurrent = new Set(
+      incomingPeriods
+        .filter((p) => p?.id && !deletedSet.has(p.id) && p.isCurrent)
+        .map((p) => p.scope)
+    )
+    if (scopesWithIncomingCurrent.size > 0) {
+      for (const [id, existing] of periodMap.entries()) {
+        if (scopesWithIncomingCurrent.has(existing.scope)) {
+          periodMap.set(id, { ...existing, isCurrent: false })
+        }
+      }
+    }
+
+    for (const p of incomingPeriods) {
+      if (!p?.id || deletedSet.has(p.id)) continue
+      const prev = periodMap.get(p.id)
+      const merged: PeriodItem = { ...(prev || {}), ...p }
+      if (merged.status !== 'locked') {
+        delete merged.lockedAt
+        delete merged.lockedBy
+        if (merged.isFinalized === undefined || p.status === 'active') {
+          merged.isFinalized = false
+        }
+      }
+      periodMap.set(p.id, merged)
+    }
+  }
+
+  return sortPeriodsChronologically(Array.from(periodMap.values()))
+}
+
+/**
  * Kiểm tra xem một chu kỳ có đang bị khóa sổ bởi BCN hay không
  */
 export function isPeriodLocked(periodId: string, periods: PeriodItem[] = AVAILABLE_PERIODS): boolean {
@@ -531,13 +633,28 @@ export function calculatePeriodLeaderboard(
     return buildRankedResult(list, currentPeriod?.name || 'Tháng 10/2026', true)
   }
 
-  // 3. Chu kỳ Quý 4/2026 (Tháng 10 - 12)
+  // Helper kiểm tra tháng có tồn tại hoặc có dữ liệu không
+  const hasMonthInSystem = (mId: string) =>
+    periods.some((p) => p.id === mId) ||
+    proposalDeltasByPeriod.has(mId) ||
+    Boolean(customPeriodDeltas[mId] && Object.keys(customPeriodDeltas[mId]).length > 0)
+
+  // 3. Chu kỳ Quý 4/2026 (Tháng 10 - 12, tự động gồm cả T12 nếu đã khởi tạo)
   if (periodId === 'quarter-2026-q4') {
+    const q4Months = ['month-2026-10', 'month-2026-11']
+    if (hasMonthInSystem('month-2026-12')) {
+      q4Months.push('month-2026-12')
+    }
+    const monthCount = q4Months.length || 1
     const list = activeMembers.map((m) => {
-      const deltaOct = getMemberDeltaForPeriod(m.member_code, 'month-2026-10')
-      const deltaNov = getMemberDeltaForPeriod(m.member_code, 'month-2026-11')
-      const totalQuarterEarned = deltaOct + deltaNov
-      const avgScore = Math.max(0, Math.min(100, Math.round(STANDARD_MONTHLY_BASELINE + totalQuarterEarned / 2)))
+      const totalQuarterEarned = q4Months.reduce(
+        (sum, mId) => sum + getMemberDeltaForPeriod(m.member_code, mId),
+        0
+      )
+      const avgScore = Math.max(
+        0,
+        Math.min(100, Math.round(STANDARD_MONTHLY_BASELINE + totalQuarterEarned / monthCount))
+      )
       return {
         member: m,
         baseScore: STANDARD_MONTHLY_BASELINE,
@@ -551,17 +668,39 @@ export function calculatePeriodLeaderboard(
       isLocked
     ).map((item) => ({
       ...item,
-      note: `Tổng tích lũy Quý 4: +${item.earnedDelta}đ`,
+      note: `Tổng tích lũy Quý 4: ${item.earnedDelta >= 0 ? `+${item.earnedDelta}` : item.earnedDelta}đ`,
     }))
   }
 
-  // 4. Chu kỳ Cả Năm / Nhiệm kỳ 2026-2027 (Tích lũy thực tế T10 + T11)
+  // 4. Chu kỳ Cả Năm / Nhiệm kỳ 2026-2027 (Tự động cộng dồn mọi tháng đã mở trong năm học)
   if (periodId === 'year-2026-2027') {
+    const academicMonths = [
+      'month-2026-08',
+      'month-2026-09',
+      'month-2026-10',
+      'month-2026-11',
+      'month-2026-12',
+      'month-2027-01',
+      'month-2027-02',
+      'month-2027-03',
+      'month-2027-04',
+      'month-2027-05',
+      'month-2027-06',
+      'month-2027-07',
+    ]
+    const activeAcademicMonths = academicMonths.filter(
+      (mId) => mId === 'month-2026-10' || mId === 'month-2026-11' || hasMonthInSystem(mId)
+    )
+    const monthCount = activeAcademicMonths.length || 1
     const list = activeMembers.map((m) => {
-      const deltaOct = getMemberDeltaForPeriod(m.member_code, 'month-2026-10')
-      const deltaNov = getMemberDeltaForPeriod(m.member_code, 'month-2026-11')
-      const totalYearNet = deltaOct + deltaNov
-      const avgYearScore = Math.max(0, Math.min(100, Math.round(STANDARD_MONTHLY_BASELINE + totalYearNet / 2)))
+      const totalYearNet = activeAcademicMonths.reduce(
+        (sum, mId) => sum + getMemberDeltaForPeriod(m.member_code, mId),
+        0
+      )
+      const avgYearScore = Math.max(
+        0,
+        Math.min(100, Math.round(STANDARD_MONTHLY_BASELINE + totalYearNet / monthCount))
+      )
       return {
         member: m,
         baseScore: STANDARD_MONTHLY_BASELINE,
@@ -571,12 +710,12 @@ export function calculatePeriodLeaderboard(
     })
     return buildRankedResult(list, 'Nhiệm kỳ 2026 - 2027 (Cả năm)', isLocked).map((item) => ({
       ...item,
-      note: `Tổng điểm cống hiến: +${item.earnedDelta}đ`,
+      note: `Tổng điểm cống hiến: ${item.earnedDelta >= 0 ? `+${item.earnedDelta}` : item.earnedDelta}đ`,
     }))
   }
 
   // 5. Chu kỳ đang mở (active/current): phản ánh trực tiếp điểm số thực tế từ sổ cái
-  if (!isLocked && (currentPeriod?.isCurrent || periodId.startsWith('month-2026') || periodId.startsWith('quarter-2026'))) {
+  if (!isLocked && (currentPeriod?.isCurrent || periodId.startsWith('month-') || periodId.startsWith('quarter-'))) {
     const list = activeMembers.map((m) => {
       const delta = getMemberDeltaForPeriod(m.member_code, periodId)
       const finalScore = Math.max(0, Math.min(100, STANDARD_MONTHLY_BASELINE + delta))

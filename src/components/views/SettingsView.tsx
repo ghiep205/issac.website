@@ -29,7 +29,11 @@ import {
   Search,
   Filter,
 } from 'lucide-react'
-import type { PeriodItem } from '@/lib/periodData'
+import {
+  getVietnamCurrentMonthYear,
+  sortPeriodsChronologically,
+  type PeriodItem,
+} from '@/lib/periodData'
 import type { MeetingEvent } from '@/lib/context/ClubContext'
 
 export function SettingsView() {
@@ -37,6 +41,8 @@ export function SettingsView() {
   const { isBCN, currentUser } = useAuth()
   const {
     periods,
+    currentActivePeriodId,
+    setCurrentActivePeriodId,
     createMonthPeriod,
     updateMonthPeriod,
     deleteMonthPeriod,
@@ -87,13 +93,20 @@ export function SettingsView() {
     }, 2800)
   }
 
-  // Form tạo tháng mới theo thời gian thực
-  const [selectedMonth, setSelectedMonth] = useState<number>(10)
-  const [selectedYear, setSelectedYear] = useState<number>(2026)
-  const [customName, setCustomName] = useState<string>('Tháng 10/2026')
+  // Form tạo tháng mới theo thời gian thực (mặc định đúng tháng/năm hiện tại ở Việt Nam)
+  const vnNow = getVietnamCurrentMonthYear()
+  const nextCalMonth = vnNow.month === 12 ? 1 : vnNow.month + 1
+  const nextCalYear = vnNow.month === 12 ? vnNow.year + 1 : vnNow.year
+  const initialMonthStr = String(vnNow.month).padStart(2, '0')
+  const [selectedMonth, setSelectedMonth] = useState<number>(vnNow.month)
+  const [selectedYear, setSelectedYear] = useState<number>(vnNow.year)
+  const [customName, setCustomName] = useState<string>(`Tháng ${initialMonthStr}/${vnNow.year}`)
   const [description, setDescription] = useState<string>(
-    'Chu kỳ thi đua Tháng 10/2026 theo thời gian thực - Mốc xuất phát 60 điểm cho toàn CLB'
+    `Chu kỳ thi đua Tháng ${initialMonthStr}/${vnNow.year} theo thời gian thực - Mốc xuất phát 60 điểm cho toàn CLB`
   )
+  const [lockPreviousActive, setLockPreviousActive] = useState<boolean>(true)
+  const [isPeriodSyncing, setIsPeriodSyncing] = useState<boolean>(false)
+  const [periodFeedback, setPeriodFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null)
 
   // Chỉnh sửa & Xóa chu kỳ tháng (Dành riêng cho Ban Chủ nhiệm)
   const [editingPeriod, setEditingPeriod] = useState<PeriodItem | null>(null)
@@ -145,68 +158,118 @@ export function SettingsView() {
   const [copiedPinId, setCopiedPinId] = useState<string | null>(null)
   const [toast, setToast] = useState<{ type: 'success' | 'error'; message: string } | null>(null)
 
-  // Danh sách các chu kỳ theo tháng
-  const monthPeriods = periods.filter((p) => p.scope === 'month')
+  // Danh sách các chu kỳ theo tháng (mới nhất lên đầu)
+  const monthPeriods = sortPeriodsChronologically(periods).filter((p) => p.scope === 'month')
+  const selectedTargetId = `month-${selectedYear}-${String(selectedMonth).padStart(2, '0')}`
+  const otherOpenMonths = monthPeriods.filter(
+    (p) => p.status !== 'locked' && p.id !== selectedTargetId
+  )
+  const yearOptions = Array.from(
+    new Set([vnNow.year - 1, vnNow.year, vnNow.year + 1, selectedYear])
+  ).sort((a, b) => a - b)
+
+  const showPeriodFeedback = (type: 'success' | 'error', message: string) => {
+    setToast({ type, message })
+    setPeriodFeedback({ type, message })
+    setTimeout(() => setToast(null), 5000)
+  }
+
+  const trackPeriodCloudSync = async (baseMessage: string, syncPromise?: Promise<boolean>) => {
+    if (!syncPromise) return
+    setIsPeriodSyncing(true)
+    try {
+      const ok = await syncPromise
+      if (!ok) {
+        showPeriodFeedback(
+          'error',
+          `${baseMessage} (Lưu ý: đồng bộ lên Cloud chưa thành công, vui lòng kiểm tra mạng hoặc tải lại sau ít giây.)`
+        )
+      }
+    } finally {
+      setIsPeriodSyncing(false)
+    }
+  }
 
   // Xử lý tạo tháng mới
-  const handleCreateMonth = (e: React.FormEvent) => {
+  const handleCreateMonth = async (e: React.FormEvent) => {
     e.preventDefault()
 
     if (!isBCN) {
-      setToast({
-        type: 'error',
-        message: language === 'vi' ? 'Chỉ Ban Chủ nhiệm mới có quyền thiết lập và tạo chu kỳ tháng thi đua mới!' : 'Only the Executive Board has permission to create new cycles!',
-      })
-      setTimeout(() => setToast(null), 4000)
+      showPeriodFeedback(
+        'error',
+        language === 'vi'
+          ? 'Chỉ Ban Chủ nhiệm mới có quyền thiết lập và tạo chu kỳ tháng thi đua mới!'
+          : 'Only the Executive Board has permission to create new cycles!'
+      )
       return
     }
 
-    const actor = currentUser?.name || 'Nguyễn Thị Hồng Hân (Ban Chủ nhiệm)'
+    const actor = currentUser?.name || 'Ban Chủ nhiệm CLB'
     const res = createMonthPeriod({
       month: selectedMonth,
       year: selectedYear,
       name: customName.trim() || `Tháng ${String(selectedMonth).padStart(2, '0')}/${selectedYear}`,
       description: description.trim(),
       actorName: actor,
+      lockPreviousActive: lockPreviousActive && otherOpenMonths.length > 0,
     })
 
     if (res.success) {
-      setToast({ type: 'success', message: res.message })
+      showPeriodFeedback('success', res.message)
       const nextMonth = selectedMonth === 12 ? 1 : selectedMonth + 1
       const nextYear = selectedMonth === 12 ? selectedYear + 1 : selectedYear
       setSelectedMonth(nextMonth)
       setSelectedYear(nextYear)
       setCustomName(`Tháng ${String(nextMonth).padStart(2, '0')}/${nextYear}`)
       setDescription(`Chu kỳ thi đua Tháng ${String(nextMonth).padStart(2, '0')}/${nextYear} - Mốc 60đ toàn CLB`)
+      await trackPeriodCloudSync(res.message, res.syncPromise)
     } else {
-      setToast({ type: 'error', message: res.message })
+      showPeriodFeedback('error', res.message)
     }
-
-    setTimeout(() => setToast(null), 5000)
   }
 
   // Khóa sổ điểm
-  const handleLockPeriod = (periodId: string) => {
+  const handleLockPeriod = async (periodId: string) => {
     if (!isBCN) {
       alert(language === 'vi' ? 'Chỉ Ban Chủ nhiệm mới có quyền khóa sổ điểm!' : 'Executive Board permission required!')
       return
     }
-    const actor = currentUser?.name || 'Nguyễn Thị Hồng Hân (Chủ nhiệm)'
+    const actor = currentUser?.name || 'Ban Chủ nhiệm CLB'
     const res = lockMonthPeriod(periodId, actor)
-    setToast({ type: 'success', message: res.message })
-    setTimeout(() => setToast(null), 4000)
+    showPeriodFeedback(res.success ? 'success' : 'error', res.message)
+    if (res.success) {
+      await trackPeriodCloudSync(res.message, res.syncPromise)
+    }
   }
 
   // Mở khóa sổ điểm
-  const handleUnlockPeriod = (periodId: string) => {
+  const handleUnlockPeriod = async (periodId: string) => {
     if (!isBCN) {
       alert(language === 'vi' ? 'Chỉ Ban Chủ nhiệm mới có quyền mở khóa sổ điểm!' : 'Executive Board permission required!')
       return
     }
-    const actor = currentUser?.name || 'Ban Chủ nhiệm'
+    const actor = currentUser?.name || 'Ban Chủ nhiệm CLB'
     const res = unlockMonthPeriod(periodId, actor)
-    setToast({ type: 'success', message: res.message })
-    setTimeout(() => setToast(null), 4000)
+    showPeriodFeedback(res.success ? 'success' : 'error', res.message)
+    if (res.success) {
+      await trackPeriodCloudSync(res.message, res.syncPromise)
+    }
+  }
+
+  // Chọn một tháng đang mở làm chu kỳ kích hoạt hiện tại của CLB
+  const handleActivatePeriod = (period: PeriodItem) => {
+    if (period.status === 'locked') {
+      showPeriodFeedback(
+        'error',
+        `Chu kỳ "${period.name}" đã khóa sổ. Vui lòng mở khóa trước khi đặt làm chu kỳ chấm điểm hiện tại.`
+      )
+      return
+    }
+    setCurrentActivePeriodId(period.id)
+    showPeriodFeedback(
+      'success',
+      `Đã chuyển toàn hệ thống sang sử dụng chu kỳ "${period.name}" để chấm điểm & hiển thị trên Dashboard.`
+    )
   }
 
   // Mở modal chỉnh sửa chu kỳ tháng (Chỉ BCN)
@@ -1272,35 +1335,45 @@ export function SettingsView() {
                 </div>
               </div>
 
-              {/* Quick presets */}
-              <div className="flex items-center gap-2 self-start sm:self-auto">
+              {/* Quick presets theo thời gian thực */}
+              <div className="flex items-center gap-2 self-start sm:self-auto flex-wrap">
                 <button
                   type="button"
                   onClick={() => {
-                    setSelectedMonth(10)
-                    setSelectedYear(2026)
-                    setCustomName('Tháng 10/2026')
-                    setDescription(language === 'vi'
-                      ? 'Chu kỳ thi đua cao điểm Chào tân sinh viên QH-2026 & Phát động phong trào Đại sứ'
-                      : 'Emulation cycle for QH-2026 Welcome and Ambassador campaigns')
+                    const mStr = String(vnNow.month).padStart(2, '0')
+                    setSelectedMonth(vnNow.month)
+                    setSelectedYear(vnNow.year)
+                    setCustomName(`Tháng ${mStr}/${vnNow.year}`)
+                    setDescription(
+                      language === 'vi'
+                        ? `Chu kỳ thi đua Tháng ${mStr}/${vnNow.year} theo thời gian thực - Mốc xuất phát 60 điểm cho toàn CLB`
+                        : `Emulation cycle for ${mStr}/${vnNow.year} - 60 pts baseline`
+                    )
                   }}
                   className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-sky-50 text-[#0284C7] hover:bg-sky-100 border border-sky-200/80 transition shadow-2xs cursor-pointer"
                 >
-                  <span>10/2026 ({language === 'vi' ? 'Hiện tại' : 'Current'})</span>
+                  <span>
+                    {String(vnNow.month).padStart(2, '0')}/{vnNow.year} ({language === 'vi' ? 'Hiện tại' : 'Current'})
+                  </span>
                 </button>
                 <button
                   type="button"
                   onClick={() => {
-                    setSelectedMonth(11)
-                    setSelectedYear(2026)
-                    setCustomName('Tháng 11/2026')
-                    setDescription(language === 'vi'
-                      ? 'Chu kỳ thi đua Tháng 11/2026: Tri ân Thầy Cô 20/11 & Tiếp sức tân sinh viên'
-                      : 'November 2026 Emulation Cycle: Teachers Day Tribute')
+                    const mStr = String(nextCalMonth).padStart(2, '0')
+                    setSelectedMonth(nextCalMonth)
+                    setSelectedYear(nextCalYear)
+                    setCustomName(`Tháng ${mStr}/${nextCalYear}`)
+                    setDescription(
+                      language === 'vi'
+                        ? `Chu kỳ thi đua Tháng ${mStr}/${nextCalYear} theo thời gian thực - Mốc xuất phát 60 điểm cho toàn CLB`
+                        : `Emulation cycle for ${mStr}/${nextCalYear} - 60 pts baseline`
+                    )
                   }}
                   className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-100 text-slate-700 hover:bg-slate-200 border border-slate-200/90 transition shadow-2xs cursor-pointer"
                 >
-                  <span>11/2026 ({language === 'vi' ? 'Kế tiếp' : 'Next'})</span>
+                  <span>
+                    {String(nextCalMonth).padStart(2, '0')}/{nextCalYear} ({language === 'vi' ? 'Kế tiếp' : 'Next'})
+                  </span>
                 </button>
               </div>
             </div>
@@ -1343,7 +1416,7 @@ export function SettingsView() {
                     }}
                     className="w-full bg-slate-50/70 border border-slate-200/90 rounded-xl px-3.5 py-2.5 text-xs font-bold text-slate-900 focus:bg-white focus:outline-none focus:border-[#0284C7] transition shadow-2xs cursor-pointer"
                   >
-                    {[2025, 2026, 2027].map((y) => (
+                    {yearOptions.map((y) => (
                       <option key={y} value={y}>
                         {language === 'vi' ? `Năm ${y}` : `Year ${y}`}
                       </option>
@@ -1361,7 +1434,7 @@ export function SettingsView() {
                     required
                     value={customName}
                     onChange={(e) => setCustomName(e.target.value)}
-                    placeholder="Ví dụ: Tháng 10/2026"
+                    placeholder={`Ví dụ: Tháng ${String(vnNow.month).padStart(2, '0')}/${vnNow.year}`}
                     className="w-full bg-slate-50/70 border border-slate-200/90 rounded-xl px-3.5 py-2.5 text-xs font-bold text-slate-900 focus:bg-white focus:outline-none focus:border-[#0284C7] transition shadow-2xs"
                   />
                 </div>
@@ -1380,6 +1453,57 @@ export function SettingsView() {
                   className="w-full bg-slate-50/70 border border-slate-200/90 rounded-xl px-3.5 py-2.5 text-xs text-slate-900 focus:bg-white focus:outline-none focus:border-[#0284C7] transition shadow-2xs"
                 />
               </div>
+
+              {/* Tùy chọn tự động khóa sổ tháng cũ khi mở tháng mới */}
+              {otherOpenMonths.length > 0 && (
+                <label className="flex items-start gap-2.5 p-3 rounded-xl bg-amber-50/70 border border-amber-200/80 text-xs text-amber-900 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={lockPreviousActive}
+                    onChange={(e) => setLockPreviousActive(e.target.checked)}
+                    className="mt-0.5 w-4 h-4 rounded border-amber-300 text-amber-600 focus:ring-amber-500 cursor-pointer"
+                  />
+                  <span>
+                    <strong>
+                      {language === 'vi'
+                        ? `Tự động khóa sổ chu kỳ cũ đang mở (${otherOpenMonths.map((m) => m.shortLabel).join(', ')})`
+                        : `Auto-lock open previous cycle (${otherOpenMonths.map((m) => m.shortLabel).join(', ')})`}
+                    </strong>{' '}
+                    <span className="text-amber-800/80 block text-[11px] mt-0.5">
+                      {language === 'vi'
+                        ? 'Đóng băng điểm tháng cũ ngay khi kích hoạt tháng mới để dữ liệu toàn hệ thống chuyển sang chu kỳ mới sạch sẽ.'
+                        : 'Freezes previous open month scores immediately when activating the new cycle.'}
+                    </span>
+                  </span>
+                </label>
+              )}
+
+              {/* Inline feedback right inside Chu kỳ tab */}
+              {periodFeedback && (
+                <div
+                  className={`p-3 rounded-xl text-xs font-semibold flex items-center justify-between border ${
+                    periodFeedback.type === 'success'
+                      ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                      : 'bg-rose-50 border-rose-200 text-rose-900'
+                  }`}
+                >
+                  <div className="flex items-center gap-2">
+                    {periodFeedback.type === 'success' ? (
+                      <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                    ) : (
+                      <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+                    )}
+                    <span>{periodFeedback.message}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setPeriodFeedback(null)}
+                    className="text-[11px] underline opacity-75 hover:opacity-100 ml-3 shrink-0 cursor-pointer"
+                  >
+                    {language === 'vi' ? 'Đóng' : 'Dismiss'}
+                  </button>
+                </div>
+              )}
 
               {/* Notice & Submit */}
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2">
@@ -1400,18 +1524,20 @@ export function SettingsView() {
 
                 <button
                   type="submit"
-                  disabled={!isBCN}
+                  disabled={!isBCN || isPeriodSyncing}
                   className={`flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl text-xs font-bold transition-all shadow-xs ${
-                    isBCN
+                    isBCN && !isPeriodSyncing
                       ? 'bg-[#0284C7] hover:bg-[#0369A1] text-white active:scale-95 shadow-sky-600/20 cursor-pointer'
                       : 'bg-slate-200 text-slate-500 cursor-not-allowed'
                   }`}
                 >
                   <PlusCircle className="w-4 h-4" />
                   <span>
-                    {isBCN
-                      ? (language === 'vi' ? 'Khởi Tạo Tháng Mới (Mốc 60đ)' : 'Create Month (60 pts baseline)')
-                      : (language === 'vi' ? 'Chỉ BCN Được Tạo Tháng' : 'BCN Only')}
+                    {!isBCN
+                      ? (language === 'vi' ? 'Chỉ BCN Được Tạo Tháng' : 'BCN Only')
+                      : isPeriodSyncing
+                      ? (language === 'vi' ? 'Đang đồng bộ Cloud...' : 'Syncing...')
+                      : (language === 'vi' ? 'Khởi Tạo Tháng Mới (Mốc 60đ)' : 'Create Month (60 pts baseline)')}
                   </span>
                 </button>
               </div>
@@ -1439,12 +1565,15 @@ export function SettingsView() {
             <div className="space-y-3">
               {monthPeriods.map((period) => {
                 const isLocked = period.status === 'locked'
+                const isCurrentActive = period.id === currentActivePeriodId
                 return (
                   <div
                     key={period.id}
                     className={`p-4 rounded-2xl border transition-all duration-200 flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-2xs ${
                       isLocked
                         ? 'bg-slate-50/70 border-slate-200/90'
+                        : isCurrentActive
+                        ? 'bg-sky-50/35 border-sky-300/90 shadow-xs'
                         : 'bg-white border-sky-200/80 shadow-xs'
                     }`}
                   >
@@ -1467,6 +1596,20 @@ export function SettingsView() {
                           <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200/80 shadow-2xs">
                             <span className="w-2 h-2 rounded-full bg-emerald-500" />
                             <span>{language === 'vi' ? 'Đang mở chấm điểm' : 'Scoring Open'}</span>
+                          </span>
+                        )}
+
+                        {isCurrentActive && !isLocked && (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-[#F0F9FF] text-[#0284C7] border border-sky-200 shadow-2xs">
+                            <CheckCircle2 className="w-3 h-3" />
+                            <span>{language === 'vi' ? 'Đang sử dụng toàn CLB' : 'Active Globally'}</span>
+                          </span>
+                        )}
+
+                        {isCurrentActive && isLocked && (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200 shadow-2xs">
+                            <AlertCircle className="w-3 h-3" />
+                            <span>{language === 'vi' ? 'Đang chọn (đã khóa) — hãy tạo/chọn tháng mới' : 'Selected (Locked)'}</span>
                           </span>
                         )}
                       </div>
@@ -1496,9 +1639,21 @@ export function SettingsView() {
                     </div>
 
                     {/* Hành Động Ban Chủ Nhiệm */}
-                    <div className="flex items-center gap-2 self-end md:self-auto flex-shrink-0">
+                    <div className="flex flex-wrap items-center gap-2 self-end md:self-auto flex-shrink-0">
                       {isBCN ? (
                         <>
+                          {!isLocked && !isCurrentActive && (
+                            <button
+                              type="button"
+                              onClick={() => handleActivatePeriod(period)}
+                              className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold border border-sky-200 bg-sky-50/70 text-[#0284C7] hover:bg-sky-100 transition shadow-2xs cursor-pointer whitespace-nowrap"
+                              title={language === 'vi' ? 'Chuyển toàn hệ thống sang sử dụng chu kỳ này' : 'Activate this cycle'}
+                            >
+                              <Check className="w-3.5 h-3.5" />
+                              <span>{language === 'vi' ? 'Sử dụng tháng này' : 'Activate'}</span>
+                            </button>
+                          )}
+
                           {/* Nút Chỉnh Sửa Chu Kỳ (Chỉ BCN) */}
                           <button
                             type="button"

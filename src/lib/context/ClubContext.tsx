@@ -5,7 +5,13 @@ import { INITIAL_MEMBERS, type RosterMember, getRankedMembers, getActiveRosterMe
 import type { DepartmentCode, DepartmentSlug, RuleCode } from '@/types/database'
 import { CRITERIA_RULES } from '@/lib/scoring/constants'
 import { calculateScoreDelta } from '@/lib/scoring/engine'
-import { AVAILABLE_PERIODS, type PeriodItem, createMonthlyPeriodItem, getEventPeriodId } from '@/lib/periodData'
+import {
+  AVAILABLE_PERIODS,
+  type PeriodItem,
+  createMonthlyPeriodItem,
+  getEventPeriodId,
+  sortPeriodsChronologically,
+} from '@/lib/periodData'
 import {
   getVietnamNowFormatted,
   getVietnamNowDateFormatted,
@@ -201,7 +207,8 @@ interface ClubContextType {
     name?: string
     description?: string
     actorName: string
-  }) => { success: boolean; message: string; period?: PeriodItem }
+    lockPreviousActive?: boolean
+  }) => { success: boolean; message: string; period?: PeriodItem; syncPromise?: Promise<boolean> }
   updateMonthPeriod: (
     periodId: string,
     data: {
@@ -213,8 +220,14 @@ interface ClubContextType {
     actorName: string
   ) => { success: boolean; message: string; period?: PeriodItem }
   deleteMonthPeriod: (periodId: string, actorName: string) => { success: boolean; message: string }
-  lockMonthPeriod: (periodId: string, actorName: string) => { success: boolean; message: string }
-  unlockMonthPeriod: (periodId: string, actorName: string) => { success: boolean; message: string }
+  lockMonthPeriod: (
+    periodId: string,
+    actorName: string
+  ) => { success: boolean; message: string; syncPromise?: Promise<boolean> }
+  unlockMonthPeriod: (
+    periodId: string,
+    actorName: string
+  ) => { success: boolean; message: string; syncPromise?: Promise<boolean> }
   // Quản lý quy định & tiêu chí mở rộng
   customRules: CustomRuleItem[]
   addCustomRule: (rule: CustomRuleItem) => { success: boolean; message: string }
@@ -488,6 +501,7 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
 
   const lastSyncFailedRef = useRef(false)
   const pendingClubSyncRef = useRef<Promise<void> | null>(null)
+  const syncWriteQueueRef = useRef<Promise<void>>(Promise.resolve())
   const lastClubMutationAtRef = useRef<number>(0)
 
   const computeUpdatedPeriodScores = (
@@ -517,10 +531,12 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
     if (target?.name) {
       setCurrentActiveMonth(target.name)
     }
-    const updated = currentPeriods.map((p) => ({
-      ...p,
-      isCurrent: p.id === newId,
-    }))
+    const targetScope = target?.scope || 'month'
+    const updated = sortPeriodsChronologically(
+      currentPeriods.map((p) =>
+        p.scope === targetScope ? { ...p, isCurrent: p.id === newId } : p
+      )
+    )
     periodsRef.current = updated
     setPeriods(updated)
 
@@ -533,7 +549,7 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
       localStorage.setItem('issac_periods_clean_v1', JSON.stringify(updated))
       localStorage.setItem('issac_members_clean_v1', JSON.stringify(recalculated))
     } catch (e) {}
-    syncToCloud({ activePeriodId: newId, periods: updated, members: recalculated })
+    void syncToCloud({ activePeriodId: newId, periods: updated, members: recalculated })
   }
 
   // Safe client-side hydration from localStorage to prevent SSR mismatch
@@ -678,18 +694,32 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
 
     try {
       const savedPeriods = localStorage.getItem('issac_periods_clean_v1')
+      let resolvedPeriods = sortPeriodsChronologically(
+        AVAILABLE_PERIODS.filter((p) => !deletedPeriodIdsRef.current.has(p.id))
+      )
       if (savedPeriods) {
         const parsed = JSON.parse(savedPeriods)
         if (Array.isArray(parsed) && parsed.length > 0) {
-          const clean = parsed.filter((p: any) => p?.id && !deletedPeriodIdsRef.current.has(p.id))
+          const clean = sortPeriodsChronologically(
+            parsed.filter((p: any) => p?.id && !deletedPeriodIdsRef.current.has(p.id))
+          )
           if (clean.length > 0) {
-            setPeriods(clean)
+            resolvedPeriods = clean
           }
         }
-      } else {
-        const cleanAvailable = AVAILABLE_PERIODS.filter((p) => !deletedPeriodIdsRef.current.has(p.id))
-        if (cleanAvailable.length > 0) {
-          setPeriods(cleanAvailable)
+      }
+      if (resolvedPeriods.length > 0) {
+        periodsRef.current = resolvedPeriods
+        setPeriods(resolvedPeriods)
+      }
+
+      const savedActivePeriod = localStorage.getItem('issac_active_period_id')
+      if (savedActivePeriod) {
+        _setCurrentActivePeriodId(savedActivePeriod)
+        currentActivePeriodIdRef.current = savedActivePeriod
+        const target = resolvedPeriods.find((p: any) => p.id === savedActivePeriod)
+        if (target?.name) {
+          setCurrentActiveMonth(target.name)
         }
       }
     } catch (e) {
@@ -697,22 +727,13 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
     }
 
     try {
-      const savedActivePeriod = localStorage.getItem('issac_active_period_id')
-      if (savedActivePeriod) {
-        _setCurrentActivePeriodId(savedActivePeriod)
-        const savedPeriods = localStorage.getItem('issac_periods_clean_v1')
-        const pList = savedPeriods ? JSON.parse(savedPeriods) : AVAILABLE_PERIODS
-        const target = pList.find((p: any) => p.id === savedActivePeriod)
-        if (target?.name) {
-          setCurrentActiveMonth(target.name)
-        }
-      }
-    } catch (e) {}
-
-    try {
       const savedPeriodScores = localStorage.getItem('issac_custom_period_scores')
       if (savedPeriodScores) {
-        setCustomPeriodScores(JSON.parse(savedPeriodScores))
+        const parsedScores = JSON.parse(savedPeriodScores)
+        if (parsedScores && typeof parsedScores === 'object') {
+          customPeriodScoresRef.current = parsedScores
+          setCustomPeriodScores(parsedScores)
+        }
       }
     } catch (e) {}
 
@@ -751,28 +772,54 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
     memberCode?: string
     action?: string
     [key: string]: any
-  }) => {
-    if (typeof window !== 'undefined') {
-      lastClubMutationAtRef.current = Date.now()
-      const p = fetch('/api/db/sync', {
-        method: 'POST',
-        keepalive: true,
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      })
-        .then((res) => {
-          if (res.ok) {
-            broadcastSync('SYNC_TRIGGER')
+  }): Promise<boolean> => {
+    if (typeof window === 'undefined') return Promise.resolve(false)
+    lastClubMutationAtRef.current = Date.now()
+    const bodyStr = JSON.stringify(payload)
+
+    const queuedWrite = syncWriteQueueRef.current.then(async (): Promise<boolean> => {
+      try {
+        lastClubMutationAtRef.current = Date.now()
+        const fetchInit: RequestInit = {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: bodyStr,
+        }
+        // Only enable keepalive when payload fits comfortably under browser 64 KiB limit
+        if (bodyStr.length < 56000) {
+          fetchInit.keepalive = true
+        }
+        const res = await fetch('/api/db/sync', fetchInit)
+        if (!res.ok) return false
+        let cloudSynced = true
+        try {
+          const json = await res.json()
+          if (json && json.cloudSynced === false) {
+            cloudSynced = false
           }
-        })
-        .catch((e) => console.error('Cloud sync notice:', e))
-        .finally(() => {
-          if (pendingClubSyncRef.current === p) {
-            pendingClubSyncRef.current = null
-          }
-        })
-      pendingClubSyncRef.current = p
-    }
+        } catch {}
+        lastClubMutationAtRef.current = Date.now()
+        broadcastSync('SYNC_TRIGGER')
+        return cloudSynced
+      } catch (e) {
+        console.error('Cloud sync notice:', e)
+        return false
+      }
+    })
+
+    const tail = queuedWrite.then(
+      () => undefined,
+      () => undefined
+    )
+    syncWriteQueueRef.current = tail
+    pendingClubSyncRef.current = tail
+    void tail.finally(() => {
+      if (pendingClubSyncRef.current === tail) {
+        pendingClubSyncRef.current = null
+      }
+    })
+
+    return queuedWrite
   }
 
   // Đồng bộ đám mây Supabase (PC <-> Điện thoại) - Đợi POST đang chạy trước khi GET để chống ghi đè
@@ -799,6 +846,7 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
       }
       lastSyncFailedRef.current = false
       const data = await res.json()
+      const skipRecentLocalOverwrite = Date.now() - lastClubMutationAtRef.current < 3500
 
         // 1. Đồng bộ danh sách ID đề xuất đã xóa
         if (data.deletedProposalIds && Array.isArray(data.deletedProposalIds)) {
@@ -822,9 +870,14 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
           } catch (e) {}
         }
 
-        // 1.3 Đồng bộ danh sách ID chu kỳ đã xóa (Chống hồi sinh chu kỳ khi chuyển thiết bị)
-        if (data.deletedPeriodIds && Array.isArray(data.deletedPeriodIds)) {
-          data.deletedPeriodIds.forEach((id: string) => deletedPeriodIdsRef.current.add(id))
+        // 1.3 Đồng bộ danh sách ID chu kỳ đã xóa (cho phép khôi phục nếu cloud đã tạo lại)
+        if (!skipRecentLocalOverwrite && data.deletedPeriodIds && Array.isArray(data.deletedPeriodIds)) {
+          const activeCloudIds = new Set(
+            Array.isArray(data.periods) ? data.periods.map((p: any) => p?.id).filter(Boolean) : []
+          )
+          deletedPeriodIdsRef.current = new Set(
+            data.deletedPeriodIds.filter((id: string) => id && !activeCloudIds.has(id))
+          )
           try {
             localStorage.setItem(
               'issac_deleted_period_ids',
@@ -879,22 +932,50 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
           }
         }
 
-        // 4. Đồng bộ activePeriodId trước để chuẩn hóa điểm số thành viên đúng chu kỳ hiện tại
-        const activePeriodToUse = data.activePeriodId || currentActivePeriodIdRef.current || 'month-2026-11'
-        if (data.activePeriodId && data.activePeriodId !== currentActivePeriodIdRef.current) {
+        // 4. Đồng bộ periods, customPeriodScores & activePeriodId TRƯỚC khi chuẩn hóa điểm số thành viên
+        if (!skipRecentLocalOverwrite && data.periods !== undefined && Array.isArray(data.periods)) {
+          const filteredPeriods = sortPeriodsChronologically(
+            data.periods.filter(
+              (p: PeriodItem) => p?.id && !deletedPeriodIdsRef.current.has(p.id)
+            )
+          )
+          if (JSON.stringify(filteredPeriods) !== JSON.stringify(periodsRef.current)) {
+            periodsRef.current = filteredPeriods
+            setPeriods(filteredPeriods)
+            try {
+              localStorage.setItem('issac_periods_clean_v1', JSON.stringify(filteredPeriods))
+            } catch (e) {}
+          }
+        }
+
+        if (!skipRecentLocalOverwrite && data.customPeriodScores) {
+          if (JSON.stringify(data.customPeriodScores) !== JSON.stringify(customPeriodScoresRef.current)) {
+            customPeriodScoresRef.current = data.customPeriodScores
+            setCustomPeriodScores(data.customPeriodScores)
+            try {
+              localStorage.setItem('issac_custom_period_scores', JSON.stringify(data.customPeriodScores))
+            } catch (e) {}
+          }
+        }
+
+        const activePeriodToUse = skipRecentLocalOverwrite
+          ? (currentActivePeriodIdRef.current || 'month-2026-11')
+          : (data.activePeriodId || currentActivePeriodIdRef.current || 'month-2026-11')
+        const activePeriodChanged = Boolean(
+          !skipRecentLocalOverwrite &&
+          data.activePeriodId &&
+          data.activePeriodId !== currentActivePeriodIdRef.current
+        )
+        if (activePeriodChanged && data.activePeriodId) {
           currentActivePeriodIdRef.current = data.activePeriodId
           _setCurrentActivePeriodId(data.activePeriodId)
-          const allPeriods =
-            data.periods && Array.isArray(data.periods)
-              ? data.periods
-              : periodsRef.current
-          const found = allPeriods.find((p: any) => p.id === data.activePeriodId)
-          if (found?.name) {
-            setCurrentActiveMonth(found.name)
-          }
           try {
             localStorage.setItem('issac_active_period_id', data.activePeriodId)
           } catch (e) {}
+        }
+        const matchedActivePeriod = periodsRef.current.find((p: any) => p.id === activePeriodToUse)
+        if (matchedActivePeriod?.name) {
+          setCurrentActiveMonth((prev) => (prev !== matchedActivePeriod.name ? matchedActivePeriod.name : prev))
         }
 
         // Hợp nhất Danh sách Thành viên & Điểm số (Khớp 100% giữa Mobile và Desktop, Chống nhảy lại dữ liệu)
@@ -980,6 +1061,13 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
               localStorage.setItem('issac_members_clean_v1', JSON.stringify(reconciled))
             } catch (e) {}
           }
+        } else if (activePeriodChanged && membersRef.current.length > 0) {
+          const reconciled = reconcileMemberScores(membersRef.current, latestMergedProposals, activePeriodToUse)
+          membersRef.current = reconciled
+          setMembers(reconciled)
+          try {
+            localStorage.setItem('issac_members_clean_v1', JSON.stringify(reconciled))
+          } catch (e) {}
         }
 
         if (data.disputes && Array.isArray(data.disputes)) {
@@ -1041,47 +1129,6 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
             setDisputes(mergedDisputes)
             try {
               localStorage.setItem('issac_disputes_clean_v1', JSON.stringify(mergedDisputes))
-            } catch (e) {}
-          }
-        }
-
-        const skipRecentLocalOverwrite = Date.now() - lastClubMutationAtRef.current < 3500
-
-        if (!skipRecentLocalOverwrite && data.periods !== undefined && Array.isArray(data.periods)) {
-          const filteredPeriods = data.periods.filter(
-            (p: PeriodItem) => p?.id && !deletedPeriodIdsRef.current.has(p.id)
-          )
-          if (JSON.stringify(filteredPeriods) !== JSON.stringify(periodsRef.current)) {
-            periodsRef.current = filteredPeriods
-            setPeriods(filteredPeriods)
-            try {
-              localStorage.setItem('issac_periods_clean_v1', JSON.stringify(filteredPeriods))
-            } catch (e) {}
-          }
-        }
-
-        if (!skipRecentLocalOverwrite && data.activePeriodId && data.activePeriodId !== currentActivePeriodIdRef.current) {
-          currentActivePeriodIdRef.current = data.activePeriodId
-          _setCurrentActivePeriodId(data.activePeriodId)
-          const allPeriods =
-            data.periods && Array.isArray(data.periods)
-              ? data.periods
-              : periodsRef.current
-          const found = allPeriods.find((p: any) => p.id === data.activePeriodId)
-          if (found?.name) {
-            setCurrentActiveMonth(found.name)
-          }
-          try {
-            localStorage.setItem('issac_active_period_id', data.activePeriodId)
-          } catch (e) {}
-        }
-
-        if (!skipRecentLocalOverwrite && data.customPeriodScores) {
-          if (JSON.stringify(data.customPeriodScores) !== JSON.stringify(customPeriodScoresRef.current)) {
-            customPeriodScoresRef.current = data.customPeriodScores
-            setCustomPeriodScores(data.customPeriodScores)
-            try {
-              localStorage.setItem('issac_custom_period_scores', JSON.stringify(data.customPeriodScores))
             } catch (e) {}
           }
         }
@@ -2213,9 +2260,16 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
     if (evt.isFinalized) return { success: false, message: 'Buổi họp này đã được chốt trước đó!' }
 
     const targetPeriodId = evt.periodId || getEventPeriodId(evt) || currentActivePeriodIdRef.current || 'month-2026-11'
+    const targetPeriodObj = currentPeriods.find((p) => p.id === targetPeriodId)
+    if (targetPeriodObj?.status === 'locked') {
+      return {
+        success: false,
+        message: `Chu kỳ "${targetPeriodObj.name}" đã bị Ban Chủ nhiệm KHÓA SỔ ĐIỂM, không thể chốt điểm danh vào tháng đã khóa!`,
+      }
+    }
     const targetPeriodName =
       evt.periodName ||
-      currentPeriods.find((p) => p.id === targetPeriodId)?.name ||
+      targetPeriodObj?.name ||
       currentActiveMonth ||
       'Tháng 11/2026'
 
@@ -2629,10 +2683,24 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
     name?: string
     description?: string
     actorName: string
+    lockPreviousActive?: boolean
   }) => {
     const monthStr = String(data.month).padStart(2, '0')
     const targetId = `month-${data.year}-${monthStr}`
     const periodName = data.name?.trim() || `Tháng ${monthStr}/${data.year}`
+
+    const currentMembers = membersRef.current.length > 0 ? membersRef.current : members
+    const currentPeriods = periodsRef.current.length > 0 ? periodsRef.current : periods
+    const currentProps = proposalsRef.current
+    const currentScores = customPeriodScoresRef.current
+
+    const existingIndex = currentPeriods.findIndex((p) => p.id === targetId)
+    if (existingIndex >= 0 && currentPeriods[existingIndex].status === 'locked') {
+      return {
+        success: false,
+        message: `Chu kỳ "${currentPeriods[existingIndex].name}" đang ở trạng thái ĐÃ KHÓA SỔ. Vui lòng bấm "Mở khóa lại" trước nếu bạn muốn mở lại, hoặc chọn tháng khác để khởi tạo!`,
+      }
+    }
 
     // Gỡ targetId ra khỏi danh sách đã xóa nếu từng bị xóa
     if (deletedPeriodIdsRef.current.has(targetId)) {
@@ -2645,42 +2713,48 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
       } catch (e) {}
     }
 
-    const currentMembers = membersRef.current.length > 0 ? membersRef.current : members
-    const currentPeriods = periodsRef.current.length > 0 ? periodsRef.current : periods
-    const currentProps = proposalsRef.current
-    const currentScores = customPeriodScoresRef.current
+    // Bảo toàn & chụp lại bảng điểm các tháng trước đang mở (và khóa nếu được chọn)
+    let workingScores: Record<string, Record<string, number>> = { ...currentScores }
+    const nowLockedAt = getVietnamNowFormatted()
+    const lockedNames: string[] = []
 
-    // 1. Reset toàn bộ thành viên về mốc xuất phát chuẩn 60 điểm cho chu kỳ mới
-    const resetMembers = getRankedMembers(
-      currentMembers.map((m) => ({
-        ...m,
-        current_score: 60,
-        absent_count_t02: 0,
-        delta_rank: 0,
-      }))
-    )
-    membersRef.current = resetMembers
-    setMembers(resetMembers)
+    const basePeriods = currentPeriods.map((p) => {
+      if (p.scope !== 'month' || p.id === targetId) return p
+      if (p.status !== 'locked') {
+        workingScores = computeUpdatedPeriodScores(p.id, currentProps, workingScores)
+        if (data.lockPreviousActive) {
+          lockedNames.push(p.name)
+          return {
+            ...p,
+            status: 'locked' as const,
+            isFinalized: true,
+            isCurrent: false,
+            lockedAt: nowLockedAt,
+            lockedBy: data.actorName,
+          }
+        }
+      }
+      return { ...p, isCurrent: false }
+    })
 
-    // 2. Cập nhật danh sách chu kỳ (nếu đã có thì kích hoạt lại, chưa có thì tạo mới)
-    const existingIndex = currentPeriods.findIndex((p) => p.id === targetId)
+    // 1. Cập nhật danh sách chu kỳ (mới nhất lên đầu)
     let activeItem: PeriodItem
     let updatedPeriods: PeriodItem[]
 
     if (existingIndex >= 0) {
+      const existing = basePeriods[existingIndex]
+      const { lockedAt: _la, lockedBy: _lb, ...rest } = existing
       activeItem = {
-        ...currentPeriods[existingIndex],
+        ...rest,
         name: periodName,
         status: 'active',
         isCurrent: true,
         isFinalized: false,
-        description: data.description?.trim() || currentPeriods[existingIndex].description,
+        description: data.description?.trim() || existing.description,
       }
-      updatedPeriods = currentPeriods.map((p, idx) => {
-        if (idx === existingIndex) return activeItem
-        if (p.scope === 'month') return { ...p, isCurrent: false }
-        return p
-      })
+      updatedPeriods = sortPeriodsChronologically(
+        basePeriods.map((p, idx) => (idx === existingIndex ? activeItem : p))
+      )
     } else {
       activeItem = createMonthlyPeriodItem(
         data.month,
@@ -2690,10 +2764,7 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
         data.actorName
       )
       activeItem.isCurrent = true
-      updatedPeriods = [
-        activeItem,
-        ...currentPeriods.map((p) => (p.scope === 'month' ? { ...p, isCurrent: false } : p)),
-      ]
+      updatedPeriods = sortPeriodsChronologically([activeItem, ...basePeriods])
     }
 
     periodsRef.current = updatedPeriods
@@ -2702,14 +2773,9 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
     _setCurrentActivePeriodId(activeItem.id)
     setCurrentActiveMonth(activeItem.name)
 
-    const updatedPeriodScores = {
-      ...currentScores,
-      [activeItem.id]: {},
-    }
-    customPeriodScoresRef.current = updatedPeriodScores
-    setCustomPeriodScores(updatedPeriodScores)
-
-    // Thêm bản ghi thông báo hệ thống
+    // 2. Thêm bản ghi thông báo hệ thống
+    const lockNote =
+      lockedNames.length > 0 ? ` Đồng thời khóa sổ chu kỳ cũ: ${lockedNames.join(', ')}.` : ''
     const logItem: ProposalItem = {
       id: `sys-period-${Date.now()}`,
       memberCode: 'ALL-CLUB',
@@ -2721,17 +2787,35 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
       points: 0,
       periodId: activeItem.id,
       periodName: activeItem.name,
-      reason: `Ban Chủ nhiệm (${data.actorName}) đã khởi tạo chu kỳ thi đua ${activeItem.name} theo thời gian thực (${activeItem.timeRange}). Tất cả thành viên được reset về mốc 60 điểm chuẩn thi đua.`,
+      reason: `Ban Chủ nhiệm (${data.actorName}) đã khởi tạo chu kỳ thi đua ${activeItem.name} theo thời gian thực (${activeItem.timeRange}). Tất cả thành viên được thiết lập mốc 60 điểm chuẩn thi đua.${lockNote}`,
       proposedBy: data.actorName,
       proposedByRole: 'Ban Chủ nhiệm',
       status: 'approved',
       createdAt: getVietnamNowFormatted(),
+      updatedAt: Date.now(),
     }
     const updatedProps = [logItem, ...currentProps]
     proposalsRef.current = updatedProps
     setProposals(updatedProps)
 
-    // 3. Lưu tức thì vào localStorage
+    // 3. Chuẩn hóa điểm thành viên và customPeriodScores cho chu kỳ mới
+    const resetMembers = reconcileMemberScores(
+      currentMembers.map((m) => ({
+        ...m,
+        absent_count_t02: 0,
+        delta_rank: 0,
+      })),
+      updatedProps,
+      activeItem.id
+    )
+    membersRef.current = resetMembers
+    setMembers(resetMembers)
+
+    const updatedPeriodScores = computeUpdatedPeriodScores(activeItem.id, updatedProps, workingScores)
+    customPeriodScoresRef.current = updatedPeriodScores
+    setCustomPeriodScores(updatedPeriodScores)
+
+    // 4. Lưu tức thì vào localStorage
     try {
       localStorage.setItem('issac_periods_clean_v1', JSON.stringify(updatedPeriods))
       localStorage.setItem('issac_active_period_id', activeItem.id)
@@ -2742,18 +2826,8 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
       console.error('Error saving period to localStorage:', e)
     }
 
-    if (deletedPeriodIdsRef.current.has(activeItem.id)) {
-      deletedPeriodIdsRef.current.delete(activeItem.id)
-      try {
-        localStorage.setItem(
-          'issac_deleted_period_ids',
-          JSON.stringify(Array.from(deletedPeriodIdsRef.current))
-        )
-      } catch (e) {}
-    }
-
-    // 4. Lưu vĩnh viễn lên Supabase Cloud
-    syncToCloud({
+    // 5. Lưu lên Supabase Cloud (theo hàng đợi tuần tự & không bị giới hạn 64KB keepalive)
+    const syncPromise = syncToCloud({
       periods: updatedPeriods,
       activePeriodId: activeItem.id,
       members: resetMembers,
@@ -2764,8 +2838,12 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
 
     return {
       success: true,
-      message: `Đã khởi tạo thành công chu kỳ thi đua "${activeItem.name}" theo thời gian thực! Tất cả thành viên đã reset về mốc chuẩn 60 điểm và được lưu vĩnh viễn lên hệ thống Cloud.`,
+      message:
+        lockedNames.length > 0
+          ? `Đã khởi tạo "${activeItem.name}" (mốc 60đ) và khóa sổ ${lockedNames.join(', ')}!`
+          : `Đã khởi tạo thành công chu kỳ thi đua "${activeItem.name}" theo thời gian thực (mốc chuẩn 60 điểm)!`,
       period: activeItem,
+      syncPromise,
     }
   }
 
@@ -2773,22 +2851,58 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
   const lockMonthPeriod = (periodId: string, actorName: string) => {
     const currentPeriods = periodsRef.current.length > 0 ? periodsRef.current : periods
     const currentProps = proposalsRef.current
+    const currentMembers = membersRef.current.length > 0 ? membersRef.current : members
+    const activePeriodIdNow = currentActivePeriodIdRef.current || currentActivePeriodId
     const target = currentPeriods.find((p) => p.id === periodId)
     if (!target) return { success: false, message: 'Không tìm thấy chu kỳ!' }
+    if (target.status === 'locked') {
+      return { success: true, message: `Chu kỳ "${target.name}" đã được khóa sổ trước đó.` }
+    }
 
     const lockedAt = getVietnamNowFormatted()
+    const snapshotScores = computeUpdatedPeriodScores(
+      periodId,
+      currentProps,
+      customPeriodScoresRef.current
+    )
+    customPeriodScoresRef.current = snapshotScores
+    setCustomPeriodScores(snapshotScores)
 
-    const updatedPeriods = currentPeriods.map((p) =>
+    let updatedPeriods = currentPeriods.map((p) =>
       p.id === periodId
         ? {
             ...p,
             status: 'locked' as const,
             isFinalized: true,
+            isCurrent: false,
             lockedAt,
             lockedBy: actorName,
           }
         : p
     )
+
+    // Nếu vừa khóa chính chu kỳ đang kích hoạt, tự động chuyển sang chu kỳ đang mở khác nếu có
+    let switchedToPeriod: PeriodItem | undefined
+    let recalculatedMembers: RosterMember[] | undefined
+    if (periodId === activePeriodIdNow) {
+      switchedToPeriod = updatedPeriods.find(
+        (p) => p.scope === 'month' && p.id !== periodId && p.status !== 'locked'
+      )
+      if (switchedToPeriod) {
+        const nextId = switchedToPeriod.id
+        updatedPeriods = updatedPeriods.map((p) =>
+          p.scope === 'month' ? { ...p, isCurrent: p.id === nextId } : p
+        )
+        currentActivePeriodIdRef.current = nextId
+        _setCurrentActivePeriodId(nextId)
+        setCurrentActiveMonth(switchedToPeriod.name)
+        recalculatedMembers = reconcileMemberScores(currentMembers, currentProps, nextId)
+        membersRef.current = recalculatedMembers
+        setMembers(recalculatedMembers)
+      }
+    }
+
+    updatedPeriods = sortPeriodsChronologically(updatedPeriods)
     periodsRef.current = updatedPeriods
     setPeriods(updatedPeriods)
 
@@ -2817,50 +2931,115 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
     try {
       localStorage.setItem('issac_periods_clean_v1', JSON.stringify(updatedPeriods))
       localStorage.setItem('issac_proposals_clean_v1', JSON.stringify(updatedProps))
+      localStorage.setItem('issac_custom_period_scores', JSON.stringify(snapshotScores))
+      if (switchedToPeriod) {
+        localStorage.setItem('issac_active_period_id', switchedToPeriod.id)
+      }
+      if (recalculatedMembers) {
+        localStorage.setItem('issac_members_clean_v1', JSON.stringify(recalculatedMembers))
+      }
     } catch (e) {}
 
-    syncToCloud({
+    const syncPromise = syncToCloud({
       periods: updatedPeriods,
       proposals: updatedProps,
+      customPeriodScores: snapshotScores,
+      ...(switchedToPeriod ? { activePeriodId: switchedToPeriod.id } : {}),
+      ...(recalculatedMembers ? { members: recalculatedMembers } : {}),
     })
 
     return {
       success: true,
-      message: `Đã khóa sổ điểm chu kỳ "${target.name}"! Toàn bộ điểm số được đóng băng công bằng.`,
+      message: switchedToPeriod
+        ? `Đã khóa sổ "${target.name}" và tự động chuyển chu kỳ đang hoạt động sang "${switchedToPeriod.name}".`
+        : `Đã khóa sổ điểm chu kỳ "${target.name}"! Toàn bộ điểm số được đóng băng công bằng.`,
+      syncPromise,
     }
   }
 
   // Mở khóa lại chu kỳ (Trường hợp BCN cần điều chỉnh)
   const unlockMonthPeriod = (periodId: string, actorName: string) => {
     const currentPeriods = periodsRef.current.length > 0 ? periodsRef.current : periods
+    const currentProps = proposalsRef.current
+    const currentMembers = membersRef.current.length > 0 ? membersRef.current : members
     const target = currentPeriods.find((p) => p.id === periodId)
     if (!target) return { success: false, message: 'Không tìm thấy chu kỳ!' }
 
-    const updatedPeriods = currentPeriods.map((p) =>
-      p.id === periodId
-        ? {
-            ...p,
-            status: 'active' as const,
-            isFinalized: false,
-            lockedAt: undefined,
-            lockedBy: undefined,
-          }
-        : p
+    const hasOtherActiveCurrent = currentPeriods.some(
+      (p) => p.scope === 'month' && p.id !== periodId && p.isCurrent && p.status !== 'locked'
+    )
+
+    const updatedPeriods = sortPeriodsChronologically(
+      currentPeriods.map((p) => {
+        if (p.id !== periodId) return p
+        const { lockedAt: _la, lockedBy: _lb, ...rest } = p
+        return {
+          ...rest,
+          status: 'active' as const,
+          isFinalized: false,
+          isCurrent: hasOtherActiveCurrent ? p.isCurrent : true,
+        }
+      })
     )
     periodsRef.current = updatedPeriods
     setPeriods(updatedPeriods)
 
+    let activatedNow = false
+    let recalculatedMembers: RosterMember[] | undefined
+    if (!hasOtherActiveCurrent) {
+      activatedNow = true
+      currentActivePeriodIdRef.current = target.id
+      _setCurrentActivePeriodId(target.id)
+      setCurrentActiveMonth(target.name)
+      recalculatedMembers = reconcileMemberScores(currentMembers, currentProps, target.id)
+      membersRef.current = recalculatedMembers
+      setMembers(recalculatedMembers)
+    }
+
+    const logItem: ProposalItem = {
+      id: `sys-unlock-${Date.now()}`,
+      memberCode: 'ALL-CLUB',
+      memberName: 'Toàn bộ Thành viên',
+      memberDept: 'Toàn Câu Lạc bộ',
+      isCore: false,
+      criterionCode: 'T02',
+      criterionName: `Mở khóa chu kỳ: ${target.name}`,
+      points: 0,
+      periodId: target.id,
+      periodName: target.name,
+      reason: `Ban Chủ nhiệm (${actorName}) đã mở khóa lại chu kỳ ${target.name} để tiếp tục cập nhật điểm.`,
+      proposedBy: actorName,
+      proposedByRole: 'Ban Chủ nhiệm',
+      status: 'approved',
+      createdAt: getVietnamNowFormatted(),
+      updatedAt: Date.now(),
+    }
+    const updatedProps = [logItem, ...currentProps]
+    proposalsRef.current = updatedProps
+    setProposals(updatedProps)
+
     try {
       localStorage.setItem('issac_periods_clean_v1', JSON.stringify(updatedPeriods))
+      localStorage.setItem('issac_proposals_clean_v1', JSON.stringify(updatedProps))
+      if (activatedNow) {
+        localStorage.setItem('issac_active_period_id', target.id)
+      }
+      if (recalculatedMembers) {
+        localStorage.setItem('issac_members_clean_v1', JSON.stringify(recalculatedMembers))
+      }
     } catch (e) {}
 
-    syncToCloud({
+    const syncPromise = syncToCloud({
       periods: updatedPeriods,
+      proposals: updatedProps,
+      ...(activatedNow ? { activePeriodId: target.id } : {}),
+      ...(recalculatedMembers ? { members: recalculatedMembers } : {}),
     })
 
     return {
       success: true,
       message: `Đã mở khóa lại chu kỳ "${target.name}". Cổng chấm điểm tiếp tục mở cho Ban Nhân sự và BCN.`,
+      syncPromise,
     }
   }
 
@@ -2979,26 +3158,32 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
 
     let nextActiveId = activePeriodIdNow
     let nextActiveName = currentActiveMonth
-    let updatedPeriods = remainingPeriods
+    let updatedPeriods = sortPeriodsChronologically(remainingPeriods)
+    let reconciledMembers: RosterMember[] | undefined
 
     // Nếu chu kỳ bị xóa đang là chu kỳ kích hoạt hiện tại
     if (periodId === activePeriodIdNow) {
       const fallbackPeriod =
-        remainingPeriods.find((p) => p.scope === 'month' && p.status === 'active') ||
-        remainingPeriods.find((p) => p.scope === 'month') ||
-        remainingPeriods[0]
+        updatedPeriods.find((p) => p.scope === 'month' && p.status === 'active') ||
+        updatedPeriods.find((p) => p.scope === 'month') ||
+        updatedPeriods[0]
 
       nextActiveId = fallbackPeriod.id
       nextActiveName = fallbackPeriod.name
 
-      updatedPeriods = remainingPeriods.map((p) => ({
-        ...p,
-        isCurrent: p.id === nextActiveId,
-      }))
+      updatedPeriods = sortPeriodsChronologically(
+        updatedPeriods.map((p) =>
+          p.scope === fallbackPeriod.scope ? { ...p, isCurrent: p.id === nextActiveId } : p
+        )
+      )
 
       currentActivePeriodIdRef.current = nextActiveId
       _setCurrentActivePeriodId(nextActiveId)
       setCurrentActiveMonth(nextActiveName)
+
+      reconciledMembers = reconcileMemberScores(membersRef.current, currentProps, nextActiveId)
+      membersRef.current = reconciledMembers
+      setMembers(reconciledMembers)
     }
 
     periodsRef.current = updatedPeriods
@@ -3039,6 +3224,9 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
       if (periodId === activePeriodIdNow) {
         localStorage.setItem('issac_active_period_id', nextActiveId)
       }
+      if (reconciledMembers) {
+        localStorage.setItem('issac_members_clean_v1', JSON.stringify(reconciledMembers))
+      }
       localStorage.setItem('issac_custom_period_scores', JSON.stringify(updatedCustomScores))
       localStorage.setItem('issac_proposals_clean_v1', JSON.stringify(updatedProps))
       localStorage.setItem(
@@ -3057,6 +3245,7 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
       activePeriodId: nextActiveId,
       customPeriodScores: updatedCustomScores,
       proposals: updatedProps,
+      ...(reconciledMembers ? { members: reconciledMembers } : {}),
     })
 
     return {

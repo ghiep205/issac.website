@@ -1,6 +1,10 @@
 import { NextResponse } from 'next/server'
 import { createAdminClient, hasSupabaseConfig } from '@/lib/supabase/admin'
-import { AVAILABLE_PERIODS } from '@/lib/periodData'
+import {
+  AVAILABLE_PERIODS,
+  mergePeriodsWithTombstones,
+  sortPeriodsChronologically,
+} from '@/lib/periodData'
 import { INITIAL_MEMBERS } from '@/lib/clubData'
 import { INITIAL_ISSUED_ACCOUNTS } from '@/lib/auth/accountData'
 import { INITIAL_ACTIVITIES } from '@/lib/scheduleData'
@@ -431,7 +435,7 @@ export async function GET(request: Request) {
           }
         }
       }
-      const safePeriods = Array.from(periodMap.values())
+      const safePeriods = sortPeriodsChronologically(Array.from(periodMap.values()))
 
       const activeDeletedAccountIds = new Set<string>((deletedAccountIdsFromDb || cachedDeletedAccountIds || []) as string[])
       const activeDeletedMemberCodes = new Set<string>((deletedMemberCodesFromDb || cachedDeletedMemberCodes || []) as string[])
@@ -496,7 +500,13 @@ export async function GET(request: Request) {
           members: finalMembers,
           disputes: disputesFromDb || cachedDisputes,
           periods: safePeriods,
-          activePeriodId: activePeriodFromDb || cachedActivePeriodId || (safePeriods[0]?.id || 'month-2026-11'),
+          activePeriodId:
+            activePeriodFromDb ||
+            cachedActivePeriodId ||
+            safePeriods.find((p: any) => p.scope === 'month' && p.isCurrent)?.id ||
+            safePeriods.find((p: any) => p.scope === 'month' && p.status !== 'locked')?.id ||
+            safePeriods[0]?.id ||
+            'month-2026-11',
           customPeriodScores: scoresFromDb || cachedPeriodScores,
           customRules: customRulesFromDb || cachedCustomRules || [],
           deletedProposalIds: deletedIdsFromDb || cachedDeletedProposalIds || [],
@@ -546,7 +556,7 @@ export async function GET(request: Request) {
         }
       }
     }
-    const safeFallbackPeriods = Array.from(fallbackPeriodMap.values())
+    const safeFallbackPeriods = sortPeriodsChronologically(Array.from(fallbackPeriodMap.values()))
 
     const fallbackDeletedAccountIds = new Set(cachedDeletedAccountIds || [])
     let fallbackAccounts =
@@ -760,8 +770,9 @@ export async function POST(request: Request) {
     if (disputes !== undefined || action === 'create_dispute' || action === 'review_dispute' || action === 'resolve_dispute') {
       neededKeysSet.add('issac_disputes_cloud')
     }
-    if (periods !== undefined || action === 'delete_period') {
+    if (periods !== undefined || activePeriodId !== undefined || action === 'delete_period') {
       neededKeysSet.add('issac_periods_cloud')
+      neededKeysSet.add('issac_active_period_id')
     }
     if (customPeriodScores !== undefined || action === 'delete_period' || action === 'reset_period_scores') {
       neededKeysSet.add('issac_custom_period_scores')
@@ -785,6 +796,7 @@ export async function POST(request: Request) {
       if ('issac_members_cloud' in freshBatch) cachedMembers = freshBatch.issac_members_cloud
       if ('issac_disputes_cloud' in freshBatch) cachedDisputes = freshBatch.issac_disputes_cloud
       if ('issac_periods_cloud' in freshBatch) cachedPeriods = freshBatch.issac_periods_cloud
+      if ('issac_active_period_id' in freshBatch) cachedActivePeriodId = freshBatch.issac_active_period_id
       if ('issac_custom_period_scores' in freshBatch) cachedPeriodScores = freshBatch.issac_custom_period_scores
       if ('issac_deleted_proposal_ids' in freshBatch) cachedDeletedProposalIds = freshBatch.issac_deleted_proposal_ids
       if ('issac_deleted_event_ids' in freshBatch) cachedDeletedEventIds = freshBatch.issac_deleted_event_ids
@@ -1425,19 +1437,12 @@ export async function POST(request: Request) {
         activeDelPerSet.add(periodId)
       }
 
-      const periodMap = new Map<string, any>()
       const existingPeriods = Array.isArray(cachedPeriods) ? cachedPeriods : AVAILABLE_PERIODS
-      for (const p of existingPeriods) {
-        if (p?.id && !activeDelPerSet.has(p.id)) periodMap.set(p.id, p)
-      }
-      if (Array.isArray(periods)) {
-        for (const p of periods) {
-          if (p?.id && !activeDelPerSet.has(p.id)) {
-            periodMap.set(p.id, { ...(periodMap.get(p.id) || {}), ...p })
-          }
-        }
-      }
-      const cleanPeriods = Array.from(periodMap.values())
+      const cleanPeriods = mergePeriodsWithTombstones(
+        existingPeriods,
+        Array.isArray(periods) ? periods : undefined,
+        activeDelPerSet
+      )
       cachedPeriods = cleanPeriods
       await saveSetting(
         'issac_periods_cloud',
@@ -1733,7 +1738,14 @@ export async function POST(request: Request) {
         members: cachedMembers,
         disputes: cachedDisputes,
         periods: cachedPeriods,
-        activePeriodId: cachedActivePeriodId || 'month-2026-11',
+        activePeriodId:
+          cachedActivePeriodId ||
+          (Array.isArray(cachedPeriods)
+            ? cachedPeriods.find((p: any) => p.scope === 'month' && p.isCurrent)?.id ||
+              cachedPeriods.find((p: any) => p.scope === 'month' && p.status !== 'locked')?.id ||
+              cachedPeriods[0]?.id
+            : null) ||
+          'month-2026-11',
         customPeriodScores: cachedPeriodScores,
         customRules: cachedCustomRules || [],
         deletedProposalIds: cachedDeletedProposalIds || [],

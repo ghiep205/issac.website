@@ -22,7 +22,7 @@ import {
   Check,
 } from 'lucide-react'
 import { useClub } from '@/lib/context/ClubContext'
-import { calculatePeriodLeaderboard } from '@/lib/periodData'
+import { calculatePeriodLeaderboard, sortPeriodsChronologically } from '@/lib/periodData'
 import { useLanguage } from '@/lib/context/LanguageContext'
 
 type ComparisonMode = 'dept_score' | 'plus_vs_minus' | 'monthly_trend'
@@ -343,9 +343,11 @@ export function ComparisonChart({
     return list
   }, [sortBy, rawDeptComparisons])
 
-  // Dữ liệu so sánh theo tháng được tính toán từ các chu kỳ thực tế
+  // Dữ liệu so sánh theo tháng được tính toán từ các chu kỳ thực tế (xếp tăng dần theo thời gian -> lấy 3 tháng mới nhất)
   const monthlyTrends = useMemo(() => {
-    const monthPeriods = periods.filter((p) => p.scope === 'month')
+    const monthPeriods = sortPeriodsChronologically(periods)
+      .filter((p) => p.scope === 'month')
+      .reverse()
     return monthPeriods.slice(-3).map((p, idx) => {
       const pRankings = calculatePeriodLeaderboard(
         p.id,
