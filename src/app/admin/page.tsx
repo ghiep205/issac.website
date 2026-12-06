@@ -36,7 +36,7 @@ import {
 
 export default function AdminPage() {
   const router = useRouter()
-  const { currentUser, isAuthChecked, isBCN, isHR, canScoreMember, getAllowedMembers, switchUser } = useAuth()
+  const { currentUser, isAuthChecked, isBCN, isHR, canAddOrProposeScore, canScoreMember, getAllowedMembers, switchUser } = useAuth()
   const { members, proposals, createProposal, approveProposal, rejectProposal, customRules, currentActivePeriodId } = useClub()
 
   // Auth Guard
@@ -217,7 +217,7 @@ export default function AdminPage() {
     )
   }
 
-  if (!isBCN && !isHR) {
+  if (!isBCN && !isHR && !canAddOrProposeScore) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-[#FAFBFC] p-4 text-center">
         <div className="bg-white p-6 rounded-2xl shadow-md max-w-md">
@@ -243,7 +243,7 @@ export default function AdminPage() {
         className={`p-4 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
           isBCN
             ? 'bg-amber-500/10 border-amber-500/30 text-amber-200'
-            : isHR
+            : (isHR || canAddOrProposeScore)
             ? 'bg-purple-500/10 border-purple-500/30 text-purple-200'
             : 'bg-blue-500/10 border-blue-500/30 text-blue-200'
         }`}
@@ -264,7 +264,7 @@ export default function AdminPage() {
             <p className="text-xs text-slate-300 mt-0.5">
               {isBCN
                 ? 'Quyền tối cao: Thêm thành viên mới, duyệt điểm trực tiếp và phê duyệt toàn bộ đề xuất của Ban Nhân sự.'
-                : isHR
+                : (isHR || canAddOrProposeScore)
                 ? 'Ban Nhân sự: Có quyền ghi nhận trừ điểm và cộng điểm, đề xuất sẽ chuyển tới Ban Chủ nhiệm phê duyệt.'
                 : 'Trưởng ban: Chấm điểm thành viên trong ban chuyên môn.'}
             </p>
@@ -361,7 +361,7 @@ export default function AdminPage() {
                 <span className="text-[10px] font-bold uppercase tracking-wider text-[#F5B301]">
                   {isBCN ? 'BCN Chấm Điểm' : 'Ban Nhân Sự Đề Xuất'}
                 </span>
-                {isHR && (
+                {(isHR || canAddOrProposeScore) && !isBCN && (
                   <span className="text-[10px] px-2 py-0.5 rounded font-bold bg-purple-500/20 text-purple-300 border border-purple-500/30">
                     Qua BCN Duyệt
                   </span>

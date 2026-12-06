@@ -10,7 +10,14 @@ import {
   canUserAddOrProposeScore,
 } from './permissions'
 import type { RosterMember } from '@/lib/clubData'
-import { findIssuedAccountForLogin, normalizeAccountIdentity } from './accountSync'
+import {
+  findIssuedAccountForLogin,
+  healDeletedAccountIds,
+  isAccountDeletedBySet,
+  isThangEntity,
+  isThuyNguyenEntity,
+  normalizeAccountIdentity,
+} from './accountSync'
 
 export interface AuthUser {
   id: string
@@ -198,7 +205,7 @@ export function resolveAllAssociatedIdentities(
   results.add(rawId.trim())
   results.add(clean)
 
-  // Đặc tả nhận diện cán bộ Trần Đức Thắng (khóa triệt để mọi alias)
+  // Đặc tả nhận diện cán bộ Trần Đức Thắng (khóa triệt để mọi alias nhưng KHÔNG làm nhiễm Lê Trần Thuỷ Nguyên '24310069')
   if (
     clean === 'acc-thang' ||
     clean === '24310088' ||
@@ -212,6 +219,7 @@ export function resolveAllAssociatedIdentities(
     results.add('tdthang@vnuis.edu.vn')
     results.add('trần đức thắng')
     results.add('user-dept-head')
+    return Array.from(results)
   }
 
   // 1. Quét trong INITIAL_ISSUED_ACCOUNTS và extraAccounts
@@ -245,10 +253,11 @@ export function resolveAllAssociatedIdentities(
     }
   }
 
-  // 3. Quét trong PRESET_USERS
+  // 3. Quét trong PRESET_USERS (bỏ qua trùng lặp ID 'user-dept-head' đã chuyển cho Trưởng Ban Tư vấn mới)
   for (const p of PRESET_USERS) {
+    const matchById = p.id.toLowerCase() === clean && p.id.toLowerCase() !== 'user-dept-head'
     const match =
-      p.id.toLowerCase() === clean ||
+      matchById ||
       (p.memberCode && p.memberCode.toLowerCase() === clean) ||
       p.name.toLowerCase() === clean
     if (match) {
@@ -305,7 +314,7 @@ function persistUnsyncedAccountRecords(map: Map<string, UnsyncedAccountRecord>) 
   } catch {}
 }
 
-function resolveAuthUserSession(params: {
+export function resolveAuthUserSession(params: {
   issued?: IssuedAccount
   member?: RosterMember
   preset?: AuthUser
@@ -320,12 +329,18 @@ function resolveAuthUserSession(params: {
     finalRoleTitle = issued.roleTitle
     isCore = issued.role === 'bcn' || issued.role === 'admin' || issued.role === 'hr' || issued.role === 'dept_head'
     if (
-      issued.departmentSlug === 'nhan-su' &&
+      (issued.departmentCode === 'B03' || issued.departmentSlug === 'nhan-su') &&
       issued.role !== 'bcn' &&
       issued.role !== 'admin' &&
       (issued.roleTitle.includes('Trưởng') || issued.roleTitle.includes('Phó'))
     ) {
       finalRole = 'hr'
+      isCore = true
+    } else if (
+      (issued.departmentCode === 'B04' || issued.departmentSlug === 'bcn') &&
+      issued.role !== 'member'
+    ) {
+      finalRole = 'bcn'
       isCore = true
     } else if (issued.role === 'member' && member?.is_core) {
       isCore = true
@@ -361,6 +376,275 @@ function resolveAuthUserSession(params: {
   }
 }
 
+export function isRecordEntityDeleted(
+  entity: any,
+  deletedAccountIds: Set<string>,
+  deletedMemberCodes: Set<string> = new Set()
+): boolean {
+  if (!entity) return false
+  const isDeletedString = (val?: string | null): boolean => {
+    if (!val) return false
+    const clean = val.trim().toLowerCase()
+    if (deletedMemberCodes.has(val.trim()) || deletedMemberCodes.has(clean)) return true
+    for (const d of deletedAccountIds) {
+      if (d && clean === d.trim().toLowerCase()) return true
+    }
+    return false
+  }
+
+  if (typeof entity === 'string') return isDeletedString(entity)
+
+  if (isThangEntity(entity)) {
+    return (
+      isDeletedString('acc-thang') ||
+      isDeletedString('24310088') ||
+      isDeletedString('tdthang@vnuis.edu.vn') ||
+      isDeletedString('user-dept-head') ||
+      isDeletedString('trần đức thắng')
+    )
+  }
+
+  const memCode = entity.memberCode || entity.member_code
+  const stuId = entity.studentId || entity.student_id
+  if (
+    (memCode &&
+      (deletedMemberCodes.has(String(memCode)) ||
+        deletedMemberCodes.has(String(memCode).toLowerCase().trim()))) ||
+    (stuId &&
+      (deletedMemberCodes.has(String(stuId)) ||
+        deletedMemberCodes.has(String(stuId).toLowerCase().trim())))
+  ) {
+    return true
+  }
+
+  const idClean = normalizeAccountIdentity(entity.id)
+  const shouldCheckId = idClean && !(idClean === 'user-dept-head' && isThuyNguyenEntity(entity))
+  if (shouldCheckId && isDeletedString(entity.id)) {
+    return true
+  }
+
+  const isIssuedRecord = Boolean(entity.passwordPlain !== undefined || entity.createdAt !== undefined)
+  if (isIssuedRecord) {
+    return false
+  }
+
+  return (
+    isDeletedString(entity.memberCode) ||
+    isDeletedString(entity.studentId) ||
+    isDeletedString(entity.member_code) ||
+    isDeletedString(entity.student_id) ||
+    isDeletedString(entity.email)
+  )
+}
+
+export function evaluateCredentialLogin(params: {
+  accountInput: string
+  passwordInput?: string
+  issuedAccountsList: IssuedAccount[]
+  membersList: RosterMember[]
+  deletedAccountIds: Iterable<string>
+  deletedMemberCodes?: Iterable<string>
+}): {
+  success: boolean
+  user?: AuthUser
+  message: string
+  healedDeletedAccountIds?: string[]
+} {
+  const {
+    accountInput,
+    passwordInput,
+    issuedAccountsList,
+    membersList,
+    deletedAccountIds,
+    deletedMemberCodes,
+  } = params
+
+  const clean = accountInput.trim().toLowerCase()
+  if (!clean) {
+    return { success: false, message: 'Vui lòng nhập Email sinh viên hoặc Mã số sinh viên (MSSV).' }
+  }
+
+  if (!passwordInput || !passwordInput.trim()) {
+    return { success: false, message: 'Vui lòng nhập mật khẩu tài khoản.' }
+  }
+  const cleanPass = passwordInput.trim()
+
+  const delAccSet = new Set<string>()
+  for (const d of deletedAccountIds || []) {
+    if (d) {
+      delAccSet.add(d)
+      delAccSet.add(d.toLowerCase().trim())
+    }
+  }
+  const delMemberSet = new Set<string>()
+  for (const c of deletedMemberCodes || []) {
+    if (c) delMemberSet.add(normalizeAccountIdentity(c))
+  }
+
+  if (isThangEntity(clean) || delMemberSet.has(clean)) {
+    return {
+      success: false,
+      message: 'Tài khoản hoặc thông tin thành viên này đã bị xóa khỏi hệ thống bởi Ban Chủ nhiệm.',
+    }
+  }
+
+  // Kiểm tra nhanh xem input có khớp với một thành viên đã bị xóa khỏi CLB trong danh sách gốc không
+  const rawDeletedMemberMatch = [...(membersList || []), ...INITIAL_MEMBERS].find(
+    (m) =>
+      m?.member_code &&
+      delMemberSet.has(normalizeAccountIdentity(m.member_code)) &&
+      (normalizeAccountIdentity(m.member_code) === clean ||
+        normalizeAccountIdentity(m.student_id) === clean ||
+        normalizeAccountIdentity(m.email) === clean ||
+        normalizeAccountIdentity(m.full_name) === clean)
+  )
+  if (rawDeletedMemberMatch) {
+    return {
+      success: false,
+      message: 'Tài khoản hoặc thông tin thành viên này đã bị xóa khỏi hệ thống bởi Ban Chủ nhiệm.',
+    }
+  }
+
+  const activeMemberList = (membersList || []).filter(
+    (m) =>
+      m?.member_code &&
+      !delMemberSet.has(normalizeAccountIdentity(m.member_code)) &&
+      !(m.student_id && delMemberSet.has(normalizeAccountIdentity(m.student_id))) &&
+      !isThangEntity(m)
+  )
+
+  const member = activeMemberList.find(
+    (m) =>
+      normalizeAccountIdentity(m.member_code) === clean ||
+      normalizeAccountIdentity(m.student_id) === clean ||
+      normalizeAccountIdentity(m.email) === clean ||
+      normalizeAccountIdentity(m.full_name) === clean
+  )
+
+  const activeIssued = (issuedAccountsList || []).filter(
+    (a) =>
+      !isAccountDeletedBySet(a, delAccSet) &&
+      !(
+        a.studentId &&
+        a.studentId.toUpperCase() !== 'STAFF-001' &&
+        delMemberSet.has(normalizeAccountIdentity(a.studentId))
+      )
+  )
+
+  const issued = findIssuedAccountForLogin({
+    activeIssued,
+    cleanInput: clean,
+    member,
+  })
+
+  const resolvedMember =
+    member ||
+    (issued?.studentId && issued.studentId.toUpperCase() !== 'STAFF-001'
+      ? activeMemberList.find(
+          (m) =>
+            normalizeAccountIdentity(m.student_id) === normalizeAccountIdentity(issued.studentId) ||
+            normalizeAccountIdentity(m.member_code) === normalizeAccountIdentity(issued.studentId)
+        )
+      : undefined)
+
+  const preset = PRESET_USERS.find(
+    (u) =>
+      !isRecordEntityDeleted(u, delAccSet, delMemberSet) &&
+      (u.id.toLowerCase() === clean ||
+        u.memberCode?.toLowerCase() === clean ||
+        (resolvedMember && u.memberCode?.toLowerCase() === resolvedMember.member_code.toLowerCase()) ||
+        u.name.toLowerCase() === clean)
+  )
+
+  let healedDeletedAccountIds: string[] | undefined
+  if (issued) {
+    if (
+      (issued.studentId &&
+        issued.studentId.toUpperCase() !== 'STAFF-001' &&
+        delMemberSet.has(normalizeAccountIdentity(issued.studentId))) ||
+      (resolvedMember && delMemberSet.has(normalizeAccountIdentity(resolvedMember.member_code)))
+    ) {
+      return {
+        success: false,
+        message: 'Tài khoản hoặc thông tin thành viên này đã bị xóa khỏi hệ thống bởi Ban Chủ nhiệm.',
+      }
+    }
+    const staleRemoved = healDeletedAccountIds({
+      rawDeletedIds: delAccSet,
+      activeAccounts: [issued],
+      deletedMemberCodes: delMemberSet,
+    })
+    if (staleRemoved.length !== delAccSet.size) {
+      healedDeletedAccountIds = staleRemoved
+    }
+  } else if (
+    (isRecordEntityDeleted(clean, delAccSet, delMemberSet) && !(clean === 'user-dept-head' && preset)) ||
+    (resolvedMember && isRecordEntityDeleted(resolvedMember, delAccSet, delMemberSet)) ||
+    (preset && isRecordEntityDeleted(preset, delAccSet, delMemberSet))
+  ) {
+    return {
+      success: false,
+      message: 'Tài khoản hoặc thông tin thành viên này đã bị xóa khỏi hệ thống bởi Ban Chủ nhiệm.',
+    }
+  }
+
+  if (issued && issued.status === 'suspended') {
+    return {
+      success: false,
+      message: 'Tài khoản của bạn hiện đang bị tạm khóa bởi Ban Chủ nhiệm. Vui lòng liên hệ BCN.',
+    }
+  }
+
+  if (!issued && !preset && !resolvedMember) {
+    return {
+      success: false,
+      message: 'Không tìm thấy tài khoản trong hệ thống. Vui lòng kiểm tra lại Email sinh viên hoặc MSSV của bạn.',
+    }
+  }
+
+  const validPasswords = new Set<string>()
+  validPasswords.add('issac2026')
+  validPasswords.add('issac2025')
+  validPasswords.add('123456')
+  validPasswords.add('ISSAC2026@clb')
+
+  if (issued?.passwordPlain) {
+    const pStr = String(issued.passwordPlain)
+    validPasswords.add(pStr)
+    validPasswords.add(pStr.trim())
+  }
+  if (issued?.studentId) {
+    validPasswords.add(issued.studentId)
+    validPasswords.add(`ISSAC2026@${issued.studentId}`)
+  }
+  if (resolvedMember?.student_id) {
+    validPasswords.add(resolvedMember.student_id)
+    validPasswords.add(`ISSAC2026@${resolvedMember.student_id}`)
+  }
+  if (resolvedMember?.member_code) {
+    validPasswords.add(resolvedMember.member_code)
+    validPasswords.add(`ISSAC2026@${resolvedMember.member_code}`)
+  }
+  if (resolvedMember?.phone) {
+    validPasswords.add(resolvedMember.phone)
+  }
+
+  if (!validPasswords.has(cleanPass)) {
+    return {
+      success: false,
+      message: 'Mật khẩu không chính xác. Mật khẩu mặc định là issac2026 hoặc mật khẩu được Ban Chủ nhiệm cấp.',
+    }
+  }
+
+  const authUser = resolveAuthUserSession({ issued, member: resolvedMember, preset })
+  return {
+    success: true,
+    user: authUser,
+    message: `Đăng nhập thành công! Chào mừng ${authUser.name} (${authUser.roleTitle}).`,
+    healedDeletedAccountIds,
+  }
+}
+
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [currentUser, setCurrentUser] = useState<AuthUser | null>(null)
   const [isAuthChecked, setIsAuthChecked] = useState(false)
@@ -374,6 +658,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [issuedAccounts])
   const cloudMembersRef = useRef<RosterMember[]>(INITIAL_MEMBERS)
   const deletedAccountIdsRef = useRef<Set<string>>(new Set(DEFAULT_DELETED_ACCOUNT_IDS))
+  const deletedMemberCodesRef = useRef<Set<string>>(new Set())
   const unsyncedLocalAccountsRef = useRef<Map<string, UnsyncedAccountRecord>>(new Map())
   const pendingAccountSyncRef = useRef<Promise<boolean> | null>(null)
   const lastLocalAccountMutationAtRef = useRef<number>(0)
@@ -395,6 +680,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const isIdentityDeleted = useCallback((val?: string | null): boolean => {
     if (!val) return false
     const clean = val.trim().toLowerCase()
+    if (deletedMemberCodesRef.current.has(val.trim()) || deletedMemberCodesRef.current.has(clean)) {
+      return true
+    }
     const delSet = deletedAccountIdsRef.current
     for (const d of delSet) {
       if (!d) continue
@@ -407,21 +695,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   // Kiểm tra một thực thể (User / Member / Account / Preset) có bị xóa không
   const isEntityDeleted = useCallback(
     (entity: any): boolean => {
-      if (!entity) return false
-      if (typeof entity === 'string') return isIdentityDeleted(entity)
-      const fullNameVal = String(entity.fullName || entity.full_name || entity.name || '').trim().toLowerCase()
-      const isDefaultThangName = fullNameVal === 'trần đức thắng' || fullNameVal === 'tran duc thang'
-      return (
-        isIdentityDeleted(entity.id) ||
-        isIdentityDeleted(entity.memberCode) ||
-        isIdentityDeleted(entity.studentId) ||
-        isIdentityDeleted(entity.member_code) ||
-        isIdentityDeleted(entity.student_id) ||
-        isIdentityDeleted(entity.email) ||
-        (isDefaultThangName && isIdentityDeleted(fullNameVal))
-      )
+      return isRecordEntityDeleted(entity, deletedAccountIdsRef.current, deletedMemberCodesRef.current)
     },
-    [isIdentityDeleted]
+    []
   )
 
   // Helper gửi danh sách tài khoản lên Supabase Cloud API để Máy tính và Điện thoại cùng đồng bộ
@@ -440,11 +716,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }): Promise<boolean> => {
       if (typeof window === 'undefined') return Promise.resolve(false)
 
+      const bodyStr = JSON.stringify(payload)
       const p = fetch('/api/db/sync', {
         method: 'POST',
-        keepalive: true,
+        keepalive: bodyStr.length < 56000,
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
+        body: bodyStr,
       })
         .then(async (res) => {
           const data = await res.json().catch(() => null)
@@ -502,8 +779,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const fetchCloudAccounts = useCallback(async (): Promise<{
     accounts: IssuedAccount[]
     members: RosterMember[]
+    deletedMemberCodes: string[]
   } | null> => {
     try {
+      const collectUnblockIdentities = (accs: IssuedAccount[]) => {
+        const set = new Set<string>()
+        for (const a of accs) {
+          if (a.id) set.add(a.id)
+          if (a.email) set.add(a.email)
+          if (a.studentId && a.studentId.toUpperCase() !== 'STAFF-001') set.add(a.studentId)
+          if (a.fullName) set.add(a.fullName)
+        }
+        return Array.from(set)
+      }
+
       if (pendingAccountSyncRef.current) {
         await pendingAccountSyncRef.current
       } else if (unsyncedLocalAccountsRef.current.size > 0) {
@@ -514,12 +803,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             action: 'create_account',
             account: primary,
             accounts: pendingEntries,
-            unblockAccountIdentities: [
-              primary.id,
-              primary.email,
-              primary.studentId || '',
-              primary.fullName,
-            ].filter(Boolean),
+            unblockAccountIdentities: collectUnblockIdentities(pendingEntries),
           })
         }
       }
@@ -540,6 +824,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         return null
       }
       const data = await res.json()
+
+      if (Array.isArray(data.deletedMemberCodes)) {
+        const nextDelMembers = new Set<string>()
+        for (const code of data.deletedMemberCodes) {
+          if (code) {
+            nextDelMembers.add(String(code))
+            nextDelMembers.add(String(code).toLowerCase().trim())
+          }
+        }
+        deletedMemberCodesRef.current = nextDelMembers
+      }
 
       if (data.members && Array.isArray(data.members) && data.members.length > 0) {
         cloudMembersRef.current = data.members
@@ -573,11 +868,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const cloudDeletedArr: string[] = Array.isArray(data.deletedAccountIds) ? data.deletedAccountIds : []
       const cloudDeletedLower = new Set(cloudDeletedArr.map((s) => String(s || '').toLowerCase().trim()).filter(Boolean))
 
-      // Nếu thiết bị khác vừa gỡ chặn (re-issue) một người -> gỡ khỏi deletedAccountIdsRef local
+      // Nếu thiết bị khác vừa gỡ chặn hoặc tồn tại tài khoản đang hoạt động trên Cloud -> gỡ khỏi deletedAccountIdsRef local
       if (!skipTombstoneOverwrite) {
         for (const existingDel of Array.from(deletedAccountIdsRef.current)) {
           const cleanDel = existingDel.toLowerCase().trim()
-          if (activeCloudKeys.has(cleanDel) && !cloudDeletedLower.has(cleanDel)) {
+          if (activeCloudKeys.has(cleanDel) && (!cloudDeletedLower.has(cleanDel) || !defaultThangSet.has(cleanDel))) {
             deletedAccountIdsRef.current.delete(existingDel)
           }
         }
@@ -602,10 +897,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         }
       }
 
-      try {
-        localStorage.setItem('issac_deleted_account_ids', JSON.stringify(Array.from(deletedAccountIdsRef.current)))
-      } catch {}
-
       // 2. Hợp nhất danh sách tài khoản (bảo toàn unsynced local accounts đến khi Cloud xác nhận)
       let nextCleanAccounts = issuedAccountsRef.current
       if (Array.isArray(data.accounts)) {
@@ -613,7 +904,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         const cloudIds = new Set<string>()
         const cloudById = new Map<string, IssuedAccount>()
         for (const ca of cloudAccountsArr) {
-          if (ca?.id && !isEntityDeleted(ca)) {
+          if (ca?.id && !isAccountDeletedBySet(ca, deletedAccountIdsRef.current)) {
             cloudIds.add(ca.id)
             cloudById.set(ca.id, ca)
           }
@@ -623,7 +914,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         const remainingUnsynced: IssuedAccount[] = []
         let unsyncedChanged = false
         for (const [id, entry] of Array.from(unsyncedLocalAccountsRef.current.entries())) {
-          if (isEntityDeleted(entry.account)) {
+          if (isAccountDeletedBySet(entry.account, deletedAccountIdsRef.current)) {
             unsyncedLocalAccountsRef.current.delete(id)
             unsyncedChanged = true
             continue
@@ -646,12 +937,26 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
         // Nạp danh sách từ Cloud
         for (const cloudAcc of cloudAccountsArr) {
-          if (cloudAcc?.id && !isEntityDeleted(cloudAcc) && !mergedMap.has(cloudAcc.id)) {
+          if (cloudAcc?.id && !isAccountDeletedBySet(cloudAcc, deletedAccountIdsRef.current) && !mergedMap.has(cloudAcc.id)) {
             mergedMap.set(cloudAcc.id, cloudAcc)
           }
         }
 
-        nextCleanAccounts = Array.from(mergedMap.values()).filter((a) => !isEntityDeleted(a))
+        nextCleanAccounts = Array.from(mergedMap.values()).filter(
+          (a) => !isAccountDeletedBySet(a, deletedAccountIdsRef.current)
+        )
+
+        // Tự động giải độc các định danh của những tài khoản ĐANG HOẠT ĐỘNG và Thuỷ Nguyên (24310069)
+        const healedDeleted = healDeletedAccountIds({
+          rawDeletedIds: deletedAccountIdsRef.current,
+          activeAccounts: nextCleanAccounts,
+          deletedMemberCodes: deletedMemberCodesRef.current,
+        })
+        deletedAccountIdsRef.current = new Set(healedDeleted)
+        try {
+          localStorage.setItem('issac_deleted_account_ids', JSON.stringify(healedDeleted))
+        } catch {}
+
         // Cập nhật Ref & localStorage đồng bộ NGAY LẬP TỨC (không đặt bên trong setState updater của React 19)
         const accountsChanged = JSON.stringify(nextCleanAccounts) !== JSON.stringify(issuedAccountsRef.current)
         issuedAccountsRef.current = nextCleanAccounts
@@ -674,16 +979,23 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             action: 'create_account',
             account: target,
             accounts: remainingUnsynced,
-            unblockAccountIdentities: [
-              target.id,
-              target.email,
-              target.studentId || '',
-              target.fullName,
-            ].filter(Boolean),
+            unblockAccountIdentities: collectUnblockIdentities(remainingUnsynced),
           })
         }
       } else {
-        const clean = issuedAccountsRef.current.filter((a) => !isEntityDeleted(a))
+        const clean = issuedAccountsRef.current.filter(
+          (a) => !isAccountDeletedBySet(a, deletedAccountIdsRef.current)
+        )
+        const healedDeleted = healDeletedAccountIds({
+          rawDeletedIds: deletedAccountIdsRef.current,
+          activeAccounts: clean,
+          deletedMemberCodes: deletedMemberCodesRef.current,
+        })
+        deletedAccountIdsRef.current = new Set(healedDeleted)
+        try {
+          localStorage.setItem('issac_deleted_account_ids', JSON.stringify(healedDeleted))
+        } catch {}
+
         const changed = clean.length !== issuedAccountsRef.current.length
         issuedAccountsRef.current = clean
         nextCleanAccounts = clean
@@ -702,7 +1014,26 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
       setCurrentUser((current) => {
         if (current) {
-          if (isEntityDeleted(current)) {
+          const matchedActiveIssued = nextCleanAccounts.find(
+            (a) =>
+              a.id === current.id ||
+              (!a.isFixed &&
+                a.studentId &&
+                a.studentId.toUpperCase() !== 'STAFF-001' &&
+                current.memberCode &&
+                a.studentId.toLowerCase() === current.memberCode.toLowerCase())
+          )
+          const isDeletedMember = Boolean(
+            current.memberCode &&
+              (deletedMemberCodesRef.current.has(current.memberCode) ||
+                deletedMemberCodesRef.current.has(current.memberCode.toLowerCase().trim()))
+          )
+          const shouldForceLogout =
+            isThangEntity(current) ||
+            isDeletedMember ||
+            (!matchedActiveIssued && isEntityDeleted(current))
+
+          if (shouldForceLogout) {
             try {
               localStorage.removeItem('issac_active_user')
             } catch {}
@@ -715,15 +1046,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             return null
           }
 
-          const matchedIssued = nextCleanAccounts.find(
-            (a) =>
-              a.id === current.id ||
-              (!a.isFixed &&
-                a.studentId &&
-                a.studentId.toUpperCase() !== 'STAFF-001' &&
-                current.memberCode &&
-                a.studentId.toLowerCase() === current.memberCode.toLowerCase())
-          )
+          const matchedIssued = matchedActiveIssued
           if (matchedIssued?.status === 'suspended') {
             try {
               localStorage.removeItem('issac_active_user')
@@ -760,18 +1083,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
         if (!current && typeof window !== 'undefined') {
           const saved = localStorage.getItem('issac_active_user')
-          if (saved && !isIdentityDeleted(saved)) {
+          if (saved) {
+            const presetMatch = PRESET_USERS.find((u) => u.id === saved && !isEntityDeleted(u))
+            if (presetMatch) {
+              return presetMatch
+            }
+            const cleanSaved = saved.trim().toLowerCase()
             const foundCloudIssued = nextCleanAccounts.find(
               (a) =>
                 (a.id === saved ||
-                  (a.studentId && a.studentId.toUpperCase() !== 'STAFF-001' && a.studentId === saved) ||
-                  a.email.toLowerCase() === saved.toLowerCase()) &&
+                  (a.studentId && a.studentId.toUpperCase() !== 'STAFF-001' && a.studentId.toLowerCase() === cleanSaved) ||
+                  a.email.toLowerCase() === cleanSaved) &&
                 a.status !== 'suspended' &&
-                !isEntityDeleted(a)
+                !isAccountDeletedBySet(a, deletedAccountIdsRef.current)
             )
             const foundCloudMem = latestMembers.find(
               (m) =>
-                ((m.member_code === saved || m.student_id === saved) && !isEntityDeleted(m)) ||
+                ((m.member_code === saved || m.student_id === saved) &&
+                  (Boolean(foundCloudIssued) || !isEntityDeleted(m))) ||
                 (foundCloudIssued?.studentId &&
                   foundCloudIssued.studentId.toUpperCase() !== 'STAFF-001' &&
                   (m.student_id === foundCloudIssued.studentId || m.member_code === foundCloudIssued.studentId))
@@ -783,16 +1112,36 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         }
         return current
       })
-      return { accounts: nextCleanAccounts, members: latestMembers }
+      return {
+        accounts: nextCleanAccounts,
+        members: latestMembers,
+        deletedMemberCodes: Array.from(deletedMemberCodesRef.current),
+      }
     } catch {
       // Offline fallback
       return null
     }
-  }, [isEntityDeleted, isIdentityDeleted, syncAccountsToCloud])
+  }, [isEntityDeleted, syncAccountsToCloud])
 
   // Load saved accounts & active user from localStorage
   useEffect(() => {
     unsyncedLocalAccountsRef.current = loadUnsyncedAccountRecords()
+
+    // Chỉ nạp tombstones thành viên (tách biệt với tài khoản)
+    try {
+      const savedDelMem = localStorage.getItem('issac_deleted_member_codes_v2')
+      if (savedDelMem) {
+        const parsed = JSON.parse(savedDelMem)
+        if (Array.isArray(parsed)) {
+          parsed.forEach((code: string) => {
+            if (code) {
+              deletedMemberCodesRef.current.add(String(code))
+              deletedMemberCodesRef.current.add(String(code).toLowerCase().trim())
+            }
+          })
+        }
+      }
+    } catch {}
 
     // Chỉ nạp tombstones tài khoản (tách biệt hoàn toàn với danh sách xóa thành viên)
     try {
@@ -821,14 +1170,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
       const mergedLocal = Array.from(accById.values())
 
-      const activeEmailOrStudentSet = new Set<string>()
-      mergedLocal.forEach((a) => {
-        if (a?.email) activeEmailOrStudentSet.add(a.email.toLowerCase().trim())
-        if (a?.studentId && a.studentId.toUpperCase() !== 'STAFF-001') {
-          activeEmailOrStudentSet.add(a.studentId.toLowerCase().trim())
-        }
-      })
-
       const defaultThangSet = new Set(DEFAULT_DELETED_ACCOUNT_IDS.map((s) => s.toLowerCase().trim()))
       const initialDelList = Array.from(deletedAccountIdsRef.current)
       for (const d of initialDelList) {
@@ -840,13 +1181,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           })
         }
       }
-      activeEmailOrStudentSet.forEach((val) => {
-        if (!defaultThangSet.has(val)) {
-          deletedAccountIdsRef.current.delete(val)
-        }
-      })
 
-      initialAccList = mergedLocal.filter((a) => !isEntityDeleted(a))
+      initialAccList = mergedLocal.filter((a) => !isAccountDeletedBySet(a, deletedAccountIdsRef.current))
+      const healedInitialDel = healDeletedAccountIds({
+        rawDeletedIds: deletedAccountIdsRef.current,
+        activeAccounts: initialAccList,
+        deletedMemberCodes: deletedMemberCodesRef.current,
+      })
+      deletedAccountIdsRef.current = new Set(healedInitialDel)
+      try {
+        localStorage.setItem('issac_deleted_account_ids', JSON.stringify(healedInitialDel))
+      } catch {}
+
       commitIssuedAccounts(initialAccList)
     } catch (err) {
       console.error(err)
@@ -854,13 +1200,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     let resolvedLocally = false
     let savedIdentifier: string | null = null
+    let savedIdentifierWasDeleted = false
     try {
       const urlParams =
         typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null
       const paramUser = urlParams?.get('user')
       savedIdentifier = paramUser || localStorage.getItem('issac_active_user')
 
-      if (savedIdentifier && !isIdentityDeleted(savedIdentifier)) {
+      if (savedIdentifier) {
         const cleanSaved = savedIdentifier.trim().toLowerCase()
 
         // 1. Nạp danh sách thành viên local (để gắn thông tin thành viên nếu có)
@@ -873,15 +1220,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               const memberMap = new Map<string, RosterMember>()
               INITIAL_MEMBERS.forEach((m) => memberMap.set(m.member_code, m))
               parsedMembers.forEach((m: RosterMember) => {
-                if (m?.member_code) memberMap.set(m.member_code, m)
+                if (m?.member_code && !deletedMemberCodesRef.current.has(m.member_code)) {
+                  memberMap.set(m.member_code, m)
+                }
               })
-              localRoster = Array.from(memberMap.values())
+              localRoster = Array.from(memberMap.values()).filter(
+                (m) => !deletedMemberCodesRef.current.has(m.member_code)
+              )
               cloudMembersRef.current = localRoster
             }
           }
         } catch {}
 
-        // 2. Check preset users (như user-bcn, user-hr...)
+        // 2. Check preset users (như user-bcn, user-hr, user-dept-head cho Lê Trần Thuỷ Nguyên...)
         const foundPreset = PRESET_USERS.find((u) => u.id === savedIdentifier && !isEntityDeleted(u))
         if (foundPreset) {
           setCurrentUser(foundPreset)
@@ -891,7 +1242,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           const accSource = initialAccList.length > 0 ? initialAccList : INITIAL_ISSUED_ACCOUNTS
           const foundIssued = accSource.find(
             (a) =>
-              !isEntityDeleted(a) &&
+              !isAccountDeletedBySet(a, deletedAccountIdsRef.current) &&
               a.status !== 'suspended' &&
               (a.id === savedIdentifier ||
                 a.email.toLowerCase() === cleanSaved ||
@@ -899,31 +1250,33 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           )
           const foundMember = localRoster.find(
             (m) =>
-              !isEntityDeleted(m) &&
+              !deletedMemberCodesRef.current.has(m.member_code) &&
               (m.member_code === savedIdentifier ||
                 m.student_id === savedIdentifier ||
                 (foundIssued?.studentId &&
                   foundIssued.studentId.toUpperCase() !== 'STAFF-001' &&
-                  (m.student_id === foundIssued.studentId || m.member_code === foundIssued.studentId)))
+                  (m.student_id === foundIssued.studentId || m.member_code === foundIssued.studentId))) &&
+              (Boolean(foundIssued) || !isEntityDeleted(m))
           )
 
           if (foundIssued || foundMember) {
             setCurrentUser(resolveAuthUserSession({ issued: foundIssued, member: foundMember }))
             setIsAuthChecked(true)
             resolvedLocally = true
+          } else if (isIdentityDeleted(savedIdentifier) && cleanSaved !== 'user-dept-head') {
+            savedIdentifierWasDeleted = true
+            try {
+              localStorage.removeItem('issac_active_user')
+            } catch {}
           }
         }
-      } else if (savedIdentifier && isIdentityDeleted(savedIdentifier)) {
-        try {
-          localStorage.removeItem('issac_active_user')
-        } catch {}
       }
     } catch (e) {
       console.error(e)
     }
 
     if (!resolvedLocally) {
-      if (savedIdentifier && !isIdentityDeleted(savedIdentifier)) {
+      if (savedIdentifier && !savedIdentifierWasDeleted) {
         // Đợi tải Cloud trước khi chuyển hướng /login phòng trường hợp cache local trống nhưng Cloud vẫn có user
         fetchCloudAccounts().finally(() => {
           setIsAuthChecked(true)
@@ -938,7 +1291,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, [commitIssuedAccounts, fetchCloudAccounts, isEntityDeleted, isIdentityDeleted])
 
-  // Lắng nghe visibilitychange, storage và chu kỳ polling 3 giây để cập nhật tài khoản trên mọi thiết bị
+  // Lắng nghe visibilitychange, storage và chu kỳ polling để cập nhật tài khoản trên mọi thiết bị
   useEffect(() => {
     const handleVisibility = () => {
       if (typeof document !== 'undefined' && !document.hidden) {
@@ -952,18 +1305,32 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (
         e.key === 'issac_issued_accounts' ||
         e.key === 'issac_active_user' ||
-        e.key === 'issac_deleted_account_ids'
+        e.key === 'issac_deleted_account_ids' ||
+        e.key === 'issac_deleted_member_codes_v2'
       ) {
         try {
-          if (e.key === 'issac_deleted_account_ids') {
-            if (e.newValue) {
-              const parsed = JSON.parse(e.newValue)
-              if (Array.isArray(parsed)) {
-                parsed.forEach((id: string) => {
-                  deletedAccountIdsRef.current.add(id)
-                  deletedAccountIdsRef.current.add(id.toLowerCase())
-                })
-              }
+          if (e.key === 'issac_deleted_account_ids' && e.newValue) {
+            const parsed = JSON.parse(e.newValue)
+            if (Array.isArray(parsed)) {
+              const healed = healDeletedAccountIds({
+                rawDeletedIds: parsed,
+                activeAccounts: issuedAccountsRef.current,
+                deletedMemberCodes: deletedMemberCodesRef.current,
+              })
+              deletedAccountIdsRef.current = new Set(healed)
+            }
+          }
+          if (e.key === 'issac_deleted_member_codes_v2' && e.newValue) {
+            const parsed = JSON.parse(e.newValue)
+            if (Array.isArray(parsed)) {
+              const nextMem = new Set<string>()
+              parsed.forEach((code: string) => {
+                if (code) {
+                  nextMem.add(String(code))
+                  nextMem.add(String(code).toLowerCase().trim())
+                }
+              })
+              deletedMemberCodesRef.current = nextMem
             }
           }
         } catch {}
@@ -1020,14 +1387,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [fetchCloudAccounts])
 
   const switchUser = (userId: string) => {
-    if (isIdentityDeleted(userId)) return
-
     const foundPreset = PRESET_USERS.find((u) => u.id === userId && !isEntityDeleted(u))
     if (foundPreset) {
       setCurrentUser(foundPreset)
       localStorage.setItem('issac_active_user', foundPreset.id)
       return
     }
+
+    if (isIdentityDeleted(userId)) return
 
     const activeRoster = cloudMembersRef.current.length > 0 ? cloudMembersRef.current : INITIAL_MEMBERS
     const foundMember = activeRoster.find(
@@ -1270,30 +1637,66 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       persistUnsyncedAccountRecords(unsyncedLocalAccountsRef.current)
     }
 
-    // 1. Lưu tombstone cho ID, MSSV và Email của tài khoản bị xóa (không khóa theo Họ tên chung để tránh ảnh hưởng người trùng tên)
+    // 1. Lưu tombstone cho ID tài khoản bị xóa; chỉ lưu MSSV/Email nếu không còn tài khoản hoạt động nào khác dùng cùng MSSV/Email đó
     deletedAccountIdsRef.current.add(id)
     deletedAccountIdsRef.current.add(id.toLowerCase())
-    if (target?.studentId && target.studentId.toUpperCase() !== 'STAFF-001') {
-      deletedAccountIdsRef.current.add(target.studentId)
-      deletedAccountIdsRef.current.add(target.studentId.toLowerCase())
+
+    const remainingAccounts = currentList.filter(
+      (a) => a.id !== id && !isAccountDeletedBySet(a, deletedAccountIdsRef.current)
+    )
+
+    const targetStuLower =
+      target?.studentId && target.studentId.toUpperCase() !== 'STAFF-001'
+        ? target.studentId.trim().toLowerCase()
+        : ''
+    const targetEmailLower = target?.email ? target.email.trim().toLowerCase() : ''
+
+    const hasOtherWithStu = Boolean(
+      targetStuLower &&
+        remainingAccounts.some((a) => normalizeAccountIdentity(a.studentId) === targetStuLower)
+    )
+    const hasOtherWithEmail = Boolean(
+      targetEmailLower &&
+        remainingAccounts.some((a) => normalizeAccountIdentity(a.email) === targetEmailLower)
+    )
+
+    if (targetStuLower && !hasOtherWithStu) {
+      deletedAccountIdsRef.current.add(target!.studentId!.trim())
+      deletedAccountIdsRef.current.add(targetStuLower)
     }
-    if (target?.email) {
-      deletedAccountIdsRef.current.add(target.email)
-      deletedAccountIdsRef.current.add(target.email.toLowerCase())
+    if (targetEmailLower && !hasOtherWithEmail) {
+      deletedAccountIdsRef.current.add(target!.email.trim())
+      deletedAccountIdsRef.current.add(targetEmailLower)
     }
 
-    const deletedArr = Array.from(deletedAccountIdsRef.current)
+    const deletedArr = healDeletedAccountIds({
+      rawDeletedIds: deletedAccountIdsRef.current,
+      activeAccounts: remainingAccounts,
+      deletedMemberCodes: deletedMemberCodesRef.current,
+    })
+    deletedAccountIdsRef.current = new Set(deletedArr)
     lastLocalAccountMutationAtRef.current = Date.now()
     try {
       localStorage.setItem('issac_deleted_account_ids', JSON.stringify(deletedArr))
     } catch {}
 
     // 2. Lọc bỏ tài khoản khỏi danh sách
-    const updated = currentList.filter((a) => a.id !== id && !isEntityDeleted(a))
-    commitIssuedAccounts(updated)
+    commitIssuedAccounts(remainingAccounts)
 
-    // 3. Nếu người dùng hiện tại bị xóa -> Đăng xuất ngay lập tức
-    if (currentUser && isEntityDeleted(currentUser)) {
+    // 3. Nếu người dùng hiện tại bị xóa (và không còn tài khoản hoạt động thay thế) -> Đăng xuất ngay lập tức
+    const currentStillHasActive = Boolean(
+      currentUser &&
+        remainingAccounts.some(
+          (a) =>
+            a.id === currentUser.id ||
+            (!a.isFixed &&
+              a.studentId &&
+              a.studentId.toUpperCase() !== 'STAFF-001' &&
+              currentUser.memberCode &&
+              normalizeAccountIdentity(a.studentId) === normalizeAccountIdentity(currentUser.memberCode))
+        )
+    )
+    if (currentUser && !currentStillHasActive && isEntityDeleted(currentUser)) {
       setCurrentUser(null)
       try {
         localStorage.removeItem('issac_active_user')
@@ -1305,12 +1708,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     // 4. Đồng bộ lập tức lên Cloud Supabase để Điện thoại và Laptop nhận ngay xóa bỏ trong thời gian thực
     const syncPromise = syncAccountsToCloud({
-      accounts: updated,
+      accounts: remainingAccounts,
       deletedAccountIds: deletedArr,
       action: 'delete_account',
       accountId: id,
-      studentId: target?.studentId,
-      email: target?.email,
+      studentId: hasOtherWithStu ? undefined : target?.studentId,
+      email: hasOtherWithEmail ? undefined : target?.email,
     })
 
     return { success: true, message: 'Đã xóa tài khoản thành công!', syncPromise }
@@ -1319,150 +1722,56 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const login = (
     accountInput: string,
     passwordInput?: string,
-    snapshot?: { accounts?: IssuedAccount[]; members?: RosterMember[] } | null
+    snapshot?: { accounts?: IssuedAccount[]; members?: RosterMember[]; deletedMemberCodes?: string[] } | null
   ) => {
-    const clean = accountInput.trim().toLowerCase()
-    if (!clean) {
-      return { success: false, message: 'Vui lòng nhập Email sinh viên hoặc Mã số sinh viên (MSSV).' }
+    const combinedDelMembers = new Set<string>(deletedMemberCodesRef.current)
+    if (Array.isArray(snapshot?.deletedMemberCodes)) {
+      snapshot!.deletedMemberCodes.forEach((c) => {
+        if (c) combinedDelMembers.add(c)
+      })
     }
 
-    if (!passwordInput || !passwordInput.trim()) {
-      return { success: false, message: 'Vui lòng nhập mật khẩu tài khoản.' }
-    }
-    const cleanPass = passwordInput.trim()
-
-    // BƯỚC 1: KIỂM TRA BLACKLIST / TOMBSTONE TRƯỚC TIÊN
-    if (isIdentityDeleted(clean)) {
-      return {
-        success: false,
-        message: 'Tài khoản hoặc thông tin thành viên này đã bị xóa khỏi hệ thống bởi Ban Chủ nhiệm.',
-      }
-    }
-
-    // 1. Tìm kiếm trong danh sách thành viên CLB (cả mặc định lẫn thành viên mới thêm/cập nhật từ Cloud)
-    const activeMemberList =
+    const rawMemberList =
       snapshot?.members && snapshot.members.length > 0
         ? snapshot.members
         : cloudMembersRef.current.length > 0
           ? cloudMembersRef.current
           : INITIAL_MEMBERS
-    const member = activeMemberList.find(
-      (m) =>
-        normalizeAccountIdentity(m.member_code) === clean ||
-        normalizeAccountIdentity(m.student_id) === clean ||
-        normalizeAccountIdentity(m.email) === clean ||
-        normalizeAccountIdentity(m.full_name) === clean
-    )
 
-    // 2. Tìm kiếm trong danh sách tài khoản được cấp (issuedAccounts):
     const currentIssuedList =
       snapshot?.accounts && snapshot.accounts.length > 0
         ? snapshot.accounts
         : issuedAccountsRef.current.length > 0
           ? issuedAccountsRef.current
           : issuedAccounts
-    const activeIssued = currentIssuedList.filter((a) => !isEntityDeleted(a))
-    const issued = findIssuedAccountForLogin({
-      activeIssued,
-      cleanInput: clean,
-      member,
+
+    const outcome = evaluateCredentialLogin({
+      accountInput,
+      passwordInput,
+      issuedAccountsList: currentIssuedList,
+      membersList: rawMemberList,
+      deletedAccountIds: deletedAccountIdsRef.current,
+      deletedMemberCodes: combinedDelMembers,
     })
 
-    // Nếu người dùng đăng nhập bằng Email mới của tài khoản được cấp và tài khoản có gắn MSSV -> liên kết hồ sơ thành viên tương ứng
-    const resolvedMember =
-      member ||
-      (issued?.studentId && issued.studentId.toUpperCase() !== 'STAFF-001'
-        ? activeMemberList.find(
-            (m) =>
-              normalizeAccountIdentity(m.student_id) === normalizeAccountIdentity(issued.studentId) ||
-              normalizeAccountIdentity(m.member_code) === normalizeAccountIdentity(issued.studentId)
-          )
-        : undefined)
-
-    // 3. Tìm kiếm trong tài khoản cài sẵn (preset)
-    const preset = PRESET_USERS.find(
-      (u) =>
-        !isEntityDeleted(u) &&
-        (u.id.toLowerCase() === clean ||
-          u.memberCode?.toLowerCase() === clean ||
-          (resolvedMember && u.memberCode?.toLowerCase() === resolvedMember.member_code.toLowerCase()) ||
-          u.name.toLowerCase() === clean)
-    )
-
-    // BƯỚC 2: KIỂM TRA THỰC THỂ TÌM THẤY CÓ BỊ XÓA HOẶC KHÓA KHÔNG
-    if (
-      (issued && isEntityDeleted(issued)) ||
-      (resolvedMember && isEntityDeleted(resolvedMember)) ||
-      (preset && isEntityDeleted(preset))
-    ) {
-      return {
-        success: false,
-        message: 'Tài khoản hoặc thông tin thành viên này đã bị xóa khỏi hệ thống bởi Ban Chủ nhiệm.',
-      }
+    if (outcome.healedDeletedAccountIds) {
+      deletedAccountIdsRef.current = new Set(outcome.healedDeletedAccountIds)
+      try {
+        localStorage.setItem('issac_deleted_account_ids', JSON.stringify(outcome.healedDeletedAccountIds))
+      } catch {}
     }
 
-    if (issued && issued.status === 'suspended') {
-      return {
-        success: false,
-        message: 'Tài khoản của bạn hiện đang bị tạm khóa bởi Ban Chủ nhiệm. Vui lòng liên hệ BCN.',
-      }
+    if (outcome.success && outcome.user) {
+      setCurrentUser(outcome.user)
+      try {
+        localStorage.setItem('issac_active_user', outcome.user.id)
+      } catch {}
     }
-
-    if (!issued && !preset && !resolvedMember) {
-      return {
-        success: false,
-        message: 'Không tìm thấy tài khoản trong hệ thống. Vui lòng kiểm tra lại Email sinh viên hoặc MSSV của bạn.',
-      }
-    }
-
-    // Kiểm tra mật khẩu hợp lệ trên mọi thiết bị
-    const validPasswords = new Set<string>()
-    validPasswords.add('issac2026')
-    validPasswords.add('issac2025')
-    validPasswords.add('123456')
-    validPasswords.add('ISSAC2026@clb')
-
-    if (issued?.passwordPlain) {
-      const pStr = String(issued.passwordPlain)
-      validPasswords.add(pStr)
-      validPasswords.add(pStr.trim())
-    }
-    if (issued?.studentId) {
-      validPasswords.add(issued.studentId)
-      validPasswords.add(`ISSAC2026@${issued.studentId}`)
-    }
-    if (resolvedMember?.student_id) {
-      validPasswords.add(resolvedMember.student_id)
-      validPasswords.add(`ISSAC2026@${resolvedMember.student_id}`)
-    }
-    if (resolvedMember?.member_code) {
-      validPasswords.add(resolvedMember.member_code)
-      validPasswords.add(`ISSAC2026@${resolvedMember.member_code}`)
-    }
-    if (resolvedMember?.phone) {
-      validPasswords.add(resolvedMember.phone)
-    }
-
-    const isCorrectPassword = validPasswords.has(cleanPass)
-
-    if (!isCorrectPassword) {
-      return {
-        success: false,
-        message: 'Mật khẩu không chính xác. Mật khẩu mặc định là issac2026 hoặc mật khẩu được Ban Chủ nhiệm cấp.',
-      }
-    }
-
-    const authUser = resolveAuthUserSession({ issued, member: resolvedMember, preset })
-
-    setCurrentUser(authUser)
-    try {
-      localStorage.setItem('issac_active_user', authUser.id)
-    } catch {}
 
     return {
-      success: true,
-      user: authUser,
-      message: `Đăng nhập thành công! Chào mừng ${authUser.name} (${authUser.roleTitle}).`,
+      success: outcome.success,
+      user: outcome.user,
+      message: outcome.message,
     }
   }
 
@@ -1498,7 +1807,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     currentUser?.role === 'member' ||
     (!hasLeadershipRole && Boolean(currentUser?.roleTitle?.includes('Thành viên'))) ||
     false
-  const isCoreTeam = isUserCoreTeam(currentUser)
+  const isCoreTeam = isUserCoreTeam(currentUser, cloudMembersRef.current)
   const canManageAccounts = canUserManageAccounts(currentUser)
   const canAddOrProposeScore = Boolean(canUserAddOrProposeScore(currentUser))
 

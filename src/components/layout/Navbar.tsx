@@ -21,7 +21,7 @@ import {
 } from 'lucide-react'
 
 export function Navbar() {
-  const { currentUser, switchUser, isBCN, isHR } = useAuth()
+  const { currentUser, switchUser, isBCN, isHR, isDeptHead, canAddOrProposeScore } = useAuth()
   const { proposals } = useClub()
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const [roleDropdownOpen, setRoleDropdownOpen] = useState(false)
@@ -109,7 +109,7 @@ export function Navbar() {
                 <div className={`w-2.5 h-2.5 rounded-full ${currentUser?.avatarBg || 'bg-blue-600'}`} />
                 <span className="truncate max-w-[130px]">{currentUser?.name || 'Khách'}</span>
                 <span className="text-[10px] px-1.5 py-0.2 rounded bg-black/40 text-[#F5B301] border border-white/10">
-                  {currentUser?.role === 'bcn' ? '👑 BCN' : currentUser?.role === 'hr' ? '📋 NS' : 'TV'}
+                  {isBCN ? '👑 BCN' : isHR ? '📋 NS' : canAddOrProposeScore ? '📋 BNS' : isDeptHead ? '⭐ TB/PB' : 'TV'}
                 </span>
                 <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
               </button>
@@ -169,7 +169,7 @@ export function Navbar() {
             </div>
 
             {/* Admin Hub Link - Chỉ hiển thị cho Ban Chủ nhiệm và Ban Nhân sự */}
-            {(isBCN || isHR) && (
+            {(isBCN || isHR || canAddOrProposeScore) && (
               <Link
                 href="/admin"
                 className={`flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all shadow-md ${
@@ -270,7 +270,7 @@ export function Navbar() {
             </Link>
           </div>
 
-          {(isBCN || isHR) && (
+          {(isBCN || isHR || canAddOrProposeScore) && (
             <div className="pt-2 border-t border-white/10">
               <Link
                 href="/admin"

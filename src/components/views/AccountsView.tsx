@@ -248,7 +248,7 @@ export function AccountsView() {
           ? 'bcn'
           : m.department_slug === 'nhan-su' && (m.position.includes('Trưởng') || m.position.includes('Phó'))
           ? 'hr'
-          : m.position.includes('Trưởng') || m.position.includes('Phó')
+          : m.position.includes('Trưởng') || m.position.includes('Phó') || m.position.includes('Cố vấn')
           ? 'dept_head'
           : 'member'
       )
@@ -998,8 +998,17 @@ export function AccountsView() {
                     onChange={(e) => {
                       const nextDept = e.target.value as DepartmentCode
                       setNewDeptCode(nextDept)
+                      let nextRole = newRole
+                      if (nextDept === 'B04') {
+                        nextRole = 'bcn'
+                      } else if (nextDept === 'B03') {
+                        if (newRole === 'bcn' || newRole === 'dept_head') nextRole = 'hr'
+                      } else if (newRole === 'bcn' || newRole === 'hr') {
+                        nextRole = 'dept_head'
+                      }
+                      if (nextRole !== newRole) setNewRole(nextRole)
                       if (isDefaultGeneratedTitle(newRoleTitle)) {
-                        setNewRoleTitle(buildDefaultRoleTitle(nextDept, newRole))
+                        setNewRoleTitle(buildDefaultRoleTitle(nextDept, nextRole))
                       }
                     }}
                     className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold text-slate-800 focus:outline-none focus:border-[#0284C7] shadow-2xs"
@@ -1182,8 +1191,17 @@ export function AccountsView() {
                     onChange={(e) => {
                       const nextDept = e.target.value as DepartmentCode
                       setEditDeptCode(nextDept)
+                      let nextRole = editRole
+                      if (nextDept === 'B04') {
+                        nextRole = 'bcn'
+                      } else if (nextDept === 'B03') {
+                        if (editRole === 'bcn' || editRole === 'dept_head') nextRole = 'hr'
+                      } else if (editRole === 'bcn' || editRole === 'hr') {
+                        nextRole = 'dept_head'
+                      }
+                      if (nextRole !== editRole) setEditRole(nextRole)
                       if (isDefaultGeneratedTitle(editRoleTitle)) {
-                        setEditRoleTitle(buildDefaultRoleTitle(nextDept, editRole))
+                        setEditRoleTitle(buildDefaultRoleTitle(nextDept, nextRole))
                       }
                     }}
                     className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold text-slate-800 focus:outline-none focus:border-[#0284C7]"

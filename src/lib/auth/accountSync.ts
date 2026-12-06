@@ -4,21 +4,243 @@ export function normalizeAccountIdentity(value?: string | null): string {
   return String(value || '').toLowerCase().trim()
 }
 
+export const THANG_DELETED_IDENTITIES = [
+  'acc-thang',
+  '24310088',
+  'tdthang@vnuis.edu.vn',
+  'trần đức thắng',
+  'tran duc thang',
+] as const
+
+const THANG_IDENTITY_SET = new Set<string>(THANG_DELETED_IDENTITIES)
+
+const THUY_NGUYEN_PROTECTED_SET = new Set<string>([
+  'acc-nguyen',
+  '24310069',
+  'tnguyenletran@gmail.com',
+  'nguyenttl@vnuis.edu.vn',
+  'lê trần thuỷ nguyên',
+  'lê trần thủy nguyên',
+  'le tran thuy nguyen',
+])
+
+function normalizeNameFold(value?: string | null): string {
+  return String(value || '')
+    .toLowerCase()
+    .trim()
+}
+
+export function isThuyNguyenEntity(entity: any): boolean {
+  if (!entity || typeof entity !== 'object') return false
+  const candidates = [
+    entity.id,
+    entity.memberCode,
+    entity.studentId,
+    entity.member_code,
+    entity.student_id,
+    entity.email,
+    entity.fullName,
+    entity.full_name,
+    entity.name,
+  ]
+  return candidates.some((v) => {
+    const clean = normalizeNameFold(v)
+    return Boolean(clean && THUY_NGUYEN_PROTECTED_SET.has(clean))
+  })
+}
+
+export function isThangEntity(entity: any): boolean {
+  if (!entity) return false
+  if (typeof entity === 'string') {
+    return THANG_IDENTITY_SET.has(normalizeNameFold(entity))
+  }
+  const idClean = normalizeNameFold(entity.id)
+  if (idClean === 'acc-thang') return true
+  if (idClean === 'user-dept-head' && !isThuyNguyenEntity(entity)) {
+    return true
+  }
+  const directCandidates = [
+    entity.memberCode,
+    entity.studentId,
+    entity.member_code,
+    entity.student_id,
+    entity.email,
+    entity.fullName,
+    entity.full_name,
+    entity.name,
+  ]
+  return directCandidates.some((v) => {
+    const clean = normalizeNameFold(v)
+    return Boolean(clean && THANG_IDENTITY_SET.has(clean))
+  })
+}
+
+/**
+ * Kiểm tra một bản ghi IssuedAccount (luôn có id duy nhất) có nằm trong blacklist xóa tài khoản không.
+ * Lưu ý quan trọng: Nếu bản ghi có `acc.id` hợp lệ mà `acc.id` KHÔNG bị xóa và không phải Trần Đức Thắng,
+ * tuyệt đối không dùng `studentId`/`email` cũ của một bản ghi trùng lặp khác để xóa nhầm tài khoản đang hoạt động.
+ */
 export function isAccountDeletedBySet(acc: any, delSet: Set<string>): boolean {
-  if (!acc || delSet.size === 0) return false
+  if (!acc) return false
+  if (isThangEntity(acc)) {
+    if (delSet.size === 0) return false
+    const lowerDel = new Set<string>()
+    delSet.forEach((v) => {
+      if (v) lowerDel.add(normalizeAccountIdentity(v))
+    })
+    return (
+      lowerDel.has('acc-thang') ||
+      lowerDel.has('24310088') ||
+      lowerDel.has('tdthang@vnuis.edu.vn') ||
+      lowerDel.has('user-dept-head') ||
+      lowerDel.has('trần đức thắng')
+    )
+  }
+  if (delSet.size === 0) return false
+
   const lowerDel = new Set<string>()
   delSet.forEach((v) => {
-    if (v) lowerDel.add(String(v).toLowerCase().trim())
+    if (v) lowerDel.add(normalizeAccountIdentity(v))
   })
-  const candidates = [acc.id, acc.studentId, acc.memberCode, acc.email]
-  if (candidates.some((val) => val && lowerDel.has(String(val).toLowerCase().trim()))) {
-    return true
+
+  const idClean = normalizeAccountIdentity(acc.id)
+  if (idClean) {
+    // 'user-dept-head' chỉ áp dụng cho tài khoản Trần Đức Thắng (đã kiểm tra ở trên)
+    if (idClean !== 'user-dept-head' && lowerDel.has(idClean)) {
+      return true
+    }
+    return false
   }
-  const fullNameClean = String(acc.fullName || acc.name || '').toLowerCase().trim()
-  if ((fullNameClean === 'trần đức thắng' || fullNameClean === 'tran duc thang') && lowerDel.has(fullNameClean)) {
-    return true
+
+  const candidates = [acc.studentId, acc.memberCode, acc.email]
+  return candidates.some((val) => val && lowerDel.has(normalizeAccountIdentity(val)))
+}
+
+/**
+ * Tự động làm sạch các định danh (studentId/email/fullName) của những tài khoản đang hoạt động
+ * hoặc nạn nhân bị nhiễm từ bug 'user-dept-head' (24310069 / Lê Trần Thuỷ Nguyên),
+ * trong khi vẫn giữ nguyên ID tài khoản cụ thể đã bị xóa (vd: acc-old-123).
+ */
+export function healDeletedAccountIds(params: {
+  rawDeletedIds: Iterable<string>
+  activeAccounts: Array<Partial<IssuedAccount> & Record<string, any>>
+  deletedMemberCodes?: Iterable<string>
+}): string[] {
+  const { rawDeletedIds, activeAccounts, deletedMemberCodes } = params
+  const delMemberLower = new Set<string>()
+  if (deletedMemberCodes) {
+    for (const c of deletedMemberCodes) {
+      const clean = normalizeAccountIdentity(c)
+      if (clean) delMemberLower.add(clean)
+    }
   }
-  return false
+
+  const rawList = Array.from(rawDeletedIds || []).filter(Boolean)
+  const rawLower = new Set(rawList.map((v) => normalizeAccountIdentity(v)).filter(Boolean))
+
+  // Thu thập những thuộc tính phụ (email, MSSV, họ tên) thuộc về tài khoản ĐANG HOẠT ĐỘNG
+  const activeIdentityLower = new Set<string>()
+  for (const acc of activeAccounts || []) {
+    if (!acc || isThangEntity(acc)) continue
+    const idClean = normalizeAccountIdentity(acc.id)
+    // Nếu chính ID của tài khoản này bị xóa -> không gỡ
+    if (idClean && rawLower.has(idClean)) continue
+
+    const stuClean = normalizeAccountIdentity(acc.studentId)
+    if (stuClean && stuClean !== 'staff-001' && delMemberLower.has(stuClean)) continue
+
+    if (acc.email) activeIdentityLower.add(normalizeAccountIdentity(acc.email))
+    if (stuClean && stuClean !== 'staff-001') activeIdentityLower.add(stuClean)
+    if (acc.fullName) activeIdentityLower.add(normalizeAccountIdentity(acc.fullName))
+  }
+
+  // Bảo vệ Lê Trần Thuỷ Nguyên khỏi bug nhiễm chéo của 'user-dept-head'
+  // trừ phi chính 'acc-nguyen' bị xóa hoặc '24310069' nằm trong deletedMemberCodes
+  const shouldProtectThuyNguyen = !rawLower.has('acc-nguyen') && !delMemberLower.has('24310069')
+
+  const result: string[] = []
+  const seen = new Set<string>()
+  for (const raw of rawList) {
+    const clean = normalizeAccountIdentity(raw)
+    if (!clean || seen.has(clean)) continue
+    if (activeIdentityLower.has(clean)) continue
+    if (shouldProtectThuyNguyen && THUY_NGUYEN_PROTECTED_SET.has(clean) && clean !== 'acc-nguyen') {
+      continue
+    }
+    seen.add(clean)
+    result.push(raw)
+  }
+  return result
+}
+
+export function reconcileAccountsAndTombstones<T extends Partial<IssuedAccount> & Record<string, any>>(params: {
+  rawAccounts: T[] | null | undefined
+  defaultAccounts: T[]
+  rawDeletedAccountIds: Iterable<string>
+  rawDeletedMemberCodes?: Iterable<string>
+}): { accounts: T[]; deletedAccountIds: string[] } {
+  const { rawAccounts, defaultAccounts, rawDeletedAccountIds, rawDeletedMemberCodes } = params
+  const deletedMemberLower = new Set<string>()
+  if (rawDeletedMemberCodes) {
+    for (const code of rawDeletedMemberCodes) {
+      const clean = normalizeAccountIdentity(code)
+      if (clean) deletedMemberLower.add(clean)
+    }
+  }
+
+  const initialDeletedArr = Array.from(rawDeletedAccountIds || []).filter(Boolean)
+  const preHealedArr = healDeletedAccountIds({
+    rawDeletedIds: initialDeletedArr,
+    activeAccounts: Array.isArray(rawAccounts) ? rawAccounts : [],
+    deletedMemberCodes: deletedMemberLower,
+  })
+  const delAccSet = new Set<string>(preHealedArr.map((v) => normalizeAccountIdentity(v)))
+
+  const baseList = Array.isArray(rawAccounts) ? rawAccounts : defaultAccounts
+  const kept: T[] = baseList.filter((a: any) => {
+    if (!a || typeof a !== 'object') return false
+    if (isAccountDeletedBySet(a, delAccSet)) return false
+    const stuClean = normalizeAccountIdentity(a.studentId)
+    if (stuClean && stuClean !== 'staff-001' && deletedMemberLower.has(stuClean)) return false
+    return true
+  })
+
+  const existingIds = new Set(kept.map((a: any) => String(a?.id || '').trim()).filter(Boolean))
+  for (const defAcc of defaultAccounts) {
+    const defId = String(defAcc?.id || '').trim()
+    if (!defId || existingIds.has(defId)) continue
+    if (isThangEntity(defAcc)) continue
+
+    if (defAcc.isFixed) {
+      kept.unshift(defAcc)
+      existingIds.add(defId)
+      continue
+    }
+
+    const defIdLower = normalizeAccountIdentity(defId)
+    if (delAccSet.has(defIdLower)) continue
+
+    const defStuLower = normalizeAccountIdentity(defAcc.studentId)
+    if (defStuLower && defStuLower !== 'staff-001' && deletedMemberLower.has(defStuLower)) continue
+
+    const defEmailLower = normalizeAccountIdentity(defAcc.email)
+    const isThuyNguyenRecoverable = defIdLower === 'acc-nguyen'
+    const stuBlocked = Boolean(defStuLower && defStuLower !== 'staff-001' && delAccSet.has(defStuLower))
+    const emailBlocked = Boolean(defEmailLower && delAccSet.has(defEmailLower))
+
+    if (isThuyNguyenRecoverable || (!stuBlocked && !emailBlocked)) {
+      kept.push(defAcc)
+      existingIds.add(defId)
+    }
+  }
+
+  const deduped = dedupeAccounts(kept)
+  const healedDeleted = healDeletedAccountIds({
+    rawDeletedIds: preHealedArr,
+    activeAccounts: deduped,
+    deletedMemberCodes: deletedMemberLower,
+  })
+  return { accounts: deduped, deletedAccountIds: healedDeleted }
 }
 
 export function dedupeAccounts<T extends Partial<IssuedAccount> & Record<string, any>>(list: T[]): T[] {

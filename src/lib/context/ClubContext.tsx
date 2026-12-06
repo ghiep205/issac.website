@@ -1701,12 +1701,14 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
     if (!target) return { success: false, message: 'Không tìm thấy thành viên' }
 
     // KIỂM TRA PHÂN QUYỀN CHO ĐIỂM THEO BAN (Đồng bộ với permissions.ts):
-    // Chỉ Ban Chủ nhiệm (B04 / bcn) và Ban Nhân sự (B03 / hr) mới có quyền cho/đề xuất điểm.
-    if (
-      (data.proposerDepartmentCode === 'B01' || data.proposerDepartmentCode === 'B02') &&
-      data.proposerRole !== 'bcn' &&
-      data.proposerRole !== 'hr'
-    ) {
+    // Chỉ Ban Chủ nhiệm (bcn/admin hoặc B04 khác member) và Ban Nhân sự (hr hoặc B03) mới có quyền cho/đề xuất điểm.
+    const isProposerBCN =
+      data.proposerRole === 'bcn' ||
+      data.proposerRole === 'admin' ||
+      (data.proposerDepartmentCode === 'B04' && data.proposerRole !== 'member')
+    const isProposerBanNhanSu =
+      data.proposerRole === 'hr' || data.proposerDepartmentCode === 'B03'
+    if (!isProposerBCN && !isProposerBanNhanSu) {
       return {
         success: false,
         message: 'Cán bộ Ban Truyền thông và Ban Tư vấn không có quyền cho điểm theo quy chế, chỉ có thể gửi khiếu nại Q06!',

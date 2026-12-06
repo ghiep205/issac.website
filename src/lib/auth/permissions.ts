@@ -6,6 +6,26 @@
 import type { AuthUser } from './AuthContext'
 import type { RosterMember } from '@/lib/clubData'
 
+function isUserBCN(user: AuthUser | null | undefined): boolean {
+  if (!user) return false
+  return (
+    user.role === 'bcn' ||
+    user.role === 'admin' ||
+    (user.departmentCode === 'B04' && user.role !== 'member') ||
+    Boolean(user.roleTitle && user.roleTitle.toLowerCase().includes('chủ nhiệm'))
+  )
+}
+
+function isUserBanNhanSu(user: AuthUser | null | undefined): boolean {
+  if (!user) return false
+  return (
+    user.role === 'hr' ||
+    user.departmentCode === 'B03' ||
+    Boolean(user.roleTitle && user.roleTitle.toLowerCase().includes('nhân sự')) ||
+    Boolean(user.departmentName && user.departmentName.toLowerCase().includes('nhân sự'))
+  )
+}
+
 /**
  * Kiểm tra xem người dùng có thuộc Core Team (hoặc BCN) hay không.
  * Thành viên thường của các ban (kể cả Ban Nhân sự, Ban Truyền thông, Ban Tư vấn) KHÔNG thuộc Core Team.
@@ -21,7 +41,7 @@ export function isUserCoreTeam(
   if (!user) return false
 
   // 1. Ban Chủ nhiệm luôn thuộc Core Team
-  if (user.role === 'bcn' || user.role === 'admin' || (user.departmentCode === 'B04' && user.role !== 'member')) {
+  if (isUserBCN(user)) {
     return true
   }
 
@@ -85,13 +105,7 @@ export function isUserCoreTeam(
  * Quy tắc: DUY NHẤT Ban Chủ nhiệm (BCN) mới có quyền cấp / sửa / xóa tài khoản.
  */
 export function canUserManageAccounts(user: AuthUser | null): boolean {
-  if (!user) return false
-  return (
-    user.role === 'bcn' ||
-    user.role === 'admin' ||
-    user.departmentCode === 'B04' ||
-    Boolean(user.roleTitle && user.roleTitle.toLowerCase().includes('chủ nhiệm'))
-  )
+  return isUserBCN(user)
 }
 
 /**
@@ -106,28 +120,8 @@ export function canUserAddOrProposeScore(user: AuthUser | null | undefined): boo
   if (!user) return false
 
   // 1. Ban Chủ nhiệm (BCN) có toàn quyền cho điểm trực tiếp hoặc đề xuất
-  if (
-    user.role === 'bcn' ||
-    user.role === 'admin' ||
-    user.departmentCode === 'B04' ||
-    (user.roleTitle && user.roleTitle.toLowerCase().includes('chủ nhiệm'))
-  ) {
-    return true
-  }
-
   // 2. Ban Nhân sự: Cả cán bộ (Trưởng/Phó) VÀ THÀNH VIÊN BAN NHÂN SỰ
-  // Ban Nhân sự chịu trách nhiệm quản lý, giám sát nề nếp thi đua điểm rèn luyện của toàn bộ thành viên CLB
-  if (
-    user.role === 'hr' ||
-    user.departmentCode === 'B03' ||
-    (user.roleTitle && user.roleTitle.toLowerCase().includes('nhân sự')) ||
-    (user.departmentName && user.departmentName.toLowerCase().includes('nhân sự'))
-  ) {
-    return true
-  }
-
-  // 3. Ban Truyền thông (B01), Ban Tư vấn (B02) và các thành viên khác: Tuyệt đối không có quyền cho điểm/đề xuất điểm
-  return false
+  return isUserBCN(user) || isUserBanNhanSu(user)
 }
 
 export function canUserScoreMember(
@@ -149,23 +143,8 @@ export function canUserScoreMember(
   }
 
   // 1. Ban Chủ nhiệm (BCN) có toàn quyền cho điểm tất cả thành viên mọi ban
-  if (
-    user.role === 'bcn' ||
-    user.role === 'admin' ||
-    user.departmentCode === 'B04' ||
-    (user.roleTitle && user.roleTitle.toLowerCase().includes('chủ nhiệm'))
-  ) {
-    return { allowed: true }
-  }
-
-  // 2. Ban Nhân sự (HR): Toàn bộ tài khoản Ban Nhân sự (Trưởng ban, Phó ban và THÀNH VIÊN BAN NHÂN SỰ)
-  // đều có quyền đề xuất cho điểm tất cả thành viên của mọi ban trong CLB (Ban Chủ nhiệm phê duyệt cuối)
-  if (
-    user.role === 'hr' ||
-    user.departmentCode === 'B03' ||
-    (user.roleTitle && user.roleTitle.toLowerCase().includes('nhân sự')) ||
-    (user.departmentName && user.departmentName.toLowerCase().includes('nhân sự'))
-  ) {
+  // 2. Ban Nhân sự (HR): Toàn bộ tài khoản Ban Nhân sự đều có quyền đề xuất cho điểm tất cả thành viên
+  if (isUserBCN(user) || isUserBanNhanSu(user)) {
     return { allowed: true }
   }
 
@@ -187,16 +166,7 @@ export function getAllowedScoringMembers(
   if (!user) return []
 
   // 1. BCN và Ban Nhân sự (kể cả Thành viên thường Ban Nhân sự): Cho điểm tất cả mọi người ở tất cả các ban
-  if (
-    user.role === 'bcn' ||
-    user.role === 'admin' ||
-    user.departmentCode === 'B04' ||
-    (user.roleTitle && user.roleTitle.toLowerCase().includes('chủ nhiệm')) ||
-    user.role === 'hr' ||
-    user.departmentCode === 'B03' ||
-    (user.roleTitle && user.roleTitle.toLowerCase().includes('nhân sự')) ||
-    (user.departmentName && user.departmentName.toLowerCase().includes('nhân sự'))
-  ) {
+  if (isUserBCN(user) || isUserBanNhanSu(user)) {
     return members
   }
 

@@ -11,7 +11,10 @@ import { INITIAL_ACTIVITIES } from '@/lib/scheduleData'
 import {
   isAccountDeletedBySet,
   dedupeAccounts,
+  healDeletedAccountIds,
   mergeIssuedAccountsList,
+  normalizeAccountIdentity,
+  reconcileAccountsAndTombstones,
 } from '@/lib/auth/accountSync'
 
 const NO_STORE_HEADERS = {
@@ -437,21 +440,19 @@ export async function GET(request: Request) {
       }
       const safePeriods = sortPeriodsChronologically(Array.from(periodMap.values()))
 
-      const activeDeletedAccountIds = new Set<string>((deletedAccountIdsFromDb || cachedDeletedAccountIds || []) as string[])
       const activeDeletedMemberCodes = new Set<string>((deletedMemberCodesFromDb || cachedDeletedMemberCodes || []) as string[])
       const activeDeletedActivityIds = new Set<string>((deletedActivityIdsFromDb || cachedDeletedActivityIds || []) as string[])
 
-      let finalAccounts =
-        accountsFromDb !== null
-          ? accountsFromDb
-          : cachedAccounts !== null
-            ? cachedAccounts
-            : INITIAL_ISSUED_ACCOUNTS
-      if (Array.isArray(finalAccounts) && activeDeletedAccountIds.size > 0) {
-        finalAccounts = finalAccounts.filter((a: any) => !isAccountDeletedBySet(a, activeDeletedAccountIds))
-      }
-      finalAccounts = dedupeAccounts(Array.isArray(finalAccounts) ? finalAccounts : [])
+      const reconciledAccounts = reconcileAccountsAndTombstones({
+        rawAccounts: accountsFromDb !== null ? accountsFromDb : cachedAccounts,
+        defaultAccounts: INITIAL_ISSUED_ACCOUNTS,
+        rawDeletedAccountIds: (deletedAccountIdsFromDb || cachedDeletedAccountIds || []) as string[],
+        rawDeletedMemberCodes: activeDeletedMemberCodes,
+      })
+      const finalAccounts = reconciledAccounts.accounts
+      const activeDeletedAccountIds = new Set<string>(reconciledAccounts.deletedAccountIds)
       cachedAccounts = finalAccounts
+      cachedDeletedAccountIds = reconciledAccounts.deletedAccountIds
 
       let finalActivities = activitiesFromDb !== null ? activitiesFromDb : cachedActivities
       if (Array.isArray(finalActivities) && activeDeletedActivityIds.size > 0) {
@@ -558,13 +559,14 @@ export async function GET(request: Request) {
     }
     const safeFallbackPeriods = sortPeriodsChronologically(Array.from(fallbackPeriodMap.values()))
 
-    const fallbackDeletedAccountIds = new Set(cachedDeletedAccountIds || [])
-    let fallbackAccounts =
-      cachedAccounts !== null ? cachedAccounts : INITIAL_ISSUED_ACCOUNTS
-    if (fallbackDeletedAccountIds.size > 0 && Array.isArray(fallbackAccounts)) {
-      fallbackAccounts = fallbackAccounts.filter((a: any) => !isAccountDeletedBySet(a, fallbackDeletedAccountIds))
-    }
-    fallbackAccounts = dedupeAccounts(Array.isArray(fallbackAccounts) ? fallbackAccounts : [])
+    const reconciledFallback = reconcileAccountsAndTombstones({
+      rawAccounts: cachedAccounts,
+      defaultAccounts: INITIAL_ISSUED_ACCOUNTS,
+      rawDeletedAccountIds: cachedDeletedAccountIds || [],
+      rawDeletedMemberCodes: cachedDeletedMemberCodes || [],
+    })
+    const fallbackAccounts = reconciledFallback.accounts
+    const fallbackDeletedAccountIds = new Set(reconciledFallback.deletedAccountIds)
 
     const fallbackDelMemberSet = new Set(cachedDeletedMemberCodes || [])
     let fallbackMembers = cachedMembers || INITIAL_MEMBERS
@@ -640,13 +642,14 @@ export async function GET(request: Request) {
       }
     }
 
-    let errorFallbackAccounts =
-      cachedAccounts !== null ? cachedAccounts : INITIAL_ISSUED_ACCOUNTS
-    const errorDelAccSet = new Set(cachedDeletedAccountIds || [])
-    if (errorDelAccSet.size > 0 && Array.isArray(errorFallbackAccounts)) {
-      errorFallbackAccounts = errorFallbackAccounts.filter((a: any) => !isAccountDeletedBySet(a, errorDelAccSet))
-    }
-    errorFallbackAccounts = dedupeAccounts(Array.isArray(errorFallbackAccounts) ? errorFallbackAccounts : [])
+    const reconciledErr = reconcileAccountsAndTombstones({
+      rawAccounts: cachedAccounts,
+      defaultAccounts: INITIAL_ISSUED_ACCOUNTS,
+      rawDeletedAccountIds: cachedDeletedAccountIds || [],
+      rawDeletedMemberCodes: cachedDeletedMemberCodes || [],
+    })
+    const errorFallbackAccounts = reconciledErr.accounts
+    const errorDelAccSet = new Set(reconciledErr.deletedAccountIds)
 
     return NextResponse.json(
       {
@@ -948,7 +951,7 @@ export async function POST(request: Request) {
         if (body.email && !incomingDelAcc.includes(body.email)) incomingDelAcc.push(body.email)
       }
 
-      // Tự động mở rộng bí danh cho Trần Đức Thắng nếu có thao tác xóa
+      // Tự động mở rộng bí danh cho Trần Đức Thắng nếu có thao tác xóa Thắng
       if (action === 'delete_account' || (!isCreateOrUpdateAccount && deletedAccountIds !== undefined)) {
         for (const item of [...incomingDelAcc]) {
           const clean = String(item).toLowerCase().trim()
@@ -966,16 +969,25 @@ export async function POST(request: Request) {
         ...incomingDelAcc,
       ])
 
-      // Khi BCN cấp lại/cập nhật tài khoản mới cho một người từng có tài khoản bị xóa:
-      // gỡ studentId/email/fullName/id khỏi tombstone (giữ nguyên acc-... cũ đã xóa khác id)
+      // Khi BCN cấp lại/cập nhật tài khoản mới (hoặc đồng bộ danh sách tài khoản đang hoạt động):
+      // gỡ studentId/email/fullName của những tài khoản đang hoạt động khỏi tombstone (giữ nguyên ID acc-... cũ đã xóa)
       const autoUnblock: string[] = hasUnblockIdentities ? [...unblockAccountIdentities] : []
-      if (isCreateOrUpdateAccount && targetAccountObj) {
-        if (targetAccountObj.id) autoUnblock.push(String(targetAccountObj.id))
-        if (targetAccountObj.email) autoUnblock.push(String(targetAccountObj.email))
-        if (targetAccountObj.studentId && String(targetAccountObj.studentId).toUpperCase() !== 'STAFF-001') {
-          autoUnblock.push(String(targetAccountObj.studentId))
+      const pushAccountIdentitiesToUnblock = (accObj: any) => {
+        if (!accObj || typeof accObj !== 'object') return
+        if (accObj.id) autoUnblock.push(String(accObj.id))
+        if (accObj.email) autoUnblock.push(String(accObj.email))
+        if (accObj.studentId && String(accObj.studentId).toUpperCase() !== 'STAFF-001') {
+          autoUnblock.push(String(accObj.studentId))
         }
-        if (targetAccountObj.fullName) autoUnblock.push(String(targetAccountObj.fullName))
+        if (accObj.fullName) autoUnblock.push(String(accObj.fullName))
+      }
+      if (isCreateOrUpdateAccount) {
+        if (targetAccountObj) pushAccountIdentitiesToUnblock(targetAccountObj)
+        if (Array.isArray(accounts)) {
+          for (const accItem of accounts) {
+            pushAccountIdentitiesToUnblock(accItem)
+          }
+        }
       }
 
       if (autoUnblock.length > 0) {
@@ -991,11 +1003,20 @@ export async function POST(request: Request) {
         }
       }
 
-      cachedDeletedAccountIds = Array.from(combinedDelAccSet)
+      const activeAccountsForHeal = Array.isArray(cachedAccounts)
+        ? cachedAccounts.filter((a: any) => !isAccountDeletedBySet(a, combinedDelAccSet))
+        : INITIAL_ISSUED_ACCOUNTS.filter((a: any) => !isAccountDeletedBySet(a, combinedDelAccSet))
 
+      cachedDeletedAccountIds = healDeletedAccountIds({
+        rawDeletedIds: combinedDelAccSet,
+        activeAccounts: activeAccountsForHeal,
+        deletedMemberCodes: cachedDeletedMemberCodes || [],
+      })
+
+      const healedDelSet = new Set(cachedDeletedAccountIds.map((v) => normalizeAccountIdentity(v)))
       if (Array.isArray(cachedAccounts)) {
         const prevLen = cachedAccounts.length
-        cachedAccounts = cachedAccounts.filter((a: any) => !isAccountDeletedBySet(a, combinedDelAccSet))
+        cachedAccounts = cachedAccounts.filter((a: any) => !isAccountDeletedBySet(a, healedDelSet))
         if (action === 'delete_account' && cachedAccounts.length !== prevLen) {
           await saveSetting(
             'issac_issued_accounts_cloud',
@@ -1535,6 +1556,17 @@ export async function POST(request: Request) {
         explicitTargetId: account?.id,
       })
       cachedAccounts = cleanAccounts
+      const healedAfterSave = healDeletedAccountIds({
+        rawDeletedIds: activeDelAccSet,
+        activeAccounts: cleanAccounts,
+        deletedMemberCodes: cachedDeletedMemberCodes || [],
+      })
+      cachedDeletedAccountIds = healedAfterSave
+      await saveSetting(
+        'issac_deleted_account_ids',
+        JSON.stringify(healedAfterSave),
+        'Cloud synchronized deleted account IDs for iSSAC Web'
+      )
       await saveSetting(
         'issac_issued_accounts_cloud',
         JSON.stringify(cleanAccounts),
