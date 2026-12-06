@@ -2,6 +2,7 @@
 
 import React, { createContext, useContext, useState, useEffect, useRef } from 'react'
 import {
+  getSyncActorHeaders,
   parseFlexibleTimestampMs,
   reconcileTombstonesWithCloud,
   subscribeClubRealtime,
@@ -147,18 +148,34 @@ interface ClubContextType {
     proposerDepartmentCode?: string
     directApply?: boolean
     periodId?: string
-  }) => { success: boolean; message: string }
-  approveProposal: (proposalId: string) => void
-  rejectProposal: (proposalId: string) => void
+  }) => {
+    success: boolean
+    message: string
+    syncPromise?: Promise<{ success: boolean; message: string; pendingSync?: boolean }>
+  }
+  approveProposal: (
+    proposalId: string
+  ) => Promise<{ success: boolean; message: string; pendingSync?: boolean }>
+  rejectProposal: (
+    proposalId: string
+  ) => Promise<{ success: boolean; message: string; pendingSync?: boolean }>
   updateProposal: (
     proposalId: string,
     updatedData: { points?: number; reason?: string; criterionCode?: string },
     actorName: string
-  ) => { success: boolean; message: string }
+  ) => {
+    success: boolean
+    message: string
+    syncPromise?: Promise<{ success: boolean; message: string; pendingSync?: boolean }>
+  }
   deleteProposal: (
     proposalId: string,
     actorName: string
-  ) => { success: boolean; message: string }
+  ) => {
+    success: boolean
+    message: string
+    syncPromise?: Promise<{ success: boolean; message: string; pendingSync?: boolean }>
+  }
   updateCheckinRecord: (
     eventId: string,
     memberCode: string,
@@ -193,12 +210,19 @@ interface ClubContextType {
     reason: string
     evidenceUrl?: string
   }) => { success: boolean; message: string }
-  reviewDisputeByHR: (disputeId: string, hrNote: string) => void
+  reviewDisputeByHR: (
+    disputeId: string,
+    hrNote: string
+  ) => Promise<{ success: boolean; message: string; pendingSync?: boolean }>
   resolveDisputeByBCN: (
     disputeId: string,
     approved: boolean,
     verdict: string
-  ) => { success: boolean; message: string }
+  ) => {
+    success: boolean
+    message: string
+    syncPromise?: Promise<{ success: boolean; message: string; pendingSync?: boolean }>
+  }
   currentActiveMonth: string
   resetMonthlyScores: (newMonthLabel: string, actorName: string) => { success: boolean; message: string }
   // Hệ thống chu kỳ tháng & khóa sổ thi đua
@@ -782,104 +806,528 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
     fetchCloudSync()
   }, [])
 
-  const postSyncPayload = async (payload: Record<string, any>): Promise<{ ok: boolean; errorMsg: string | null }> => {
+  interface PostSyncOutcome {
+    ok: boolean
+    retryable: boolean
+    rejected?: boolean
+    errorMsg: string | null
+    serverData?: Record<string, any> | null
+  }
+
+  const opOutcomeMapRef = useRef<Map<string, PostSyncOutcome>>(new Map())
+
+  const applyAuthoritativeCloudData = (
+    data: Record<string, any>,
+    options?: {
+      skipRecentLocalOverwrite?: boolean
+      isDirectPostResponse?: boolean
+    }
+  ) => {
+    const isDirectPost = Boolean(options?.isDirectPostResponse)
+    const skipRecentLocalOverwrite = isDirectPost
+      ? false
+      : Boolean(options?.skipRecentLocalOverwrite)
+
+    const canTrustCloudTruth =
+      isDirectPost ||
+      (data.source === 'supabase_cloud' &&
+        unsyncedOpsRef.current.length === 0 &&
+        !pendingClubSyncRef.current)
+
+    const pendingAddCodes = new Set<string>()
+    const pendingDeleteCodes = new Set<string>()
+    for (const op of unsyncedOpsRef.current) {
+      const p = op?.payload
+      if (!p) continue
+      if (p.action === 'add_member' && p.member?.member_code) {
+        pendingAddCodes.add(String(p.member.member_code))
+      }
+      if (p.action === 'delete_member' && p.memberCode) {
+        pendingDeleteCodes.add(String(p.memberCode))
+      }
+    }
+
+    // 1. Đồng bộ danh sách ID đề xuất đã xóa
+    if (data.deletedProposalIds && Array.isArray(data.deletedProposalIds)) {
+      deletedProposalIdsRef.current = reconcileTombstonesWithCloud({
+        cloudDeletedCodes: data.deletedProposalIds,
+        localDeletedCodes: deletedProposalIdsRef.current,
+        canTrustCloudTruth,
+      })
+      try {
+        localStorage.setItem(
+          'issac_deleted_proposal_ids',
+          JSON.stringify(Array.from(deletedProposalIdsRef.current))
+        )
+      } catch (e) {}
+    }
+
+    // 1.1 Đồng bộ danh sách ID sự kiện đã xóa
+    if (data.deletedEventIds && Array.isArray(data.deletedEventIds)) {
+      deletedEventIdsRef.current = reconcileTombstonesWithCloud({
+        cloudDeletedCodes: data.deletedEventIds,
+        localDeletedCodes: deletedEventIdsRef.current,
+        canTrustCloudTruth,
+      })
+      try {
+        localStorage.setItem(
+          'issac_deleted_event_ids',
+          JSON.stringify(Array.from(deletedEventIdsRef.current))
+        )
+      } catch (e) {}
+    }
+
+    // 1.3 Đồng bộ danh sách ID chu kỳ đã xóa (cho phép khôi phục nếu cloud đã tạo lại)
+    if (!skipRecentLocalOverwrite && data.deletedPeriodIds && Array.isArray(data.deletedPeriodIds)) {
+      const activeCloudIds = new Set(
+        Array.isArray(data.periods) ? data.periods.map((p: any) => p?.id).filter(Boolean) : []
+      )
+      deletedPeriodIdsRef.current = new Set(
+        data.deletedPeriodIds.filter((id: string) => id && !activeCloudIds.has(id))
+      )
+      try {
+        localStorage.setItem(
+          'issac_deleted_period_ids',
+          JSON.stringify(Array.from(deletedPeriodIdsRef.current))
+        )
+      } catch (e) {}
+    }
+
+    // 1.2 Đồng bộ activeEventId từ cloud để máy tính và điện thoại chọn cùng 1 sự kiện
+    if (data.activeEventId !== undefined) {
+      _setActiveEventId((prev) => {
+        if (prev !== data.activeEventId) {
+          try {
+            if (data.activeEventId) {
+              localStorage.setItem('issac_active_event_id', data.activeEventId)
+            } else {
+              localStorage.removeItem('issac_active_event_id')
+            }
+          } catch (e) {}
+          return data.activeEventId
+        }
+        return prev
+      })
+    }
+
+    // 2. Hợp nhất Sự kiện (Events) 2 chiều (hoặc hội tụ chuẩn Cloud khi không còn hàng đợi cục bộ)
+    if (data.events && Array.isArray(data.events)) {
+      const currentEvents = eventsRef.current
+      const merged = canTrustCloudTruth
+        ? data.events.filter(
+            (evt: MeetingEvent) => evt?.id && !deletedEventIdsRef.current.has(evt.id)
+          )
+        : mergeEvents(currentEvents, data.events, deletedEventIdsRef.current)
+      if (JSON.stringify(merged) !== JSON.stringify(currentEvents)) {
+        eventsRef.current = merged
+        setEvents(merged)
+        try {
+          localStorage.setItem('issac_events_clean_v1', JSON.stringify(merged))
+        } catch (e) {}
+      }
+    }
+
+    // 3. Hợp nhất Proposals 2 chiều (hoặc hội tụ chuẩn Cloud khi không còn hàng đợi cục bộ)
+    const currentLocalProps = proposalsRef.current
+    let latestMergedProposals: ProposalItem[] = currentLocalProps
+    let isPropsChanged = false
+    if (data.proposals && Array.isArray(data.proposals)) {
+      latestMergedProposals = canTrustCloudTruth
+        ? data.proposals
+            .filter(
+              (p: ProposalItem) =>
+                p?.id && !deletedProposalIdsRef.current.has(p.id) && p.status !== 'deleted'
+            )
+            .map((p: ProposalItem) => ({
+              ...p,
+              createdAt: normalizeHistoryTimestamp(p.createdAt),
+            }))
+        : mergeProposals(currentLocalProps, data.proposals, deletedProposalIdsRef.current)
+
+      isPropsChanged = JSON.stringify(latestMergedProposals) !== JSON.stringify(currentLocalProps)
+      if (isPropsChanged) {
+        proposalsRef.current = latestMergedProposals
+        setProposals(latestMergedProposals)
+        try {
+          localStorage.setItem('issac_proposals_clean_v1', JSON.stringify(latestMergedProposals))
+        } catch (e) {}
+      }
+    }
+
+    // 4. Đồng bộ periods, customPeriodScores & activePeriodId TRƯỚC khi chuẩn hóa điểm số thành viên
+    if (!skipRecentLocalOverwrite && data.periods !== undefined && Array.isArray(data.periods)) {
+      const filteredPeriods = sortPeriodsChronologically(
+        data.periods.filter(
+          (p: PeriodItem) => p?.id && !deletedPeriodIdsRef.current.has(p.id)
+        )
+      )
+      if (JSON.stringify(filteredPeriods) !== JSON.stringify(periodsRef.current)) {
+        periodsRef.current = filteredPeriods
+        setPeriods(filteredPeriods)
+        try {
+          localStorage.setItem('issac_periods_clean_v1', JSON.stringify(filteredPeriods))
+        } catch (e) {}
+      }
+    }
+
+    if (!skipRecentLocalOverwrite && data.customPeriodScores) {
+      if (JSON.stringify(data.customPeriodScores) !== JSON.stringify(customPeriodScoresRef.current)) {
+        customPeriodScoresRef.current = data.customPeriodScores
+        setCustomPeriodScores(data.customPeriodScores)
+        try {
+          localStorage.setItem('issac_custom_period_scores', JSON.stringify(data.customPeriodScores))
+        } catch (e) {}
+      }
+    }
+
+    const activePeriodToUse = skipRecentLocalOverwrite
+      ? (currentActivePeriodIdRef.current || 'month-2026-11')
+      : (data.activePeriodId || currentActivePeriodIdRef.current || 'month-2026-11')
+    const activePeriodChanged = Boolean(
+      !skipRecentLocalOverwrite &&
+      data.activePeriodId &&
+      data.activePeriodId !== currentActivePeriodIdRef.current
+    )
+    if (activePeriodChanged && data.activePeriodId) {
+      currentActivePeriodIdRef.current = data.activePeriodId
+      _setCurrentActivePeriodId(data.activePeriodId)
+      try {
+        localStorage.setItem('issac_active_period_id', data.activePeriodId)
+      } catch (e) {}
+    }
+    const matchedActivePeriod = periodsRef.current.find((p: any) => p.id === activePeriodToUse)
+    if (matchedActivePeriod?.name) {
+      setCurrentActiveMonth((prev) => (prev !== matchedActivePeriod.name ? matchedActivePeriod.name : prev))
+    }
+
+    // Hợp nhất Danh sách Thành viên & Điểm số (Khớp 100% giữa Mobile và Desktop)
+    if (data.deletedMemberCodes && Array.isArray(data.deletedMemberCodes)) {
+      deletedMemberCodesRef.current = reconcileTombstonesWithCloud({
+        cloudDeletedCodes: data.deletedMemberCodes,
+        localDeletedCodes: deletedMemberCodesRef.current,
+        canTrustCloudTruth,
+        pendingAddCodes,
+        pendingDeleteCodes,
+      })
+      try {
+        localStorage.setItem(
+          'issac_deleted_member_codes_v2',
+          JSON.stringify(Array.from(deletedMemberCodesRef.current))
+        )
+      } catch (e) {}
+    }
+
+    if (data.members && Array.isArray(data.members) && data.members.length > 0) {
+      const deletedCodes = deletedMemberCodesRef.current
+      const safeCloudMembers = data.members.filter((m: any) => m?.member_code && !deletedCodes.has(m.member_code))
+
+      const currentMembers = membersRef.current.filter((m) => !deletedCodes.has(m.member_code))
+      const curMap = new Map(currentMembers.map((m) => [m.member_code, m]))
+
+      const merged = safeCloudMembers.map((cloudM: RosterMember) => {
+        const cleanCloudM: RosterMember = {
+          ...cloudM,
+          avatar_url: sanitizeMemberAvatar(cloudM.avatar_url),
+        }
+        const localM = curMap.get(cleanCloudM.member_code)
+        if (!localM) return cleanCloudM
+
+        const localTime = localM.updated_at ? new Date(localM.updated_at).getTime() : 0
+        const cloudTime = cleanCloudM.updated_at ? new Date(cleanCloudM.updated_at).getTime() : 0
+
+        if (!canTrustCloudTruth && localTime > cloudTime) {
+          return {
+            ...cleanCloudM,
+            ...localM,
+            avatar_url: sanitizeMemberAvatar(localM.avatar_url) || cleanCloudM.avatar_url || getMemberAvatarUrl(localM) || undefined,
+            current_score: cleanCloudM.current_score !== undefined ? cleanCloudM.current_score : (localM?.current_score ?? 60),
+            absent_count_t02: cleanCloudM.absent_count_t02 !== undefined ? cleanCloudM.absent_count_t02 : (localM?.absent_count_t02 ?? 0),
+          }
+        } else {
+          return {
+            ...localM,
+            ...cleanCloudM,
+            avatar_url: cleanCloudM.avatar_url || sanitizeMemberAvatar(localM.avatar_url) || getMemberAvatarUrl(cleanCloudM) || getMemberAvatarUrl(localM) || undefined,
+            current_score: cleanCloudM.current_score !== undefined ? cleanCloudM.current_score : (localM?.current_score ?? 60),
+            absent_count_t02: cleanCloudM.absent_count_t02 !== undefined ? cleanCloudM.absent_count_t02 : (localM?.absent_count_t02 ?? 0),
+          }
+        }
+      })
+
+      if (!canTrustCloudTruth) {
+        const cloudCodes = new Set(safeCloudMembers.map((m: any) => m.member_code))
+        const localOnlyMembers = currentMembers.filter((m) => !cloudCodes.has(m.member_code) && !deletedCodes.has(m.member_code))
+        if (localOnlyMembers.length > 0) {
+          merged.push(...localOnlyMembers.map((m) => ({
+            ...m,
+            avatar_url: sanitizeMemberAvatar(m.avatar_url),
+          })))
+        }
+
+        const mergedCodes = new Set(merged.map((m: any) => m.member_code))
+        const missingCore = INITIAL_MEMBERS.filter((m) => !mergedCodes.has(m.member_code) && !deletedCodes.has(m.member_code))
+        if (missingCore.length > 0) {
+          merged.push(...missingCore)
+        }
+      }
+
+      const reconciled = reconcileMemberScores(merged, latestMergedProposals, activePeriodToUse)
+      const isMembersChanged = JSON.stringify(reconciled) !== JSON.stringify(membersRef.current)
+      if (isMembersChanged) {
+        membersRef.current = reconciled
+        setMembers(reconciled)
+        try {
+          localStorage.setItem('issac_members_clean_v1', JSON.stringify(reconciled))
+        } catch (e) {}
+      }
+    } else if ((activePeriodChanged || isPropsChanged) && membersRef.current.length > 0) {
+      const reconciled = reconcileMemberScores(membersRef.current, latestMergedProposals, activePeriodToUse)
+      membersRef.current = reconciled
+      setMembers(reconciled)
+      try {
+        localStorage.setItem('issac_members_clean_v1', JSON.stringify(reconciled))
+      } catch (e) {}
+    }
+
+    if (data.disputes && Array.isArray(data.disputes)) {
+      const cloudDisputes = data.disputes
+      const localDisputes = disputesRef.current
+      let mergedDisputes: DisputeItem[]
+
+      if (canTrustCloudTruth) {
+        mergedDisputes = cloudDisputes
+      } else {
+        const dispMap = new Map<string, DisputeItem>()
+        localDisputes.forEach((d) => {
+          if (d?.id) dispMap.set(d.id, d)
+        })
+
+        const getStatusWeight = (s?: string) => {
+          if (s === 'approved_resolved' || s === 'rejected') return 3
+          if (s === 'pending_bcn') return 2
+          return 1
+        }
+
+        cloudDisputes.forEach((cloudD: DisputeItem) => {
+          if (!cloudD?.id) return
+          const localD = dispMap.get(cloudD.id)
+          if (!localD) {
+            dispMap.set(cloudD.id, cloudD)
+          } else {
+            const localTime = getEntityTimestampMs(localD.updatedAt || localD.resolvedAt || localD.hrReviewedAt)
+            const cloudTime = getEntityTimestampMs(cloudD.updatedAt || cloudD.resolvedAt || cloudD.hrReviewedAt)
+            const localWeight = getStatusWeight(localD.status)
+            const cloudWeight = getStatusWeight(cloudD.status)
+
+            if (cloudTime > localTime || (cloudTime === localTime && cloudWeight >= localWeight)) {
+              dispMap.set(cloudD.id, {
+                ...localD,
+                ...cloudD,
+                hrReviewedAt: cloudD.hrReviewedAt || localD.hrReviewedAt,
+                resolvedAt: cloudD.resolvedAt || localD.resolvedAt,
+                hrNote: cloudD.hrNote || localD.hrNote,
+                bcnVerdict: cloudD.bcnVerdict || localD.bcnVerdict,
+              })
+            }
+          }
+        })
+
+        mergedDisputes = Array.from(dispMap.values())
+      }
+
+      if (JSON.stringify(mergedDisputes) !== JSON.stringify(localDisputes)) {
+        disputesRef.current = mergedDisputes
+        setDisputes(mergedDisputes)
+        try {
+          localStorage.setItem('issac_disputes_clean_v1', JSON.stringify(mergedDisputes))
+        } catch (e) {}
+      }
+    }
+
+    if (!skipRecentLocalOverwrite && data.customRules && Array.isArray(data.customRules)) {
+      if (JSON.stringify(data.customRules) !== JSON.stringify(customRulesRef.current)) {
+        customRulesRef.current = data.customRules
+        setCustomRules(data.customRules)
+        try {
+          localStorage.setItem('issac_custom_rules_v1', JSON.stringify(data.customRules))
+        } catch (e) {}
+      }
+    }
+
+    if (
+      data.surveyEvents !== undefined ||
+      data.surveyFeedbacks !== undefined ||
+      data.deletedSurveyEventIds !== undefined ||
+      data.surveyCustomQuestions !== undefined
+    ) {
+      applyCloudSurveyData({
+        surveyEvents: data.surveyEvents,
+        surveyFeedbacks: data.surveyFeedbacks,
+        deletedSurveyEventIds: data.deletedSurveyEventIds,
+        surveyCustomQuestions: data.surveyCustomQuestions,
+      })
+    }
+    if (data.bcnSurveyNotes && typeof data.bcnSurveyNotes === 'object') {
+      try {
+        const currentNotesRaw = localStorage.getItem('issac_bcn_survey_notes_v1')
+        const currentNotes = currentNotesRaw ? JSON.parse(currentNotesRaw) : {}
+        const mergedNotes = { ...currentNotes, ...data.bcnSurveyNotes }
+        if (JSON.stringify(mergedNotes) !== JSON.stringify(currentNotes)) {
+          localStorage.setItem('issac_bcn_survey_notes_v1', JSON.stringify(mergedNotes))
+          window.dispatchEvent(new Event('storage'))
+        }
+      } catch {}
+    }
+  }
+
+  const postSyncPayload = async (payload: Record<string, any>): Promise<PostSyncOutcome> => {
     const bodyStr = JSON.stringify(payload)
     const fetchInit: RequestInit = {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      cache: 'no-store',
+      headers: {
+        'Content-Type': 'application/json',
+        ...getSyncActorHeaders(),
+      },
       body: bodyStr,
     }
     if (bodyStr.length < 56000) {
       fetchInit.keepalive = true
     }
     const res = await fetch('/api/db/sync', fetchInit)
-    if (!res.ok) {
-      return { ok: false, errorMsg: `Máy chủ đồng bộ lỗi (HTTP ${res.status})` }
-    }
-    try {
-      const json = await res.json()
-      if (json && json.cloudSynced === false) {
-        return {
-          ok: false,
-          errorMsg: json.cloudError || json.cloudNote || 'Chưa lưu được dữ liệu lên Supabase Cloud.',
-        }
+    const json = await res.json().catch(() => null)
+
+    const isClientRejection =
+      res.status === 400 ||
+      res.status === 401 ||
+      res.status === 403 ||
+      res.status === 404 ||
+      res.status === 409 ||
+      res.status === 422 ||
+      Boolean(json?.rejected)
+
+    if (isClientRejection) {
+      if (json && (json.proposals || json.disputes || json.periods || json.members)) {
+        applyAuthoritativeCloudData(json, { isDirectPostResponse: true, skipRecentLocalOverwrite: false })
       }
-    } catch {}
-    return { ok: true, errorMsg: null }
+      return {
+        ok: false,
+        retryable: false,
+        rejected: true,
+        errorMsg:
+          json?.error ||
+          json?.message ||
+          `Máy chủ từ chối thao tác (HTTP ${res.status}).`,
+        serverData: json,
+      }
+    }
+
+    if (!res.ok) {
+      return {
+        ok: false,
+        retryable: true,
+        errorMsg: json?.error || json?.cloudError || `Máy chủ đồng bộ lỗi (HTTP ${res.status})`,
+        serverData: json,
+      }
+    }
+
+    if (json && json.cloudSynced === false) {
+      return {
+        ok: false,
+        retryable: true,
+        errorMsg: json.cloudError || json.cloudNote || 'Chưa lưu được dữ liệu lên Supabase Cloud.',
+        serverData: json,
+      }
+    }
+
+    if (json) {
+      applyAuthoritativeCloudData(json, { isDirectPostResponse: true, skipRecentLocalOverwrite: false })
+    }
+
+    return { ok: true, retryable: false, errorMsg: null, serverData: json }
   }
 
   const flushPendingClubOps = async (): Promise<boolean> => {
     if (typeof window === 'undefined' || unsyncedOpsRef.current.length === 0) return true
     const pendingList = [...unsyncedOpsRef.current]
     const remaining: typeof pendingList = []
-    let allOk = true
+    let allTransientOk = true
     let latestErr: string | null = null
 
     for (let i = 0; i < pendingList.length; i++) {
       const op = pendingList[i]
       try {
         const outcome = await postSyncPayload(op.payload)
+        opOutcomeMapRef.current.set(op.id, outcome)
         if (!outcome.ok) {
-          allOk = false
           latestErr = outcome.errorMsg
+          if (outcome.rejected || !outcome.retryable) {
+            // Bị server từ chối vĩnh viễn (401/403/409/400) -> hủy khỏi hàng đợi retry
+            continue
+          }
+          allTransientOk = false
           remaining.push(...pendingList.slice(i))
           break
         }
       } catch {
-        allOk = false
-        latestErr = 'Mất kết nối mạng khi đồng bộ dữ liệu lên Cloud. Hệ thống sẽ tự động thử lại.'
+        const netOutcome: PostSyncOutcome = {
+          ok: false,
+          retryable: true,
+          errorMsg: 'Mất kết nối mạng khi đồng bộ dữ liệu lên Cloud. Hệ thống sẽ tự động thử lại.',
+        }
+        opOutcomeMapRef.current.set(op.id, netOutcome)
+        allTransientOk = false
+        latestErr = netOutcome.errorMsg
         remaining.push(...pendingList.slice(i))
         break
       }
     }
 
     persistUnsyncedOps(remaining)
-    if (allOk) {
-      setCloudSyncError(null)
+    if (allTransientOk && remaining.length === 0) {
+      setCloudSyncError(latestErr)
       setLastCloudSyncAt(Date.now())
       broadcastSync('SYNC_TRIGGER')
     } else if (latestErr) {
       setCloudSyncError(latestErr)
     }
-    return allOk
+    return allTransientOk && !latestErr
   }
 
-  // Helper đồng bộ dữ liệu đa thiết bị qua Supabase Cloud API (kèm hàng đợi chống mất thao tác)
-  const syncToCloud = (payload: {
-    events?: MeetingEvent[]
-    activeEventId?: string
-    proposals?: ProposalItem[]
-    members?: RosterMember[]
-    disputes?: DisputeItem[]
-    periods?: PeriodItem[]
-    activePeriodId?: string
-    customPeriodScores?: Record<string, Record<string, number>>
-    customRules?: CustomRuleItem[]
-    deletedProposalIds?: string[]
-    deletedEventIds?: string[]
-    deletedPeriodIds?: string[]
-    deletedMemberCodes?: string[]
-    member?: RosterMember
-    memberCode?: string
-    action?: string
-    [key: string]: any
-  }): Promise<boolean> => {
-    if (typeof window === 'undefined') return Promise.resolve(false)
+  // Helper đồng bộ dữ liệu đa thiết bị qua Supabase Cloud API (trả về kết quả xác thực DB chi tiết)
+  const syncToCloudVerified = (payload: Record<string, any>): Promise<PostSyncOutcome> => {
+    if (typeof window === 'undefined') {
+      return Promise.resolve({
+        ok: false,
+        retryable: true,
+        errorMsg: 'Môi trường trình duyệt chưa sẵn sàng.',
+      })
+    }
     lastClubMutationAtRef.current = Date.now()
     const opId = `op-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`
     persistUnsyncedOps([...unsyncedOpsRef.current, { id: opId, payload, queuedAt: Date.now() }])
 
-    const queuedWrite = syncWriteQueueRef.current.then(async (): Promise<boolean> => {
+    const queuedWrite = syncWriteQueueRef.current.then(async (): Promise<PostSyncOutcome> => {
       setIsCloudSyncing(true)
       try {
         lastClubMutationAtRef.current = Date.now()
-        const ok = await flushPendingClubOps()
+        await flushPendingClubOps()
         lastClubMutationAtRef.current = Date.now()
-        return ok
+        const recordedOutcome = opOutcomeMapRef.current.get(opId)
+        opOutcomeMapRef.current.delete(opId)
+        return (
+          recordedOutcome || {
+            ok: false,
+            retryable: true,
+            errorMsg: 'Không nhận được xác nhận lưu dữ liệu từ Cơ sở dữ liệu.',
+          }
+        )
       } catch (e) {
+        opOutcomeMapRef.current.delete(opId)
         console.error('Cloud sync notice:', e)
-        setCloudSyncError('Không thể kết nối Cloud để lưu thay đổi. Đang chờ tự động đồng bộ lại.')
-        return false
+        const errMsg = 'Không thể kết nối Cloud để lưu thay đổi. Đang chờ tự động đồng bộ lại.'
+        setCloudSyncError(errMsg)
+        return { ok: false, retryable: true, errorMsg: errMsg }
       } finally {
         setIsCloudSyncing(false)
       }
@@ -900,6 +1348,28 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
     return queuedWrite
   }
 
+  const syncToCloud = (payload: {
+    events?: MeetingEvent[]
+    activeEventId?: string
+    proposals?: ProposalItem[]
+    members?: RosterMember[]
+    disputes?: DisputeItem[]
+    periods?: PeriodItem[]
+    activePeriodId?: string
+    customPeriodScores?: Record<string, Record<string, number>>
+    customRules?: CustomRuleItem[]
+    deletedProposalIds?: string[]
+    deletedEventIds?: string[]
+    deletedPeriodIds?: string[]
+    deletedMemberCodes?: string[]
+    member?: RosterMember
+    memberCode?: string
+    action?: string
+    [key: string]: any
+  }): Promise<boolean> => {
+    return syncToCloudVerified(payload).then((outcome) => outcome.ok)
+  }
+
   // Đồng bộ đám mây Supabase (PC <-> Điện thoại) - Đợi POST & đẩy hàng đợi lỗi trước khi GET
   const fetchCloudSync = async (): Promise<void> => {
     try {
@@ -915,14 +1385,14 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
         headers: {
           'Cache-Control': 'no-cache, no-store, must-revalidate',
           Pragma: 'no-cache',
+          ...getSyncActorHeaders(),
         },
       })
       if (!res.ok) {
         lastSyncFailedRef.current = true
         return
       }
-      if (lastClubMutationAtRef.current > fetchStartedAt) {
-        // Có thao tác mới hơn ở local diễn ra trong lúc đang GET -> bỏ qua response cũ này
+      if (lastClubMutationAtRef.current > fetchStartedAt || pendingClubSyncRef.current) {
         return
       }
       lastSyncFailedRef.current = false
@@ -932,369 +1402,13 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
       }
       const data = await res.json()
       const skipRecentLocalOverwrite = Date.now() - lastPeriodMutationAtRef.current < 3500
-      const canTrustCloudTruth =
-        data.source === 'supabase_cloud' &&
-        unsyncedOpsRef.current.length === 0 &&
-        Date.now() - lastClubMutationAtRef.current >= 4000
-
-      const pendingAddCodes = new Set<string>()
-      const pendingDeleteCodes = new Set<string>()
-      for (const op of unsyncedOpsRef.current) {
-        const p = op?.payload
-        if (!p) continue
-        if (p.action === 'add_member' && p.member?.member_code) {
-          pendingAddCodes.add(String(p.member.member_code))
-        }
-        if (p.action === 'delete_member' && p.memberCode) {
-          pendingDeleteCodes.add(String(p.memberCode))
-        }
-      }
-
-        // 1. Đồng bộ danh sách ID đề xuất đã xóa
-        if (data.deletedProposalIds && Array.isArray(data.deletedProposalIds)) {
-          deletedProposalIdsRef.current = reconcileTombstonesWithCloud({
-            cloudDeletedCodes: data.deletedProposalIds,
-            localDeletedCodes: deletedProposalIdsRef.current,
-            canTrustCloudTruth,
-          })
-          try {
-            localStorage.setItem(
-              'issac_deleted_proposal_ids',
-              JSON.stringify(Array.from(deletedProposalIdsRef.current))
-            )
-          } catch (e) {}
-        }
-
-        // 1.1 Đồng bộ danh sách ID sự kiện đã xóa
-        if (data.deletedEventIds && Array.isArray(data.deletedEventIds)) {
-          deletedEventIdsRef.current = reconcileTombstonesWithCloud({
-            cloudDeletedCodes: data.deletedEventIds,
-            localDeletedCodes: deletedEventIdsRef.current,
-            canTrustCloudTruth,
-          })
-          try {
-            localStorage.setItem(
-              'issac_deleted_event_ids',
-              JSON.stringify(Array.from(deletedEventIdsRef.current))
-            )
-          } catch (e) {}
-        }
-
-        // 1.3 Đồng bộ danh sách ID chu kỳ đã xóa (cho phép khôi phục nếu cloud đã tạo lại)
-        if (!skipRecentLocalOverwrite && data.deletedPeriodIds && Array.isArray(data.deletedPeriodIds)) {
-          const activeCloudIds = new Set(
-            Array.isArray(data.periods) ? data.periods.map((p: any) => p?.id).filter(Boolean) : []
-          )
-          deletedPeriodIdsRef.current = new Set(
-            data.deletedPeriodIds.filter((id: string) => id && !activeCloudIds.has(id))
-          )
-          try {
-            localStorage.setItem(
-              'issac_deleted_period_ids',
-              JSON.stringify(Array.from(deletedPeriodIdsRef.current))
-            )
-          } catch (e) {}
-        }
-
-        // 1.2 Đồng bộ activeEventId từ cloud để máy tính và điện thoại chọn cùng 1 sự kiện
-        if (data.activeEventId !== undefined) {
-          _setActiveEventId((prev) => {
-            if (prev !== data.activeEventId) {
-              try {
-                if (data.activeEventId) {
-                  localStorage.setItem('issac_active_event_id', data.activeEventId)
-                } else {
-                  localStorage.removeItem('issac_active_event_id')
-                }
-              } catch (e) {}
-              return data.activeEventId
-            }
-            return prev
-          })
-        }
-
-        // 2. Hợp nhất Sự kiện (Events) 2 chiều (hoặc hội tụ chuẩn Cloud khi không còn hàng đợi cục bộ)
-        if (data.events && Array.isArray(data.events)) {
-          const currentEvents = eventsRef.current
-          const merged = canTrustCloudTruth
-            ? data.events.filter(
-                (evt: MeetingEvent) => evt?.id && !deletedEventIdsRef.current.has(evt.id)
-              )
-            : mergeEvents(currentEvents, data.events, deletedEventIdsRef.current)
-          if (JSON.stringify(merged) !== JSON.stringify(currentEvents)) {
-            eventsRef.current = merged
-            setEvents(merged)
-            try {
-              localStorage.setItem('issac_events_clean_v1', JSON.stringify(merged))
-            } catch (e) {}
-          }
-        }
-
-        // 3. Hợp nhất Proposals 2 chiều (hoặc hội tụ chuẩn Cloud khi không còn hàng đợi cục bộ)
-        const currentLocalProps = proposalsRef.current
-        let latestMergedProposals: ProposalItem[] = currentLocalProps
-        let isPropsChanged = false
-        if (data.proposals && Array.isArray(data.proposals)) {
-          latestMergedProposals = canTrustCloudTruth
-            ? data.proposals
-                .filter(
-                  (p: ProposalItem) =>
-                    p?.id && !deletedProposalIdsRef.current.has(p.id) && p.status !== 'deleted'
-                )
-                .map((p: ProposalItem) => ({
-                  ...p,
-                  createdAt: normalizeHistoryTimestamp(p.createdAt),
-                }))
-            : mergeProposals(currentLocalProps, data.proposals, deletedProposalIdsRef.current)
-
-          isPropsChanged = JSON.stringify(latestMergedProposals) !== JSON.stringify(currentLocalProps)
-          if (isPropsChanged) {
-            proposalsRef.current = latestMergedProposals
-            setProposals(latestMergedProposals)
-            try {
-              localStorage.setItem('issac_proposals_clean_v1', JSON.stringify(latestMergedProposals))
-            } catch (e) {}
-          }
-        }
-
-        // 4. Đồng bộ periods, customPeriodScores & activePeriodId TRƯỚC khi chuẩn hóa điểm số thành viên
-        if (!skipRecentLocalOverwrite && data.periods !== undefined && Array.isArray(data.periods)) {
-          const filteredPeriods = sortPeriodsChronologically(
-            data.periods.filter(
-              (p: PeriodItem) => p?.id && !deletedPeriodIdsRef.current.has(p.id)
-            )
-          )
-          if (JSON.stringify(filteredPeriods) !== JSON.stringify(periodsRef.current)) {
-            periodsRef.current = filteredPeriods
-            setPeriods(filteredPeriods)
-            try {
-              localStorage.setItem('issac_periods_clean_v1', JSON.stringify(filteredPeriods))
-            } catch (e) {}
-          }
-        }
-
-        if (!skipRecentLocalOverwrite && data.customPeriodScores) {
-          if (JSON.stringify(data.customPeriodScores) !== JSON.stringify(customPeriodScoresRef.current)) {
-            customPeriodScoresRef.current = data.customPeriodScores
-            setCustomPeriodScores(data.customPeriodScores)
-            try {
-              localStorage.setItem('issac_custom_period_scores', JSON.stringify(data.customPeriodScores))
-            } catch (e) {}
-          }
-        }
-
-        const activePeriodToUse = skipRecentLocalOverwrite
-          ? (currentActivePeriodIdRef.current || 'month-2026-11')
-          : (data.activePeriodId || currentActivePeriodIdRef.current || 'month-2026-11')
-        const activePeriodChanged = Boolean(
-          !skipRecentLocalOverwrite &&
-          data.activePeriodId &&
-          data.activePeriodId !== currentActivePeriodIdRef.current
-        )
-        if (activePeriodChanged && data.activePeriodId) {
-          currentActivePeriodIdRef.current = data.activePeriodId
-          _setCurrentActivePeriodId(data.activePeriodId)
-          try {
-            localStorage.setItem('issac_active_period_id', data.activePeriodId)
-          } catch (e) {}
-        }
-        const matchedActivePeriod = periodsRef.current.find((p: any) => p.id === activePeriodToUse)
-        if (matchedActivePeriod?.name) {
-          setCurrentActiveMonth((prev) => (prev !== matchedActivePeriod.name ? matchedActivePeriod.name : prev))
-        }
-
-        // Hợp nhất Danh sách Thành viên & Điểm số (Khớp 100% giữa Mobile và Desktop, Chống nhảy lại dữ liệu)
-        if (data.deletedMemberCodes && Array.isArray(data.deletedMemberCodes)) {
-          deletedMemberCodesRef.current = reconcileTombstonesWithCloud({
-            cloudDeletedCodes: data.deletedMemberCodes,
-            localDeletedCodes: deletedMemberCodesRef.current,
-            canTrustCloudTruth,
-            pendingAddCodes,
-            pendingDeleteCodes,
-          })
-          try {
-            localStorage.setItem(
-              'issac_deleted_member_codes_v2',
-              JSON.stringify(Array.from(deletedMemberCodesRef.current))
-            )
-          } catch (e) {}
-        }
-
-        if (data.members && Array.isArray(data.members) && data.members.length > 0) {
-          const deletedCodes = deletedMemberCodesRef.current
-          // Giữ cả thành viên mới thêm từ cloud, chỉ lọc bỏ thành viên đã xóa
-          const safeCloudMembers = data.members.filter((m: any) => m?.member_code && !deletedCodes.has(m.member_code))
-
-          const currentMembers = membersRef.current.filter((m) => !deletedCodes.has(m.member_code))
-          const curMap = new Map(currentMembers.map((m) => [m.member_code, m]))
-
-          const merged = safeCloudMembers.map((cloudM: RosterMember) => {
-            const cleanCloudM: RosterMember = {
-              ...cloudM,
-              avatar_url: sanitizeMemberAvatar(cloudM.avatar_url),
-            }
-            const localM = curMap.get(cleanCloudM.member_code)
-            if (!localM) return cleanCloudM
-
-            const localTime = localM.updated_at ? new Date(localM.updated_at).getTime() : 0
-            const cloudTime = cleanCloudM.updated_at ? new Date(cleanCloudM.updated_at).getTime() : 0
-
-            // Nếu đang có mutation cục bộ chưa lên Cloud hoặc local mới hơn, bảo toàn tạm thời local;
-            // khi Cloud đã là nguồn sự thật đồng nhất, hội tụ hoàn toàn theo Cloud
-            if (!canTrustCloudTruth && localTime > cloudTime) {
-              return {
-                ...cleanCloudM,
-                ...localM,
-                avatar_url: sanitizeMemberAvatar(localM.avatar_url) || cleanCloudM.avatar_url || getMemberAvatarUrl(localM) || undefined,
-                current_score: cleanCloudM.current_score !== undefined ? cleanCloudM.current_score : (localM?.current_score ?? 60),
-                absent_count_t02: cleanCloudM.absent_count_t02 !== undefined ? cleanCloudM.absent_count_t02 : (localM?.absent_count_t02 ?? 0),
-              }
-            } else {
-              return {
-                ...localM,
-                ...cleanCloudM,
-                avatar_url: cleanCloudM.avatar_url || sanitizeMemberAvatar(localM.avatar_url) || getMemberAvatarUrl(cleanCloudM) || getMemberAvatarUrl(localM) || undefined,
-                current_score: cleanCloudM.current_score !== undefined ? cleanCloudM.current_score : (localM?.current_score ?? 60),
-                absent_count_t02: cleanCloudM.absent_count_t02 !== undefined ? cleanCloudM.absent_count_t02 : (localM?.absent_count_t02 ?? 0),
-              }
-            }
-          })
-
-          // Khi đang ngoại tuyến / chưa đồng bộ Cloud xong thì giữ localOnlyMembers để không mất dữ liệu vừa tạo
-          if (!canTrustCloudTruth) {
-            const cloudCodes = new Set(safeCloudMembers.map((m: any) => m.member_code))
-            const localOnlyMembers = currentMembers.filter((m) => !cloudCodes.has(m.member_code) && !deletedCodes.has(m.member_code))
-            if (localOnlyMembers.length > 0) {
-              merged.push(...localOnlyMembers.map((m) => ({
-                ...m,
-                avatar_url: sanitizeMemberAvatar(m.avatar_url),
-              })))
-            }
-
-            // Chỉ bù thành viên mặc định nếu chưa có trong danh sách và chưa bị xóa trong issac_deleted_member_codes_v2
-            const mergedCodes = new Set(merged.map((m: any) => m.member_code))
-            const missingCore = INITIAL_MEMBERS.filter((m) => !mergedCodes.has(m.member_code) && !deletedCodes.has(m.member_code))
-            if (missingCore.length > 0) {
-              merged.push(...missingCore)
-            }
-          }
-
-          // Tự động chuẩn hóa điểm số thực tế từ sổ cái proposals cho chu kỳ đang kích hoạt
-          const reconciled = reconcileMemberScores(merged, latestMergedProposals, activePeriodToUse)
-          const isMembersChanged = JSON.stringify(reconciled) !== JSON.stringify(membersRef.current)
-          if (isMembersChanged) {
-            membersRef.current = reconciled
-            setMembers(reconciled)
-            try {
-              localStorage.setItem('issac_members_clean_v1', JSON.stringify(reconciled))
-            } catch (e) {}
-          }
-        } else if ((activePeriodChanged || isPropsChanged) && membersRef.current.length > 0) {
-          const reconciled = reconcileMemberScores(membersRef.current, latestMergedProposals, activePeriodToUse)
-          membersRef.current = reconciled
-          setMembers(reconciled)
-          try {
-            localStorage.setItem('issac_members_clean_v1', JSON.stringify(reconciled))
-          } catch (e) {}
-        }
-
-        if (data.disputes && Array.isArray(data.disputes)) {
-          const cloudDisputes = data.disputes
-          const localDisputes = disputesRef.current
-          let mergedDisputes: DisputeItem[]
-
-          if (canTrustCloudTruth) {
-            mergedDisputes = cloudDisputes
-          } else {
-            const dispMap = new Map<string, DisputeItem>()
-
-            // 1. Đưa các khiếu nại hiện có ở local vào map
-            localDisputes.forEach((d) => {
-              if (d?.id) dispMap.set(d.id, d)
-            })
-
-            // Trọng số trạng thái để không bị downgrade khi sync đa thiết bị
-            const getStatusWeight = (s?: string) => {
-              if (s === 'approved_resolved' || s === 'rejected') return 3
-              if (s === 'pending_bcn') return 2
-              return 1 // pending_hr_review
-            }
-
-            // 2. Hợp nhất dữ liệu khiếu nại từ Supabase Cloud
-            cloudDisputes.forEach((cloudD: DisputeItem) => {
-              if (!cloudD?.id) return
-              const localD = dispMap.get(cloudD.id)
-              if (!localD) {
-                dispMap.set(cloudD.id, cloudD)
-              } else {
-                const localTime = getEntityTimestampMs(localD.updatedAt || localD.resolvedAt || localD.hrReviewedAt)
-                const cloudTime = getEntityTimestampMs(cloudD.updatedAt || cloudD.resolvedAt || cloudD.hrReviewedAt)
-                const localWeight = getStatusWeight(localD.status)
-                const cloudWeight = getStatusWeight(cloudD.status)
-
-                if (cloudTime > localTime || (cloudTime === localTime && cloudWeight >= localWeight)) {
-                  dispMap.set(cloudD.id, {
-                    ...localD,
-                    ...cloudD,
-                    hrReviewedAt: cloudD.hrReviewedAt || localD.hrReviewedAt,
-                    resolvedAt: cloudD.resolvedAt || localD.resolvedAt,
-                    hrNote: cloudD.hrNote || localD.hrNote,
-                    bcnVerdict: cloudD.bcnVerdict || localD.bcnVerdict,
-                  })
-                }
-              }
-            })
-
-            mergedDisputes = Array.from(dispMap.values())
-          }
-
-          if (JSON.stringify(mergedDisputes) !== JSON.stringify(localDisputes)) {
-            disputesRef.current = mergedDisputes
-            setDisputes(mergedDisputes)
-            try {
-              localStorage.setItem('issac_disputes_clean_v1', JSON.stringify(mergedDisputes))
-            } catch (e) {}
-          }
-        }
-
-        if (!skipRecentLocalOverwrite && data.customRules && Array.isArray(data.customRules)) {
-          if (JSON.stringify(data.customRules) !== JSON.stringify(customRulesRef.current)) {
-            customRulesRef.current = data.customRules
-            setCustomRules(data.customRules)
-            try {
-              localStorage.setItem('issac_custom_rules_v1', JSON.stringify(data.customRules))
-            } catch (e) {}
-          }
-        }
-
-        // 9. Đồng bộ khảo sát real-time từ Supabase Cloud xuống thiết bị
-        if (
-          data.surveyEvents !== undefined ||
-          data.surveyFeedbacks !== undefined ||
-          data.deletedSurveyEventIds !== undefined ||
-          data.surveyCustomQuestions !== undefined
-        ) {
-          applyCloudSurveyData({
-            surveyEvents: data.surveyEvents,
-            surveyFeedbacks: data.surveyFeedbacks,
-            deletedSurveyEventIds: data.deletedSurveyEventIds,
-            surveyCustomQuestions: data.surveyCustomQuestions,
-          })
-        }
-        if (data.bcnSurveyNotes && typeof data.bcnSurveyNotes === 'object') {
-          try {
-            const currentNotesRaw = localStorage.getItem('issac_bcn_survey_notes_v1')
-            const currentNotes = currentNotesRaw ? JSON.parse(currentNotesRaw) : {}
-            const mergedNotes = { ...currentNotes, ...data.bcnSurveyNotes }
-            if (JSON.stringify(mergedNotes) !== JSON.stringify(currentNotes)) {
-              localStorage.setItem('issac_bcn_survey_notes_v1', JSON.stringify(mergedNotes))
-              window.dispatchEvent(new Event('storage'))
-            }
-          } catch {}
-        }
-      } catch (err) {
-        lastSyncFailedRef.current = true
-      }
+      applyAuthoritativeCloudData(data, {
+        skipRecentLocalOverwrite,
+        isDirectPostResponse: false,
+      })
+    } catch (err) {
+      lastSyncFailedRef.current = true
+    }
   }
 
   // Helper phát tín hiệu đồng bộ tức thời 0ms giữa các tabs qua BroadcastChannel
@@ -1345,7 +1459,7 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
       void pollSync(true)
     }
     const handleOnline = () => {
-      void pollSync(true)
+      void pollSync(true).then(() => flushPendingClubOps())
     }
     const handlePageShow = () => {
       void pollSync(true)
@@ -1947,9 +2061,13 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
 
     // Nếu Ban Chủ nhiệm chọn áp dụng trực tiếp:
     if (data.directApply) {
+      const prevProps = proposalsRef.current
+      const prevMembers = membersRef.current
+      const prevScores = customPeriodScoresRef.current
+
       // Thêm bản ghi với trạng thái approved
       const record: ProposalItem = {
-        id: `prop-${Date.now()}`,
+        id: `prop-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         memberCode: target.member_code,
         memberName: target.full_name,
         memberDept: target.department_name,
@@ -1967,26 +2085,21 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
         periodId: targetPeriod.id,
         periodName: targetPeriod.name,
       }
-      const updatedProps = [record, ...proposalsRef.current]
+      const updatedProps = [record, ...prevProps]
       proposalsRef.current = updatedProps
       setProposals(updatedProps)
 
-      let updatedMembers = membersRef.current
+      let updatedMembers = prevMembers
       const isCurrentActive =
         targetPeriodId === currentActivePeriodIdRef.current ||
         Boolean(periodsRef.current.find((p) => p.id === targetPeriodId)?.isCurrent)
       if (isCurrentActive) {
-        updatedMembers = reconcileMemberScores(membersRef.current, updatedProps, targetPeriod.id)
+        updatedMembers = reconcileMemberScores(prevMembers, updatedProps, targetPeriod.id)
         membersRef.current = updatedMembers
         setMembers(updatedMembers)
       }
 
-      // 2. Ghi nhận delta chuẩn hóa từ sổ cái vào customPeriodScores cho chu kỳ này
-      const updatedScores = computeUpdatedPeriodScores(
-        targetPeriodId,
-        updatedProps,
-        customPeriodScoresRef.current
-      )
+      const updatedScores = computeUpdatedPeriodScores(targetPeriodId, updatedProps, prevScores)
       customPeriodScoresRef.current = updatedScores
       setCustomPeriodScores(updatedScores)
 
@@ -1997,22 +2110,54 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
           localStorage.setItem('issac_members_clean_v1', JSON.stringify(updatedMembers))
         }
       } catch (e) {}
-      syncToCloud({
+
+      const successMsg = `Đã cập nhật trực tiếp điểm cho ${target.full_name} (${targetPeriod.name}): ${actualDelta > 0 ? `+${actualDelta}` : actualDelta} điểm.`
+      const syncPromise = syncToCloudVerified({
         action: 'create_proposal',
         proposal: record,
-        proposals: updatedProps,
-        customPeriodScores: updatedScores,
+      }).then((outcome) => {
+        if (outcome.ok) {
+          return { success: true, message: successMsg }
+        }
+        if (outcome.rejected) {
+          if (!outcome.serverData?.proposals) {
+            proposalsRef.current = prevProps
+            setProposals(prevProps)
+            membersRef.current = prevMembers
+            setMembers(prevMembers)
+            customPeriodScoresRef.current = prevScores
+            setCustomPeriodScores(prevScores)
+            try {
+              localStorage.setItem('issac_proposals_clean_v1', JSON.stringify(prevProps))
+              localStorage.setItem('issac_custom_period_scores', JSON.stringify(prevScores))
+              localStorage.setItem('issac_members_clean_v1', JSON.stringify(prevMembers))
+            } catch {}
+          }
+          return {
+            success: false,
+            message: outcome.errorMsg || 'Máy chủ từ chối lưu điểm.',
+          }
+        }
+        return {
+          success: false,
+          pendingSync: true,
+          message:
+            outcome.errorMsg ||
+            'Chưa thể lưu lên Cơ sở dữ liệu (mất kết nối mạng tạm thời). Hệ thống đã đưa vào hàng đợi tự đồng bộ lại.',
+        }
       })
 
       return {
         success: true,
-        message: `Đã cập nhật trực tiếp điểm cho ${target.full_name} (${targetPeriod.name}): ${actualDelta > 0 ? `+${actualDelta}` : actualDelta} điểm.`,
+        message: successMsg,
+        syncPromise,
       }
     }
 
     // Ban Nhân sự hoặc Trưởng ban đề xuất -> chờ BCN duyệt
+    const prevPropsPending = proposalsRef.current
     const newProp: ProposalItem = {
-      id: `prop-${Date.now()}`,
+      id: `prop-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       memberCode: target.member_code,
       memberName: target.full_name,
       memberDept: target.department_name,
@@ -2030,31 +2175,71 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
       periodId: targetPeriod.id,
       periodName: targetPeriod.name,
     }
-    const updatedProps = [newProp, ...proposalsRef.current]
-    proposalsRef.current = updatedProps
-    setProposals(updatedProps)
+    const updatedPropsPending = [newProp, ...prevPropsPending]
+    proposalsRef.current = updatedPropsPending
+    setProposals(updatedPropsPending)
     try {
-      localStorage.setItem('issac_proposals_clean_v1', JSON.stringify(updatedProps))
+      localStorage.setItem('issac_proposals_clean_v1', JSON.stringify(updatedPropsPending))
     } catch (e) {}
-    syncToCloud({ action: 'create_proposal', proposal: newProp, proposals: updatedProps })
+
+    const pendingMsg = `Đã gửi đề xuất điểm cho ${target.full_name} trong ${targetPeriod.name} (${actualDelta > 0 ? `+${actualDelta}` : actualDelta} đ). Đang chờ Ban Chủ nhiệm phê duyệt.`
+    const syncPromisePending = syncToCloudVerified({
+      action: 'create_proposal',
+      proposal: newProp,
+    }).then((outcome) => {
+      if (outcome.ok) {
+        return { success: true, message: pendingMsg }
+      }
+      if (outcome.rejected) {
+        if (!outcome.serverData?.proposals) {
+          proposalsRef.current = prevPropsPending
+          setProposals(prevPropsPending)
+          try {
+            localStorage.setItem('issac_proposals_clean_v1', JSON.stringify(prevPropsPending))
+          } catch {}
+        }
+        return {
+          success: false,
+          message: outcome.errorMsg || 'Máy chủ từ chối đề xuất điểm.',
+        }
+      }
+      return {
+        success: false,
+        pendingSync: true,
+        message:
+          outcome.errorMsg ||
+          'Chưa thể gửi đề xuất lên Cơ sở dữ liệu (mất kết nối mạng tạm thời). Hệ thống đang chờ tự đồng bộ lại.',
+      }
+    })
 
     return {
       success: true,
-      message: `Đã gửi đề xuất điểm cho ${target.full_name} trong ${targetPeriod.name} (${actualDelta > 0 ? `+${actualDelta}` : actualDelta} đ). Đang chờ Ban Chủ nhiệm phê duyệt.`,
+      message: pendingMsg,
+      syncPromise: syncPromisePending,
     }
   }
 
-  // Ban Chủ nhiệm duyệt đề xuất
-  const approveProposal = (proposalId: string) => {
-    const currentProps = proposalsRef.current
-    const prop = currentProps.find((p) => p.id === proposalId)
-    if (!prop || prop.status !== 'pending_bcn') return
+  // Ban Chủ nhiệm duyệt đề xuất (DB-First: chờ xác nhận DB & roll back nếu xung đột/lỗi quyền)
+  const approveProposal = async (
+    proposalId: string
+  ): Promise<{ success: boolean; message: string; pendingSync?: boolean }> => {
+    const prevProps = proposalsRef.current
+    const prevMembers = membersRef.current
+    const prevScores = customPeriodScoresRef.current
+    const prop = prevProps.find((p) => p.id === proposalId)
+    if (!prop || prop.status !== 'pending_bcn') {
+      return {
+        success: false,
+        message: 'Đề xuất không còn ở trạng thái chờ duyệt (có thể đã được xử lý trên thiết bị khác).',
+      }
+    }
 
     const targetPeriodId = prop.periodId || currentActivePeriodIdRef.current || 'month-2026-10'
     const targetPeriod = periodsRef.current.find((p) => p.id === targetPeriodId)
     if (targetPeriod?.status === 'locked') {
-      alert(`Chu kỳ "${targetPeriod.name}" đã được Ban Chủ nhiệm KHÓA SỔ. Không thể duyệt điểm!`)
-      return
+      const lockMsg = `Chu kỳ "${targetPeriod.name}" đã được Ban Chủ nhiệm KHÓA SỔ. Không thể duyệt điểm!`
+      alert(lockMsg)
+      return { success: false, message: lockMsg }
     }
 
     const nowTs = Date.now()
@@ -2066,28 +2251,21 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
       createdAt: normalizeHistoryTimestamp(prop.createdAt),
     }
 
-    // Đánh dấu approved và cập nhật mốc thời gian duyệt chuẩn giờ Việt Nam
-    const updatedProps = currentProps.map((p) => (p.id === proposalId ? approvedItem : p))
+    const updatedProps = prevProps.map((p) => (p.id === proposalId ? approvedItem : p))
     proposalsRef.current = updatedProps
     setProposals(updatedProps)
 
-    let updatedMembers = membersRef.current
+    let updatedMembers = prevMembers
     const isCurrentActive =
       targetPeriodId === currentActivePeriodIdRef.current ||
       Boolean(periodsRef.current.find((p) => p.id === targetPeriodId)?.isCurrent)
-    // Cập nhật điểm thành viên nếu là chu kỳ đang hoạt động
     if (isCurrentActive) {
-      updatedMembers = reconcileMemberScores(membersRef.current, updatedProps, targetPeriodId)
+      updatedMembers = reconcileMemberScores(prevMembers, updatedProps, targetPeriodId)
       membersRef.current = updatedMembers
       setMembers(updatedMembers)
     }
 
-    // Ghi nhận delta chuẩn hóa vào customPeriodScores cho chu kỳ này
-    const updatedScores = computeUpdatedPeriodScores(
-      targetPeriodId,
-      updatedProps,
-      customPeriodScoresRef.current
-    )
+    const updatedScores = computeUpdatedPeriodScores(targetPeriodId, updatedProps, prevScores)
     customPeriodScoresRef.current = updatedScores
     setCustomPeriodScores(updatedScores)
 
@@ -2098,31 +2276,106 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
         localStorage.setItem('issac_members_clean_v1', JSON.stringify(updatedMembers))
       }
     } catch (e) {}
-    syncToCloud({
+
+    const outcome = await syncToCloudVerified({
       action: 'approve_proposal',
-      proposal: approvedItem,
-      proposals: updatedProps,
-      customPeriodScores: updatedScores,
+      proposalId,
+      expectedPrevStatus: prop.status,
     })
+    if (outcome.ok) {
+      return { success: true, message: 'Đã duyệt điểm và đồng bộ lên Cơ sở dữ liệu.' }
+    }
+    if (outcome.rejected) {
+      if (!outcome.serverData?.proposals) {
+        proposalsRef.current = prevProps
+        setProposals(prevProps)
+        membersRef.current = prevMembers
+        setMembers(prevMembers)
+        customPeriodScoresRef.current = prevScores
+        setCustomPeriodScores(prevScores)
+        try {
+          localStorage.setItem('issac_proposals_clean_v1', JSON.stringify(prevProps))
+          localStorage.setItem('issac_custom_period_scores', JSON.stringify(prevScores))
+          localStorage.setItem('issac_members_clean_v1', JSON.stringify(prevMembers))
+        } catch {}
+      }
+      return {
+        success: false,
+        message: outcome.errorMsg || 'Không thể duyệt điểm do từ chối từ máy chủ.',
+      }
+    }
+    return {
+      success: false,
+      pendingSync: true,
+      message:
+        outcome.errorMsg ||
+        'Chưa thể ghi xác nhận duyệt lên Cơ sở dữ liệu (mất kết nối mạng). Hệ thống sẽ tự động thử lại khi có mạng.',
+    }
   }
 
   // Ban Chủ nhiệm từ chối đề xuất
-  const rejectProposal = (proposalId: string) => {
-    const currentProps = proposalsRef.current
-    const target = currentProps.find((p) => p.id === proposalId)
+  const rejectProposal = async (
+    proposalId: string
+  ): Promise<{ success: boolean; message: string; pendingSync?: boolean }> => {
+    const prevProps = proposalsRef.current
+    const target = prevProps.find((p) => p.id === proposalId)
+    if (!target || target.status !== 'pending_bcn') {
+      return {
+        success: false,
+        message: 'Đề xuất không còn ở trạng thái chờ duyệt.',
+      }
+    }
+    const targetPeriodId = target.periodId || currentActivePeriodIdRef.current || 'month-2026-10'
+    const targetPeriod = periodsRef.current.find((p) => p.id === targetPeriodId)
+    if (targetPeriod?.status === 'locked') {
+      return {
+        success: false,
+        message: `Chu kỳ "${targetPeriod.name}" đã được Ban Chủ nhiệm KHÓA SỔ. Không thể từ chối!`,
+      }
+    }
+
     const nowTs = Date.now()
-    const rejectedItem = target
-      ? { ...target, status: 'rejected' as const, reviewedAt: getVietnamNowFormatted(), updatedAt: nowTs }
-      : undefined
-    const updatedProps = currentProps.map((p) =>
-      p.id === proposalId && rejectedItem ? rejectedItem : p
-    )
+    const rejectedItem: ProposalItem = {
+      ...target,
+      status: 'rejected',
+      reviewedAt: getVietnamNowFormatted(),
+      updatedAt: nowTs,
+    }
+    const updatedProps = prevProps.map((p) => (p.id === proposalId ? rejectedItem : p))
     proposalsRef.current = updatedProps
     setProposals(updatedProps)
     try {
       localStorage.setItem('issac_proposals_clean_v1', JSON.stringify(updatedProps))
     } catch (e) {}
-    syncToCloud({ action: 'reject_proposal', proposal: rejectedItem, proposals: updatedProps })
+
+    const outcome = await syncToCloudVerified({
+      action: 'reject_proposal',
+      proposalId,
+      expectedPrevStatus: target.status,
+    })
+    if (outcome.ok) {
+      return { success: true, message: 'Đã từ chối đề xuất và cập nhật Cơ sở dữ liệu.' }
+    }
+    if (outcome.rejected) {
+      if (!outcome.serverData?.proposals) {
+        proposalsRef.current = prevProps
+        setProposals(prevProps)
+        try {
+          localStorage.setItem('issac_proposals_clean_v1', JSON.stringify(prevProps))
+        } catch {}
+      }
+      return {
+        success: false,
+        message: outcome.errorMsg || 'Máy chủ từ chối thao tác.',
+      }
+    }
+    return {
+      success: false,
+      pendingSync: true,
+      message:
+        outcome.errorMsg ||
+        'Chưa thể lưu trạng thái từ chối lên Cơ sở dữ liệu (mất kết nối mạng). Hệ thống sẽ tự động thử lại.',
+    }
   }
 
   // Ban Chủ nhiệm chỉnh sửa trực tiếp 1 bản ghi điểm (nếu phát hiện cộng/trừ điểm nhầm)
@@ -2131,8 +2384,10 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
     updatedData: { points?: number; reason?: string; criterionCode?: string },
     actorName: string
   ) => {
-    const currentProps = proposalsRef.current
-    const prop = currentProps.find((p) => p.id === proposalId)
+    const prevProps = proposalsRef.current
+    const prevMembers = membersRef.current
+    const prevScores = customPeriodScoresRef.current
+    const prop = prevProps.find((p) => p.id === proposalId)
     if (!prop) return { success: false, message: 'Bản ghi điểm không tồn tại' }
 
     const oldPoints = prop.points
@@ -2147,7 +2402,7 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
 
     const nowTs = Date.now()
     let updatedItem: ProposalItem | undefined
-    const updatedProps = currentProps.map((p) => {
+    const updatedProps = prevProps.map((p) => {
       if (p.id !== proposalId) return p
 
       let newCriterionName = p.criterionName
@@ -2172,25 +2427,20 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
     proposalsRef.current = updatedProps
     setProposals(updatedProps)
 
-    let updatedMembers = membersRef.current
+    let updatedMembers = prevMembers
     const isCurrentActive =
       targetPeriodId === currentActivePeriodIdRef.current ||
       Boolean(periodsRef.current.find((p) => p.id === targetPeriodId)?.isCurrent)
 
     if (isCurrentActive) {
-      updatedMembers = reconcileMemberScores(membersRef.current, updatedProps, targetPeriodId)
+      updatedMembers = reconcileMemberScores(prevMembers, updatedProps, targetPeriodId)
       membersRef.current = updatedMembers
       setMembers(updatedMembers)
     }
 
-    // Cập nhật period scores delta nếu có
-    let updatedScores = customPeriodScoresRef.current
+    let updatedScores = prevScores
     if (prop.status === 'approved') {
-      updatedScores = computeUpdatedPeriodScores(
-        targetPeriodId,
-        updatedProps,
-        customPeriodScoresRef.current
-      )
+      updatedScores = computeUpdatedPeriodScores(targetPeriodId, updatedProps, prevScores)
       customPeriodScoresRef.current = updatedScores
       setCustomPeriodScores(updatedScores)
     }
@@ -2204,23 +2454,62 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
       }
     } catch (e) {}
 
-    syncToCloud({
+    const successMsg = `Đã cập nhật bản ghi thành công! Điểm của ${prop.memberName} được điều chỉnh ${delta >= 0 ? `+${delta}` : delta}đ (từ ${oldPoints}đ thành ${newPoints}đ).`
+    const syncPromise = syncToCloudVerified({
       action: 'update_proposal',
-      proposal: updatedItem,
-      proposals: updatedProps,
-      ...(prop.status === 'approved' ? { customPeriodScores: updatedScores } : {}),
+      proposalId,
+      updatedData: {
+        points: updatedItem?.points ?? newPoints,
+        reason: updatedItem?.reason ?? updatedData.reason,
+        criterionCode: updatedItem?.criterionCode ?? updatedData.criterionCode,
+        criterionName: updatedItem?.criterionName ?? prop.criterionName,
+        proposedBy: updatedItem?.proposedBy ?? prop.proposedBy,
+      },
+      expectedUpdatedAt: prop.updatedAt,
+    }).then((outcome) => {
+      if (outcome.ok) return { success: true, message: successMsg }
+      if (outcome.rejected) {
+        if (!outcome.serverData?.proposals) {
+          proposalsRef.current = prevProps
+          setProposals(prevProps)
+          membersRef.current = prevMembers
+          setMembers(prevMembers)
+          customPeriodScoresRef.current = prevScores
+          setCustomPeriodScores(prevScores)
+          try {
+            localStorage.setItem('issac_proposals_clean_v1', JSON.stringify(prevProps))
+            localStorage.setItem('issac_custom_period_scores', JSON.stringify(prevScores))
+            localStorage.setItem('issac_members_clean_v1', JSON.stringify(prevMembers))
+          } catch {}
+        }
+        return {
+          success: false,
+          message: outcome.errorMsg || 'Máy chủ từ chối cập nhật bản ghi điểm.',
+        }
+      }
+      return {
+        success: false,
+        pendingSync: true,
+        message:
+          outcome.errorMsg ||
+          'Chưa thể lưu thay đổi lên Cơ sở dữ liệu (lỗi kết nối mạng). Hệ thống sẽ tự đồng bộ lại.',
+      }
     })
 
     return {
       success: true,
-      message: `Đã cập nhật bản ghi thành công! Điểm của ${prop.memberName} được điều chỉnh ${delta >= 0 ? `+${delta}` : delta}đ (từ ${oldPoints}đ thành ${newPoints}đ).`,
+      message: successMsg,
+      syncPromise,
     }
   }
 
   // Ban Chủ nhiệm xóa / hoàn tác 1 bản ghi điểm nhầm
   const deleteProposal = (proposalId: string, actorName: string) => {
-    const currentProps = proposalsRef.current
-    const prop = currentProps.find((p) => p.id === proposalId)
+    const prevProps = proposalsRef.current
+    const prevMembers = membersRef.current
+    const prevScores = customPeriodScoresRef.current
+    const prevDeletedIds = new Set(deletedProposalIdsRef.current)
+    const prop = prevProps.find((p) => p.id === proposalId)
     if (!prop) return { success: false, message: 'Bản ghi điểm không tồn tại' }
 
     const targetPeriodId = prop.periodId || currentActivePeriodIdRef.current || 'month-2026-10'
@@ -2229,29 +2518,24 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
       return { success: false, message: `Chu kỳ "${targetPeriod.name}" đã khóa sổ, không thể xóa bản ghi!` }
     }
 
-    const updatedProps = currentProps.filter((p) => p.id !== proposalId)
+    const updatedProps = prevProps.filter((p) => p.id !== proposalId)
     proposalsRef.current = updatedProps
     setProposals(updatedProps)
 
-    let updatedMembers = membersRef.current
+    let updatedMembers = prevMembers
     const isCurrentActive =
       targetPeriodId === currentActivePeriodIdRef.current ||
       Boolean(periodsRef.current.find((p) => p.id === targetPeriodId)?.isCurrent)
 
     if (isCurrentActive) {
-      updatedMembers = reconcileMemberScores(membersRef.current, updatedProps, targetPeriodId)
+      updatedMembers = reconcileMemberScores(prevMembers, updatedProps, targetPeriodId)
       membersRef.current = updatedMembers
       setMembers(updatedMembers)
     }
 
-    // Hoàn tác trong customPeriodScores
-    let updatedScores = customPeriodScoresRef.current
+    let updatedScores = prevScores
     if (prop.status === 'approved') {
-      updatedScores = computeUpdatedPeriodScores(
-        targetPeriodId,
-        updatedProps,
-        customPeriodScoresRef.current
-      )
+      updatedScores = computeUpdatedPeriodScores(targetPeriodId, updatedProps, prevScores)
       customPeriodScoresRef.current = updatedScores
       setCustomPeriodScores(updatedScores)
     }
@@ -2271,17 +2555,46 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
       }
     } catch (e) {}
 
-    syncToCloud({
+    const successMsg = `Đã xóa bản ghi điểm khỏi sổ cái! Điểm của ${prop.memberName} đã được hoàn tác ${prop.points > 0 ? `-${prop.points}` : `+${Math.abs(prop.points)}`} điểm thành công.`
+    const syncPromise = syncToCloudVerified({
       action: 'delete_proposal',
       proposalId,
-      deletedProposalIds: Array.from(deletedProposalIdsRef.current),
-      proposals: updatedProps,
-      ...(prop.status === 'approved' ? { customPeriodScores: updatedScores } : {}),
+    }).then((outcome) => {
+      if (outcome.ok) return { success: true, message: successMsg }
+      if (outcome.rejected) {
+        if (!outcome.serverData?.proposals) {
+          deletedProposalIdsRef.current = prevDeletedIds
+          proposalsRef.current = prevProps
+          setProposals(prevProps)
+          membersRef.current = prevMembers
+          setMembers(prevMembers)
+          customPeriodScoresRef.current = prevScores
+          setCustomPeriodScores(prevScores)
+          try {
+            localStorage.setItem('issac_deleted_proposal_ids', JSON.stringify(Array.from(prevDeletedIds)))
+            localStorage.setItem('issac_proposals_clean_v1', JSON.stringify(prevProps))
+            localStorage.setItem('issac_custom_period_scores', JSON.stringify(prevScores))
+            localStorage.setItem('issac_members_clean_v1', JSON.stringify(prevMembers))
+          } catch {}
+        }
+        return {
+          success: false,
+          message: outcome.errorMsg || 'Máy chủ từ chối xóa bản ghi điểm.',
+        }
+      }
+      return {
+        success: false,
+        pendingSync: true,
+        message:
+          outcome.errorMsg ||
+          'Chưa thể xác nhận xóa trên Cơ sở dữ liệu (lỗi mạng). Hệ thống sẽ tự động đồng bộ lại.',
+      }
     })
 
     return {
       success: true,
-      message: `Đã xóa bản ghi điểm khỏi sổ cái! Điểm của ${prop.memberName} đã được hoàn tác ${prop.points > 0 ? `-${prop.points}` : `+${Math.abs(prop.points)}`} điểm thành công.`,
+      message: successMsg,
+      syncPromise,
     }
   }
 
@@ -2629,7 +2942,7 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
 
     const receptionTime = getVietnamNowFormatted()
     const newDisp: DisputeItem = {
-      id: `disp-${Date.now()}`,
+      id: `disp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       memberCode: data.memberCode,
       memberName: member.full_name,
       memberDept: member.department_name,
@@ -2650,12 +2963,8 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
       localStorage.setItem('issac_disputes_clean_v1', JSON.stringify(updatedDisputes))
     } catch (e) {}
 
-    // Phát tín hiệu tức thì 0ms tới tất cả các tab khác
     broadcastSync('SYNC_DISPUTES', { disputes: updatedDisputes })
-
-    // Đồng bộ lập tức lên Supabase Cloud
     syncToCloud({
-      disputes: updatedDisputes,
       action: 'create_dispute',
       dispute: newDisp,
     })
@@ -2667,11 +2976,14 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
   }
 
   // Ban Nhân sự thẩm định khiếu nại và chuyển BCN
-  const reviewDisputeByHR = (disputeId: string, hrNote: string) => {
-    const currentDisputesList = disputesRef.current.length > 0 ? disputesRef.current : disputes
+  const reviewDisputeByHR = async (
+    disputeId: string,
+    hrNote: string
+  ): Promise<{ success: boolean; message: string; pendingSync?: boolean }> => {
+    const prevDisputes = disputesRef.current.length > 0 ? disputesRef.current : disputes
     const hrReviewTime = getVietnamNowFormatted()
     const nowTs = Date.now()
-    const updatedDisputes = currentDisputesList.map((d) =>
+    const updatedDisputes = prevDisputes.map((d) =>
       d.id === disputeId
         ? {
             ...d,
@@ -2689,10 +3001,37 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
     } catch (e) {}
 
     broadcastSync('SYNC_DISPUTES', { disputes: updatedDisputes })
-    syncToCloud({
-      disputes: updatedDisputes,
+    const outcome = await syncToCloudVerified({
       action: 'review_dispute',
+      disputeId,
+      hrNote,
     })
+    if (outcome.ok) {
+      return {
+        success: true,
+        message: 'Đã hoàn tất thẩm định sơ bộ và chuyển Ban Chủ nhiệm xem xét phê duyệt!',
+      }
+    }
+    if (outcome.rejected) {
+      if (!outcome.serverData?.disputes) {
+        disputesRef.current = prevDisputes
+        setDisputes(prevDisputes)
+        try {
+          localStorage.setItem('issac_disputes_clean_v1', JSON.stringify(prevDisputes))
+        } catch {}
+      }
+      return {
+        success: false,
+        message: outcome.errorMsg || 'Máy chủ từ chối cập nhật thẩm định khiếu nại.',
+      }
+    }
+    return {
+      success: false,
+      pendingSync: true,
+      message:
+        outcome.errorMsg ||
+        'Chưa thể lưu kết quả thẩm định lên Cơ sở dữ liệu (lỗi mạng tạm thời). Hệ thống sẽ tự đồng bộ lại.',
+    }
   }
 
   // Ban Chủ nhiệm ra quyết định khiếu nại cuối cùng
@@ -2701,68 +3040,67 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
     approved: boolean,
     verdict: string
   ) => {
-    const currentDisputesList = disputesRef.current.length > 0 ? disputesRef.current : disputes
-    const disp = currentDisputesList.find((d) => d.id === disputeId)
+    const prevDisputes = disputesRef.current.length > 0 ? disputesRef.current : disputes
+    const prevMembers = membersRef.current.length > 0 ? membersRef.current : members
+    const prevProps = proposalsRef.current.length > 0 ? proposalsRef.current : proposals
+    const prevScores = customPeriodScoresRef.current
+    const disp = prevDisputes.find((d) => d.id === disputeId)
     if (!disp) return { success: false, message: 'Khiếu nại không tồn tại' }
 
-    let updatedMembers = membersRef.current.length > 0 ? membersRef.current : members
-    let updatedProposals = proposalsRef.current.length > 0 ? proposalsRef.current : proposals
-    let updatedScores = customPeriodScoresRef.current
+    let updatedMembers = prevMembers
+    let updatedProposals = prevProps
+    let updatedScores = prevScores
     const verdictTime = getVietnamNowFormatted()
 
     if (approved) {
-      // Hoàn lại điểm cho thành viên (cộng bù lại số điểm đã bị trừ)
       const refundPoints = Math.abs(disp.pointsContested)
       const targetPeriodId = currentActivePeriodIdRef.current || currentActivePeriodId || 'month-2026-11'
       const targetPeriodObj = periodsRef.current.find((p) => p.id === targetPeriodId)
       const periodLabel = targetPeriodObj?.name || currentActiveMonth || 'Tháng 11/2026'
 
-      // Ghi nhận vào sổ cái lịch sử hoàn điểm chuẩn quy chế
-      const refundRecord: ProposalItem = {
-        id: `refund-${Date.now()}`,
-        periodId: targetPeriodId,
-        periodName: periodLabel,
-        memberCode: disp.memberCode,
-        memberName: disp.memberName,
-        memberDept: disp.memberDept,
-        isCore: false,
-        criterionCode: 'C09' as RuleCode,
-        criterionName: 'Hoàn điểm khiếu nại Q06 thành công',
-        points: refundPoints,
-        reason: `Ban Chủ nhiệm chấp thuận khiếu nại: ${verdict}`,
-        proposedBy: 'Ban Chủ nhiệm CLB',
-        proposedByRole: 'bcn',
-        status: 'approved',
-        createdAt: verdictTime,
-        updatedAt: Date.now(),
-      }
-      updatedProposals = [refundRecord, ...updatedProposals]
-      proposalsRef.current = updatedProposals
-      setProposals(updatedProposals)
-      updatedScores = computeUpdatedPeriodScores(
-        targetPeriodId,
-        updatedProposals,
-        customPeriodScoresRef.current
-      )
-      customPeriodScoresRef.current = updatedScores
-      setCustomPeriodScores(updatedScores)
-      try {
-        localStorage.setItem('issac_proposals_clean_v1', JSON.stringify(updatedProposals))
-        localStorage.setItem('issac_custom_period_scores', JSON.stringify(updatedScores))
-      } catch (e) {}
+      const refundId = `refund-${disp.id}`
+      if (!prevProps.some((p) => p.id === refundId)) {
+        const refundRecord: ProposalItem = {
+          id: refundId,
+          periodId: targetPeriodId,
+          periodName: periodLabel,
+          memberCode: disp.memberCode,
+          memberName: disp.memberName,
+          memberDept: disp.memberDept,
+          isCore: false,
+          criterionCode: 'C09' as RuleCode,
+          criterionName: 'Hoàn điểm khiếu nại Q06 thành công',
+          points: refundPoints,
+          reason: `Ban Chủ nhiệm chấp thuận khiếu nại: ${verdict}`,
+          proposedBy: 'Ban Chủ nhiệm CLB',
+          proposedByRole: 'bcn',
+          status: 'approved',
+          createdAt: verdictTime,
+          updatedAt: Date.now(),
+        }
+        updatedProposals = [refundRecord, ...prevProps]
+        proposalsRef.current = updatedProposals
+        setProposals(updatedProposals)
+        updatedScores = computeUpdatedPeriodScores(targetPeriodId, updatedProposals, prevScores)
+        customPeriodScoresRef.current = updatedScores
+        setCustomPeriodScores(updatedScores)
+        try {
+          localStorage.setItem('issac_proposals_clean_v1', JSON.stringify(updatedProposals))
+          localStorage.setItem('issac_custom_period_scores', JSON.stringify(updatedScores))
+        } catch (e) {}
 
-      // Tái tính toán điểm chuẩn xác cho danh sách thành viên
-      updatedMembers = reconcileMemberScores(updatedMembers, updatedProposals, targetPeriodId)
-      membersRef.current = updatedMembers
-      setMembers(updatedMembers)
-      try {
-        localStorage.setItem('issac_members_clean_v1', JSON.stringify(updatedMembers))
-      } catch (e) {}
+        updatedMembers = reconcileMemberScores(prevMembers, updatedProposals, targetPeriodId)
+        membersRef.current = updatedMembers
+        setMembers(updatedMembers)
+        try {
+          localStorage.setItem('issac_members_clean_v1', JSON.stringify(updatedMembers))
+        } catch (e) {}
+      }
     }
 
     const finalStatus: DisputeItem['status'] = approved ? 'approved_resolved' : 'rejected'
     const nowTs = Date.now()
-    const updatedDisputes = currentDisputesList.map((d) =>
+    const updatedDisputes = prevDisputes.map((d) =>
       d.id === disputeId
         ? {
             ...d,
@@ -2784,17 +3122,52 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
       ...(approved ? { members: updatedMembers, proposals: updatedProposals } : {}),
     })
 
-    syncToCloud({
-      disputes: updatedDisputes,
+    const successMsg = approved
+      ? `Đã chấp thuận khiếu nại và tự động hoàn trả +${Math.abs(disp.pointsContested)} điểm cho ${disp.memberName}! (Thời gian: ${verdictTime})`
+      : `Đã bác khiếu nại của ${disp.memberName}. (Thời gian: ${verdictTime})`
+
+    const syncPromise = syncToCloudVerified({
       action: 'resolve_dispute',
-      ...(approved ? { proposals: updatedProposals, customPeriodScores: updatedScores } : {}),
+      disputeId,
+      approved,
+      verdict,
+    }).then((outcome) => {
+      if (outcome.ok) return { success: true, message: successMsg }
+      if (outcome.rejected) {
+        if (!outcome.serverData?.disputes) {
+          disputesRef.current = prevDisputes
+          setDisputes(prevDisputes)
+          proposalsRef.current = prevProps
+          setProposals(prevProps)
+          membersRef.current = prevMembers
+          setMembers(prevMembers)
+          customPeriodScoresRef.current = prevScores
+          setCustomPeriodScores(prevScores)
+          try {
+            localStorage.setItem('issac_disputes_clean_v1', JSON.stringify(prevDisputes))
+            localStorage.setItem('issac_proposals_clean_v1', JSON.stringify(prevProps))
+            localStorage.setItem('issac_custom_period_scores', JSON.stringify(prevScores))
+            localStorage.setItem('issac_members_clean_v1', JSON.stringify(prevMembers))
+          } catch {}
+        }
+        return {
+          success: false,
+          message: outcome.errorMsg || 'Máy chủ từ chối phán quyết khiếu nại.',
+        }
+      }
+      return {
+        success: false,
+        pendingSync: true,
+        message:
+          outcome.errorMsg ||
+          'Chưa thể lưu phán quyết lên Cơ sở dữ liệu (lỗi kết nối mạng). Hệ thống sẽ tự động đồng bộ lại.',
+      }
     })
 
     return {
       success: true,
-      message: approved
-        ? `Đã chấp thuận khiếu nại và tự động hoàn trả +${Math.abs(disp.pointsContested)} điểm cho ${disp.memberName}! (Thời gian: ${verdictTime})`
-        : `Đã bác khiếu nại của ${disp.memberName}. (Thời gian: ${verdictTime})`,
+      message: successMsg,
+      syncPromise,
     }
   }
 

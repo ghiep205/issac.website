@@ -1,6 +1,7 @@
 import { connection, NextResponse } from 'next/server'
 import { createAdminClient, hasSupabaseConfig } from '@/lib/supabase/admin'
 import { parseFlexibleTimestampMs } from '@/lib/supabase/realtimeBus'
+import { formatVietnamDateTime, formatVietnamTime } from '@/lib/vietnamTime'
 import {
   AVAILABLE_PERIODS,
   mergePeriodsWithTombstones,
@@ -17,6 +18,16 @@ import {
   normalizeAccountIdentity,
   reconcileAccountsAndTombstones,
 } from '@/lib/auth/accountSync'
+import {
+  buildServerProposalEntry,
+  checkSyncActionPermission,
+  computeAuthoritativePeriodScoresMap,
+  loadSettingsBatchWithVersions,
+  resolveVerifiedSyncActor,
+  updateSettingWithCAS,
+  type CasConflictInfo,
+  type SettingRowVersion,
+} from '@/lib/sync/serverSyncHelpers'
 
 const NO_STORE_HEADERS = {
   'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0',
@@ -81,7 +92,7 @@ async function broadcastClubRealtimeEvent(action?: string): Promise<void> {
         action: action || 'sync',
         timestamp: new Date().toISOString(),
       },
-      { timeout: 500 }
+      { timeout: 2500 }
     )
   } catch {
     // Non-fatal fallback: client polling guarantees eventual consistency
@@ -591,6 +602,7 @@ export async function GET(request: Request) {
           deletedSurveyEventIds: Array.from(activeDeletedSurveyEventIds),
           surveyCustomQuestions: surveyCustomQuestionsFromDb || cachedSurveyCustomQuestions || {},
           bcnSurveyNotes: bcnSurveyNotesFromDb || cachedBcnSurveyNotes || {},
+          serverTimestamp: Date.now(),
           source: 'supabase_cloud',
         },
         { headers: NO_STORE_HEADERS }
@@ -752,6 +764,9 @@ export async function GET(request: Request) {
 // POST /api/db/sync — Ghi nhận sự kiện hoặc điểm danh mới lên Supabase để PC và ĐT cùng thấy
 export async function POST(request: Request) {
   try {
+    const serverNowMs = Date.now()
+    const serverFormattedTime = formatVietnamDateTime(new Date(serverNowMs))
+    const serverTimeOnly = formatVietnamTime(new Date(serverNowMs))
     const body = await request.json()
     const {
       action,
@@ -764,6 +779,13 @@ export async function POST(request: Request) {
       proposals,
       proposal,
       proposalId,
+      updatedData,
+      expectedPrevStatus,
+      expectedUpdatedAt,
+      disputeId,
+      hrNote,
+      approved,
+      verdict,
       deletedProposalIds,
       deletedEventIds,
       deletedPeriodIds,
@@ -796,29 +818,18 @@ export async function POST(request: Request) {
     } = body
     const supabase = createAdminClient()
 
-    // Hydrate latest Supabase rows for keys touched by this request so multi-instance serverless RAM never overwrites newer data
-    const neededKeysSet = new Set<string>()
+    // Luôn hydrate các bảng định danh, phân quyền, chu kỳ và khóa dữ liệu liên quan để kiểm tra quyền + CAS an toàn
+    const neededKeysSet = new Set<string>([
+      'issac_issued_accounts_cloud',
+      'issac_deleted_account_ids',
+      'issac_members_cloud',
+      'issac_deleted_member_codes_v2',
+      'issac_periods_cloud',
+      'issac_active_period_id',
+      'issac_deleted_period_ids',
+    ])
     if (deletedProposalIds !== undefined || action === 'delete_proposal') neededKeysSet.add('issac_deleted_proposal_ids')
     if (deletedEventIds !== undefined || action === 'delete_event') neededKeysSet.add('issac_deleted_event_ids')
-    if (deletedPeriodIds !== undefined || action === 'delete_period' || periods !== undefined) {
-      neededKeysSet.add('issac_deleted_period_ids')
-    }
-    if (
-      deletedAccountIds !== undefined ||
-      action === 'delete_account' ||
-      action === 'create_account' ||
-      action === 'update_account' ||
-      accounts !== undefined ||
-      account !== undefined ||
-      (Array.isArray(unblockAccountIdentities) && unblockAccountIdentities.length > 0)
-    ) {
-      neededKeysSet.add('issac_deleted_account_ids')
-      neededKeysSet.add('issac_issued_accounts_cloud')
-    }
-    if (deletedMemberCodes !== undefined || action === 'delete_member' || action === 'add_member' || members !== undefined) {
-      neededKeysSet.add('issac_deleted_member_codes_v2')
-      neededKeysSet.add('issac_members_cloud')
-    }
     if (
       events !== undefined ||
       event !== undefined ||
@@ -832,17 +843,16 @@ export async function POST(request: Request) {
     if (
       proposals !== undefined ||
       proposal !== undefined ||
-      ['create_proposal', 'update_proposal', 'approve_proposal', 'reject_proposal', 'delete_proposal'].includes(String(action || ''))
+      ['create_proposal', 'update_proposal', 'approve_proposal', 'reject_proposal', 'delete_proposal', 'resolve_dispute'].includes(
+        String(action || '')
+      )
     ) {
       neededKeysSet.add('issac_proposals_cloud')
       neededKeysSet.add('issac_deleted_proposal_ids')
+      neededKeysSet.add('issac_custom_period_scores')
     }
     if (disputes !== undefined || action === 'create_dispute' || action === 'review_dispute' || action === 'resolve_dispute') {
       neededKeysSet.add('issac_disputes_cloud')
-    }
-    if (periods !== undefined || activePeriodId !== undefined || action === 'delete_period') {
-      neededKeysSet.add('issac_periods_cloud')
-      neededKeysSet.add('issac_active_period_id')
     }
     if (customPeriodScores !== undefined || action === 'delete_period' || action === 'reset_period_scores') {
       neededKeysSet.add('issac_custom_period_scores')
@@ -860,28 +870,110 @@ export async function POST(request: Request) {
     if (surveyCustomQuestions !== undefined) neededKeysSet.add('issac_survey_custom_questions_cloud')
     if (bcnSurveyNotes !== undefined) neededKeysSet.add('issac_bcn_survey_notes_cloud')
 
-    const freshBatch = await loadSettingsBatch(supabase, Array.from(neededKeysSet))
-    if (freshBatch) {
-      if ('issac_events_cloud' in freshBatch) cachedEvents = freshBatch.issac_events_cloud
-      if ('issac_proposals_cloud' in freshBatch) cachedProposals = freshBatch.issac_proposals_cloud
-      if ('issac_members_cloud' in freshBatch) cachedMembers = freshBatch.issac_members_cloud
-      if ('issac_disputes_cloud' in freshBatch) cachedDisputes = freshBatch.issac_disputes_cloud
-      if ('issac_periods_cloud' in freshBatch) cachedPeriods = freshBatch.issac_periods_cloud
-      if ('issac_active_period_id' in freshBatch) cachedActivePeriodId = freshBatch.issac_active_period_id
-      if ('issac_custom_period_scores' in freshBatch) cachedPeriodScores = freshBatch.issac_custom_period_scores
-      if ('issac_deleted_proposal_ids' in freshBatch) cachedDeletedProposalIds = freshBatch.issac_deleted_proposal_ids
-      if ('issac_deleted_event_ids' in freshBatch) cachedDeletedEventIds = freshBatch.issac_deleted_event_ids
-      if ('issac_deleted_period_ids' in freshBatch) cachedDeletedPeriodIds = freshBatch.issac_deleted_period_ids
-      if ('issac_issued_accounts_cloud' in freshBatch) cachedAccounts = freshBatch.issac_issued_accounts_cloud
-      if ('issac_deleted_account_ids' in freshBatch) cachedDeletedAccountIds = freshBatch.issac_deleted_account_ids
-      if ('issac_deleted_member_codes_v2' in freshBatch) cachedDeletedMemberCodes = freshBatch.issac_deleted_member_codes_v2
-      if ('issac_activities_cloud' in freshBatch) cachedActivities = freshBatch.issac_activities_cloud
-      if ('issac_deleted_activity_ids' in freshBatch) cachedDeletedActivityIds = freshBatch.issac_deleted_activity_ids
-      if ('issac_survey_events_cloud' in freshBatch) cachedSurveyEvents = freshBatch.issac_survey_events_cloud
-      if ('issac_survey_feedbacks_cloud' in freshBatch) cachedSurveyFeedbacks = freshBatch.issac_survey_feedbacks_cloud
-      if ('issac_deleted_survey_event_ids' in freshBatch) cachedDeletedSurveyEventIds = freshBatch.issac_deleted_survey_event_ids
-      if ('issac_survey_custom_questions_cloud' in freshBatch) cachedSurveyCustomQuestions = freshBatch.issac_survey_custom_questions_cloud
-      if ('issac_bcn_survey_notes_cloud' in freshBatch) cachedBcnSurveyNotes = freshBatch.issac_bcn_survey_notes_cloud
+    const batchVersions: Record<string, SettingRowVersion> =
+      (await loadSettingsBatchWithVersions(supabase, Array.from(neededKeysSet), RAW_TEXT_SETTING_KEYS)) || {}
+
+    const syncFromBatch = <T,>(key: string): T | null | undefined => {
+      if (!(key in batchVersions)) return undefined
+      return batchVersions[key].parsedValue as T | null
+    }
+
+    if (syncFromBatch('issac_events_cloud') !== undefined) cachedEvents = syncFromBatch('issac_events_cloud') ?? null
+    if (syncFromBatch('issac_proposals_cloud') !== undefined) cachedProposals = syncFromBatch('issac_proposals_cloud') ?? null
+    if (syncFromBatch('issac_members_cloud') !== undefined) cachedMembers = syncFromBatch('issac_members_cloud') ?? null
+    if (syncFromBatch('issac_disputes_cloud') !== undefined) cachedDisputes = syncFromBatch('issac_disputes_cloud') ?? null
+    if (syncFromBatch('issac_periods_cloud') !== undefined) cachedPeriods = syncFromBatch('issac_periods_cloud') ?? null
+    if (syncFromBatch('issac_active_period_id') !== undefined) cachedActivePeriodId = syncFromBatch<string>('issac_active_period_id') ?? null
+    if (syncFromBatch('issac_custom_period_scores') !== undefined) cachedPeriodScores = syncFromBatch('issac_custom_period_scores') ?? null
+    if (syncFromBatch('issac_deleted_proposal_ids') !== undefined) cachedDeletedProposalIds = syncFromBatch('issac_deleted_proposal_ids') ?? null
+    if (syncFromBatch('issac_deleted_event_ids') !== undefined) cachedDeletedEventIds = syncFromBatch('issac_deleted_event_ids') ?? null
+    if (syncFromBatch('issac_deleted_period_ids') !== undefined) cachedDeletedPeriodIds = syncFromBatch('issac_deleted_period_ids') ?? null
+    if (syncFromBatch('issac_issued_accounts_cloud') !== undefined) cachedAccounts = syncFromBatch('issac_issued_accounts_cloud') ?? null
+    if (syncFromBatch('issac_deleted_account_ids') !== undefined) cachedDeletedAccountIds = syncFromBatch('issac_deleted_account_ids') ?? null
+    if (syncFromBatch('issac_deleted_member_codes_v2') !== undefined) cachedDeletedMemberCodes = syncFromBatch('issac_deleted_member_codes_v2') ?? null
+    if (syncFromBatch('issac_activities_cloud') !== undefined) cachedActivities = syncFromBatch('issac_activities_cloud') ?? null
+    if (syncFromBatch('issac_deleted_activity_ids') !== undefined) cachedDeletedActivityIds = syncFromBatch('issac_deleted_activity_ids') ?? null
+    if (syncFromBatch('issac_survey_events_cloud') !== undefined) cachedSurveyEvents = syncFromBatch('issac_survey_events_cloud') ?? null
+    if (syncFromBatch('issac_survey_feedbacks_cloud') !== undefined) cachedSurveyFeedbacks = syncFromBatch('issac_survey_feedbacks_cloud') ?? null
+    if (syncFromBatch('issac_deleted_survey_event_ids') !== undefined) cachedDeletedSurveyEventIds = syncFromBatch('issac_deleted_survey_event_ids') ?? null
+    if (syncFromBatch('issac_survey_custom_questions_cloud') !== undefined) cachedSurveyCustomQuestions = syncFromBatch('issac_survey_custom_questions_cloud') ?? null
+    if (syncFromBatch('issac_bcn_survey_notes_cloud') !== undefined) cachedBcnSurveyNotes = syncFromBatch('issac_bcn_survey_notes_cloud') ?? null
+
+    // Xác thực danh tính & kiểm tra phân quyền RBAC trên máy chủ trước mọi thao tác ghi DB
+    const verifiedActor = resolveVerifiedSyncActor({
+      headers: request.headers,
+      issuedAccounts: cachedAccounts,
+      members: cachedMembers,
+      deletedAccountIds: cachedDeletedAccountIds,
+      deletedMemberCodes: cachedDeletedMemberCodes,
+    })
+    const permCheck = checkSyncActionPermission({
+      action,
+      body,
+      verified: verifiedActor,
+    })
+    if (!permCheck.allowed) {
+      return NextResponse.json(
+        {
+          success: false,
+          rejected: true,
+          cloudSynced: false,
+          error: permCheck.error,
+          message: permCheck.error,
+          serverTimestamp: serverNowMs,
+        },
+        { status: permCheck.status || 403, headers: NO_STORE_HEADERS }
+      )
+    }
+
+    const effectiveServerPeriods = mergePeriodsWithTombstones(
+      Array.isArray(cachedPeriods) && cachedPeriods.length > 0 ? cachedPeriods : AVAILABLE_PERIODS,
+      undefined,
+      new Set(cachedDeletedPeriodIds || [])
+    )
+    const resolveEffectiveActivePeriodId = (): string =>
+      cachedActivePeriodId ||
+      effectiveServerPeriods.find((p: any) => p.scope === 'month' && p.isCurrent)?.id ||
+      effectiveServerPeriods.find((p: any) => p.scope === 'month' && p.status !== 'locked')?.id ||
+      effectiveServerPeriods[0]?.id ||
+      'month-2026-11'
+
+    const findLockedPeriod = (pid?: string | null) => {
+      const targetId = pid || resolveEffectiveActivePeriodId()
+      const pObj = effectiveServerPeriods.find((p: any) => p.id === targetId)
+      return pObj?.status === 'locked' ? pObj : null
+    }
+
+    const buildConflictResponse = (conflict: CasConflictInfo) => {
+      const apId = resolveEffectiveActivePeriodId()
+      const latestDelMemSet = new Set(cachedDeletedMemberCodes || [])
+      const baseMembers =
+        cachedMembers && cachedMembers.length > 0 ? cachedMembers : INITIAL_MEMBERS
+      const visibleMembers = baseMembers.filter((m: any) => !latestDelMemSet.has(m?.member_code))
+      const reconciled = reconcileCloudMembersFromProposals(
+        visibleMembers,
+        cachedProposals,
+        apId
+      )
+      return NextResponse.json(
+        {
+          success: false,
+          rejected: true,
+          conflict: true,
+          cloudSynced: false,
+          error: conflict.error,
+          message: conflict.error,
+          proposals: cachedProposals,
+          disputes: cachedDisputes,
+          periods: effectiveServerPeriods,
+          activePeriodId: apId,
+          customPeriodScores: cachedPeriodScores,
+          members: reconciled,
+          deletedProposalIds: cachedDeletedProposalIds || [],
+          serverTimestamp: serverNowMs,
+        },
+        { status: conflict.status || 409, headers: NO_STORE_HEADERS }
+      )
     }
 
     let attemptedSaves = 0
@@ -889,54 +981,108 @@ export async function POST(request: Request) {
     const failedKeys: string[] = []
     let dbErrorMsg: string | null = null
 
-    const saveSetting = async (key: string, rawValue: string, description: string) => {
+    const saveSettingWithMergeCAS = async <T,>(params: {
+      key: string
+      description: string
+      isRawText?: boolean
+      transform: (currentValue: T | null) => {
+        skip?: boolean
+        conflict?: CasConflictInfo
+        nextValue?: T
+      }
+    }): Promise<{ ok: boolean; value?: T; conflict?: CasConflictInfo }> => {
       attemptedSaves += 1
-      try {
-        const { error: upsertErr } = await supabase
-          .from('settings')
-          .upsert(
-            {
-              key,
-              value: rawValue,
-              description,
-              updated_at: new Date().toISOString(),
-            },
-            { onConflict: 'key' }
-          )
-        if (upsertErr) {
-          dbErrorMsg = upsertErr.message
-          failedKeys.push(key)
-          console.warn(`Supabase ${key} upsert notice:`, upsertErr.message)
-        } else {
-          succeededSaves += 1
-        }
-      } catch (err: any) {
-        dbErrorMsg = err?.message || 'Database error'
+      const { key, description, isRawText = false, transform } = params
+      const res = await updateSettingWithCAS<T>({
+        supabase,
+        key,
+        description,
+        isRawText,
+        initialRow: batchVersions[key] as SettingRowVersion<T> | undefined,
+        transform,
+      })
+
+      if (res.conflict) {
+        attemptedSaves = Math.max(0, attemptedSaves - 1)
+        return { ok: false, conflict: res.conflict }
+      }
+
+      if (!res.ok) {
+        dbErrorMsg = res.error || 'Database CAS error'
         failedKeys.push(key)
-        console.warn(`Supabase ${key} catch notice:`, err)
+        console.warn(`Supabase CAS ${key} notice:`, dbErrorMsg)
+        return { ok: false }
+      }
+
+      succeededSaves += 1
+      batchVersions[key] = {
+        key,
+        exists: true,
+        rawValue: isRawText ? String(res.value ?? '') : JSON.stringify(res.value),
+        parsedValue: res.value,
+        updatedAt: res.updatedAt || null,
+      }
+      return { ok: true, value: res.value }
+    }
+
+    const saveSetting = async (key: string, rawValue: string, description: string) => {
+      const isRawText = RAW_TEXT_SETTING_KEYS.has(key)
+      let parsedForCas: any = rawValue
+      if (!isRawText && rawValue) {
+        try {
+          parsedForCas = JSON.parse(rawValue)
+        } catch {
+          parsedForCas = rawValue
+        }
+      }
+      const res = await saveSettingWithMergeCAS({
+        key,
+        description,
+        isRawText,
+        transform: () => ({ nextValue: parsedForCas }),
+      })
+      if (!res.ok && !res.conflict && !dbErrorMsg) {
+        dbErrorMsg = 'Database save error'
       }
     }
 
-    // 0. Quản lý danh sách ID bản ghi đã xóa (Tombstones để chống hồi sinh khi sync từ máy khác)
+    // 0. Quản lý danh sách ID bản ghi đã xóa (Tombstones CAS — kiểm tra khóa sổ chu kỳ trước khi xóa)
     if (deletedProposalIds !== undefined || (action === 'delete_proposal' && proposalId)) {
-      if (cachedDeletedProposalIds === null) {
-        cachedDeletedProposalIds = await loadSettingJson<string[]>(supabase, 'issac_deleted_proposal_ids')
+      if (action === 'delete_proposal' && proposalId) {
+        const targetToDelete = (cachedProposals || []).find((p: any) => p?.id === proposalId)
+        const lockedP = targetToDelete ? findLockedPeriod(targetToDelete.periodId) : null
+        if (lockedP) {
+          return buildConflictResponse({
+            status: 409,
+            error: `Chu kỳ "${lockedP.name}" đã được Ban Chủ nhiệm KHÓA SỔ. Không thể xóa bản ghi điểm!`,
+          })
+        }
       }
+
       const incomingDel = Array.isArray(deletedProposalIds) ? deletedProposalIds : []
       if (action === 'delete_proposal' && proposalId && !incomingDel.includes(proposalId)) {
         incomingDel.push(proposalId)
       }
-      const combinedDelSet = new Set([
-        ...(cachedDeletedProposalIds || []),
-        ...incomingDel,
-      ])
-      cachedDeletedProposalIds = Array.from(combinedDelSet)
 
-      await saveSetting(
-        'issac_deleted_proposal_ids',
-        JSON.stringify(cachedDeletedProposalIds),
-        'Cloud synchronized deleted proposal IDs for iSSAC Web'
-      )
+      const casDelRes = await saveSettingWithMergeCAS<string[]>({
+        key: 'issac_deleted_proposal_ids',
+        description: 'Cloud synchronized deleted proposal IDs for iSSAC Web',
+        transform: (serverDelIds) => {
+          const combinedDelSet = new Set([
+            ...(Array.isArray(serverDelIds) ? serverDelIds : []),
+            ...incomingDel,
+          ])
+          return { nextValue: Array.from(combinedDelSet) }
+        },
+      })
+      if (casDelRes.conflict) return buildConflictResponse(casDelRes.conflict)
+      if (casDelRes.ok && Array.isArray(casDelRes.value)) {
+        cachedDeletedProposalIds = casDelRes.value
+      } else {
+        cachedDeletedProposalIds = Array.from(
+          new Set([...(cachedDeletedProposalIds || []), ...incomingDel])
+        )
+      }
     }
 
     // 0.1 Quản lý danh sách ID sự kiện đã xóa (Tombstones để chống hồi sinh khi sync từ máy khác)
@@ -1139,259 +1285,435 @@ export async function POST(request: Request) {
     const shouldUpdateEvents = events !== undefined || (action !== undefined && EVENT_ACTIONS.has(action))
 
     if (shouldUpdateEvents) {
-      // Nếu chưa có cachedEvents trong bộ nhớ server, tải từ Supabase trước
-      if (!cachedEvents) {
-        try {
-          const { data: currentDbRow } = await supabase
-            .from('settings')
-            .select('value')
-            .eq('key', 'issac_events_cloud')
-            .maybeSingle()
-          if (currentDbRow?.value) {
-            cachedEvents = JSON.parse(currentDbRow.value)
+      const casEventsRes = await saveSettingWithMergeCAS<any[]>({
+        key: 'issac_events_cloud',
+        description: 'Cloud synchronized events for iSSAC Web across mobile and desktop',
+        transform: (serverEvents) => {
+          let updatedEvents = Array.isArray(serverEvents) ? serverEvents : []
+          const delSet = new Set(cachedDeletedEventIds || [])
+
+          if (action === 'delete_event' && eventId) {
+            updatedEvents = updatedEvents.filter((e: any) => e.id !== eventId)
+          } else if (action === 'create_event' && event) {
+            const stampedEvt = { ...event, updatedAt: serverNowMs }
+            updatedEvents = [stampedEvt, ...updatedEvents.filter((e: any) => e.id !== event.id)]
+          } else if (action === 'update_event' && eventId && (event || body.event)) {
+            const evUpdates = event || body.event
+            const hasEvt = updatedEvents.some((evt: any) => evt.id === eventId)
+            if (!hasEvt && Array.isArray(events)) {
+              const fallbackEvt = events.find((e: any) => e.id === eventId)
+              if (fallbackEvt) updatedEvents = [fallbackEvt, ...updatedEvents]
+            }
+            updatedEvents = updatedEvents.map((evt: any) => {
+              if (evt.id === eventId) {
+                return {
+                  ...evt,
+                  ...evUpdates,
+                  records: {
+                    ...(evt.records || {}),
+                    ...(evUpdates.records || {}),
+                  },
+                  registeredMemberCodes: Array.isArray(evUpdates.registeredMemberCodes)
+                    ? evUpdates.registeredMemberCodes
+                    : evt.registeredMemberCodes || [],
+                  updatedAt: serverNowMs,
+                }
+              }
+              return evt
+            })
+          } else if (action === 'update_event_attendees' && eventId && Array.isArray(body.registeredMemberCodes)) {
+            const hasEvt = updatedEvents.some((evt: any) => evt.id === eventId)
+            if (!hasEvt && Array.isArray(events)) {
+              const fallbackEvt = events.find((e: any) => e.id === eventId)
+              if (fallbackEvt) updatedEvents = [fallbackEvt, ...updatedEvents]
+            }
+            updatedEvents = updatedEvents.map((evt: any) => {
+              if (evt.id === eventId) {
+                return {
+                  ...evt,
+                  registeredMemberCodes: body.registeredMemberCodes,
+                  updatedAt: serverNowMs,
+                }
+              }
+              return evt
+            })
+          } else if (action === 'register' && eventId && memberCode) {
+            updatedEvents = updatedEvents.map((evt: any) => {
+              if (evt.id === eventId) {
+                const cur = evt.registeredMemberCodes || []
+                return {
+                  ...evt,
+                  registeredMemberCodes: cur.includes(memberCode) ? cur : [...cur, memberCode],
+                  updatedAt: serverNowMs,
+                }
+              }
+              return evt
+            })
+          } else if (action === 'unregister' && eventId && memberCode) {
+            updatedEvents = updatedEvents.map((evt: any) => {
+              if (evt.id === eventId) {
+                return {
+                  ...evt,
+                  registeredMemberCodes: (evt.registeredMemberCodes || []).filter((c: string) => c !== memberCode),
+                  updatedAt: serverNowMs,
+                }
+              }
+              return evt
+            })
+          } else if (action === 'checkin' && eventId && memberCode) {
+            const existingEvt = updatedEvents.find((evt: any) => evt.id === eventId)
+            if (!existingEvt && Array.isArray(events)) {
+              const fallbackEvt = events.find((e: any) => e.id === eventId)
+              if (fallbackEvt) updatedEvents = [fallbackEvt, ...updatedEvents]
+            }
+            updatedEvents = updatedEvents.map((evt: any) => {
+              if (evt.id === eventId) {
+                const prevRec = evt.records?.[memberCode]
+                const resolvedStatus = status || 'present_on_time'
+                const isPresentStatus = resolvedStatus === 'present_on_time' || resolvedStatus === 'late'
+                return {
+                  ...evt,
+                  updatedAt: serverNowMs,
+                  records: {
+                    ...(evt.records || {}),
+                    [memberCode]: {
+                      ...(prevRec || {}),
+                      memberCode,
+                      status: resolvedStatus,
+                      note: note !== undefined ? note : (prevRec?.note || ''),
+                      checkinTime: isPresentStatus
+                        ? (prevRec?.checkinTime || serverTimeOnly)
+                        : undefined,
+                    },
+                  },
+                }
+              }
+              return evt
+            })
+          } else if (action === 'finalize' && eventId) {
+            updatedEvents = updatedEvents.map((evt: any) => {
+              if (evt.id === eventId) {
+                return {
+                  ...evt,
+                  isFinalized: true,
+                  updatedAt: serverNowMs,
+                  finalizedAt: serverFormattedTime,
+                  finalizedBy: verifiedActor.actor?.name || body.finalizedBy || 'Ban Chủ nhiệm',
+                }
+              }
+              return evt
+            })
+          } else if (events && Array.isArray(events)) {
+            const evtMap = new Map<string, any>()
+            for (const e of updatedEvents) {
+              if (e?.id && !delSet.has(e.id)) evtMap.set(e.id, e)
+            }
+            for (const e of events) {
+              if (e?.id && !delSet.has(e.id)) {
+                const existing = evtMap.get(e.id)
+                if (!existing) {
+                  evtMap.set(e.id, e)
+                } else {
+                  const exTime = getTimestampMs(existing.updatedAt)
+                  const inTime = getTimestampMs(e.updatedAt)
+                  const incomingWins = inTime >= exTime
+                  const newer = incomingWins ? e : existing
+                  const older = incomingWins ? existing : e
+                  evtMap.set(e.id, {
+                    ...older,
+                    ...newer,
+                    isFinalized: Boolean(existing.isFinalized || e.isFinalized),
+                    registeredMemberCodes: Array.isArray(newer.registeredMemberCodes)
+                      ? newer.registeredMemberCodes
+                      : older.registeredMemberCodes || [],
+                    records: {
+                      ...(older.records || {}),
+                      ...(newer.records || {}),
+                    },
+                    updatedAt: Math.max(exTime, inTime) || newer.updatedAt,
+                  })
+                }
+              }
+            }
+            updatedEvents = Array.from(evtMap.values())
           }
-        } catch (e) {
-          console.warn('Error reading current events before update:', e)
-        }
+
+          if (delSet.size > 0) {
+            updatedEvents = updatedEvents.filter((e: any) => !delSet.has(e.id))
+          }
+          return { nextValue: updatedEvents }
+        },
+      })
+
+      if (casEventsRes.conflict) return buildConflictResponse(casEventsRes.conflict)
+      if (casEventsRes.ok && Array.isArray(casEventsRes.value)) {
+        cachedEvents = casEventsRes.value
       }
-
-      let updatedEvents = Array.isArray(cachedEvents) ? cachedEvents : []
-
-      if (action === 'delete_event' && eventId) {
-        // Xóa sự kiện cụ thể (không ghi đè thô bằng events snapshot cũ từ client)
-        updatedEvents = updatedEvents.filter((e: any) => e.id !== eventId)
-      } else if (action === 'create_event' && event) {
-        // Đẩy sự kiện mới lên đầu danh sách và giữ nguyên toàn bộ sự kiện & check-in hiện có
-        updatedEvents = [event, ...updatedEvents.filter((e: any) => e.id !== event.id)]
-      } else if (action === 'update_event' && eventId && (event || body.event)) {
-        const evUpdates = event || body.event
-        const hasEvt = updatedEvents.some((evt: any) => evt.id === eventId)
-        if (!hasEvt && Array.isArray(events)) {
-          const fallbackEvt = events.find((e: any) => e.id === eventId)
-          if (fallbackEvt) updatedEvents = [fallbackEvt, ...updatedEvents]
-        }
-        updatedEvents = updatedEvents.map((evt: any) => {
-          if (evt.id === eventId) {
-            return {
-              ...evt,
-              ...evUpdates,
-              records: {
-                ...(evt.records || {}),
-                ...(evUpdates.records || {}),
-              },
-              registeredMemberCodes: Array.isArray(evUpdates.registeredMemberCodes)
-                ? evUpdates.registeredMemberCodes
-                : evt.registeredMemberCodes || [],
-              updatedAt: evUpdates.updatedAt || Date.now(),
-            }
-          }
-          return evt
-        })
-      } else if (action === 'update_event_attendees' && eventId && Array.isArray(body.registeredMemberCodes)) {
-        const hasEvt = updatedEvents.some((evt: any) => evt.id === eventId)
-        if (!hasEvt && Array.isArray(events)) {
-          const fallbackEvt = events.find((e: any) => e.id === eventId)
-          if (fallbackEvt) updatedEvents = [fallbackEvt, ...updatedEvents]
-        }
-        updatedEvents = updatedEvents.map((evt: any) => {
-          if (evt.id === eventId) {
-            return {
-              ...evt,
-              registeredMemberCodes: body.registeredMemberCodes,
-              updatedAt: body.updatedAt || Date.now(),
-            }
-          }
-          return evt
-        })
-      } else if (action === 'register' && eventId && memberCode) {
-        updatedEvents = updatedEvents.map((evt: any) => {
-          if (evt.id === eventId) {
-            const cur = evt.registeredMemberCodes || []
-            return {
-              ...evt,
-              registeredMemberCodes: cur.includes(memberCode) ? cur : [...cur, memberCode],
-              updatedAt: Date.now(),
-            }
-          }
-          return evt
-        })
-      } else if (action === 'unregister' && eventId && memberCode) {
-        // Hủy đăng ký 1 thành viên trên server state
-        updatedEvents = updatedEvents.map((evt: any) => {
-          if (evt.id === eventId) {
-            return {
-              ...evt,
-              registeredMemberCodes: (evt.registeredMemberCodes || []).filter((c: string) => c !== memberCode),
-              updatedAt: Date.now(),
-            }
-          }
-          return evt
-        })
-      } else if (action === 'checkin' && eventId && memberCode) {
-        const existingEvt = updatedEvents.find((evt: any) => evt.id === eventId)
-        if (!existingEvt && Array.isArray(events)) {
-          const fallbackEvt = events.find((e: any) => e.id === eventId)
-          if (fallbackEvt) updatedEvents = [fallbackEvt, ...updatedEvents]
-        }
-        // Cập nhật điểm danh 1 thành viên
-        updatedEvents = updatedEvents.map((evt: any) => {
-          if (evt.id === eventId) {
-            const prevRec = evt.records?.[memberCode]
-            const resolvedStatus = status || 'present_on_time'
-            const isPresentStatus = resolvedStatus === 'present_on_time' || resolvedStatus === 'late'
-            return {
-              ...evt,
-              updatedAt: Date.now(),
-              records: {
-                ...(evt.records || {}),
-                [memberCode]: {
-                  ...(prevRec || {}),
-                  memberCode,
-                  status: resolvedStatus,
-                  note: note !== undefined ? note : (prevRec?.note || ''),
-                  checkinTime: isPresentStatus
-                    ? (prevRec?.checkinTime || new Date().toLocaleTimeString('vi-VN', {
-                        timeZone: 'Asia/Ho_Chi_Minh',
-                        hour: '2-digit',
-                        minute: '2-digit',
-                      }))
-                    : undefined,
-                },
-              },
-            }
-          }
-          return evt
-        })
-      } else if (action === 'finalize' && eventId) {
-        // Chốt sổ buổi họp
-        updatedEvents = updatedEvents.map((evt: any) => {
-          if (evt.id === eventId) {
-            return {
-              ...evt,
-              isFinalized: true,
-              updatedAt: Date.now(),
-              finalizedAt: new Date().toLocaleTimeString('vi-VN', {
-                timeZone: 'Asia/Ho_Chi_Minh',
-                hour: '2-digit',
-                minute: '2-digit',
-                day: '2-digit',
-                month: '2-digit',
-                year: 'numeric',
-              }),
-              finalizedBy: body.finalizedBy || 'BCN',
-            }
-          }
-          return evt
-        })
-      } else if (events && Array.isArray(events)) {
-        // Hợp nhất events 2 chiều theo timestamp để không ghi đè mất sự kiện hoặc hồi sinh người đã hủy đăng ký
-        const delSet = new Set(cachedDeletedEventIds || [])
-        const evtMap = new Map<string, any>()
-        for (const e of updatedEvents) {
-          if (e?.id && !delSet.has(e.id)) evtMap.set(e.id, e)
-        }
-        for (const e of events) {
-          if (e?.id && !delSet.has(e.id)) {
-            const existing = evtMap.get(e.id)
-            if (!existing) {
-              evtMap.set(e.id, e)
-            } else {
-              const exTime = getTimestampMs(existing.updatedAt)
-              const inTime = getTimestampMs(e.updatedAt)
-              const incomingWins = inTime >= exTime
-              const newer = incomingWins ? e : existing
-              const older = incomingWins ? existing : e
-              evtMap.set(e.id, {
-                ...older,
-                ...newer,
-                isFinalized: Boolean(existing.isFinalized || e.isFinalized),
-                registeredMemberCodes: Array.isArray(newer.registeredMemberCodes)
-                  ? newer.registeredMemberCodes
-                  : older.registeredMemberCodes || [],
-                records: {
-                  ...(older.records || {}),
-                  ...(newer.records || {}),
-                },
-                updatedAt: Math.max(exTime, inTime) || newer.updatedAt,
-              })
-            }
-          }
-        }
-        updatedEvents = Array.from(evtMap.values())
-      }
-
-      if (cachedDeletedEventIds && cachedDeletedEventIds.length > 0) {
-        const delSet = new Set(cachedDeletedEventIds)
-        updatedEvents = updatedEvents.filter((e: any) => !delSet.has(e.id))
-      }
-
-      cachedEvents = updatedEvents
-
-      await saveSetting(
-        'issac_events_cloud',
-        JSON.stringify(updatedEvents),
-        'Cloud synchronized events for iSSAC Web across mobile and desktop'
-      )
     }
 
-    // 2. Đồng bộ & Hợp nhất Proposals 2 chiều (Chống mất dữ liệu và chống hồi sinh trạng thái cũ)
-    const isProposalAction = ['create_proposal', 'update_proposal', 'approve_proposal', 'reject_proposal', 'delete_proposal'].includes(
-      String(action || '')
-    )
+    // 2. Đồng bộ & Hợp nhất Proposals 2 chiều qua Compare-And-Swap (CAS) + Server Timestamp
+    const isProposalAction = [
+      'create_proposal',
+      'update_proposal',
+      'approve_proposal',
+      'reject_proposal',
+      'delete_proposal',
+    ].includes(String(action || ''))
+    const touchedProposalPeriodIds = new Set<string>()
+    let proposalsWereMutated = false
+
     if (proposals !== undefined || proposal !== undefined || isProposalAction) {
-      if (!cachedProposals) {
-        cachedProposals = await loadSettingJson<any[]>(supabase, 'issac_proposals_cloud')
-      }
-
-      const existingProps = cachedProposals || []
-      const incomingProps: any[] = []
-      if (proposal && typeof proposal === 'object') {
-        incomingProps.push(proposal)
-      }
-      if (Array.isArray(proposals)) {
-        incomingProps.push(...proposals)
-      }
-      const deletedSet = new Set(cachedDeletedProposalIds || [])
-
-      const propMap = new Map<string, any>()
-      for (const p of existingProps) {
-        if (p?.id && !deletedSet.has(p.id) && p.status !== 'deleted') {
-          propMap.set(p.id, p)
+      if (isProposalAction && action !== 'delete_proposal') {
+        const targetId = String(proposalId || proposal?.id || '')
+        const existingTarget = (cachedProposals || []).find((p: any) => p?.id === targetId)
+        const targetPid =
+          proposal?.periodId ||
+          updatedData?.periodId ||
+          existingTarget?.periodId ||
+          body.periodId ||
+          resolveEffectiveActivePeriodId()
+        const lockedPeriod = findLockedPeriod(targetPid)
+        if (lockedPeriod) {
+          return buildConflictResponse({
+            status: 409,
+            error: `Chu kỳ "${lockedPeriod.name}" đã được Ban Chủ nhiệm KHÓA SỔ. Không thể thao tác điểm trong chu kỳ này!`,
+          })
         }
       }
-      for (const p of incomingProps) {
-        if (p?.id && !deletedSet.has(p.id) && p.status !== 'deleted') {
-          const existing = propMap.get(p.id)
-          if (!existing) {
-            propMap.set(p.id, p)
+
+      const casPropRes = await saveSettingWithMergeCAS<any[]>({
+        key: 'issac_proposals_cloud',
+        description: 'Cloud synchronized proposals for iSSAC Web',
+        transform: (serverProps) => {
+          const existingProps = Array.isArray(serverProps) ? serverProps : []
+          const deletedSet = new Set(cachedDeletedProposalIds || [])
+          const propMap = new Map<string, any>()
+          for (const p of existingProps) {
+            if (p?.id && !deletedSet.has(p.id) && p.status !== 'deleted') {
+              propMap.set(p.id, p)
+            }
+          }
+
+          const targetId = String(proposalId || proposal?.id || '')
+
+          if (action === 'approve_proposal' || action === 'reject_proposal') {
+            if (!targetId) {
+              return { conflict: { status: 400, error: 'Thiếu mã đề xuất cần xử lý.' } }
+            }
+            if (deletedSet.has(targetId)) {
+              return {
+                conflict: { status: 409, error: 'Đề xuất này đã bị xóa trên thiết bị khác.' },
+              }
+            }
+            let existing = propMap.get(targetId)
+            if (!existing && proposal && typeof proposal === 'object' && proposal.id === targetId) {
+              existing = proposal
+            }
+            if (!existing) {
+              return {
+                conflict: { status: 404, error: 'Không tìm thấy đề xuất trong cơ sở dữ liệu.' },
+              }
+            }
+
+            const targetPid = existing.periodId || resolveEffectiveActivePeriodId()
+            const lockedP = findLockedPeriod(targetPid)
+            if (lockedP) {
+              return {
+                conflict: {
+                  status: 409,
+                  error: `Chu kỳ "${lockedP.name}" đã được Ban Chủ nhiệm KHÓA SỔ!`,
+                },
+              }
+            }
+
+            const desiredStatus = action === 'approve_proposal' ? 'approved' : 'rejected'
+            if (expectedPrevStatus && existing.status !== expectedPrevStatus) {
+              if (existing.status === desiredStatus) {
+                touchedProposalPeriodIds.add(targetPid)
+                return { nextValue: Array.from(propMap.values()) }
+              }
+              return {
+                conflict: {
+                  status: 409,
+                  error: `Xung đột đồng thời: Đề xuất đã chuyển sang "${existing.status === 'approved' ? 'Đã duyệt' : 'Đã từ chối'}" bởi "${existing.reviewedBy || 'Ban Chủ nhiệm'}" trên thiết bị khác.`,
+                },
+              }
+            }
+
+            const nextEntry = {
+              ...existing,
+              status: desiredStatus,
+              reviewedAt: serverFormattedTime,
+              reviewedBy: verifiedActor.actor?.name || proposal?.reviewedBy || 'Ban Chủ nhiệm',
+              updatedAt: serverNowMs,
+              createdAt: existing.createdAt || serverFormattedTime,
+            }
+            propMap.set(targetId, nextEntry)
+            touchedProposalPeriodIds.add(targetPid)
+          } else if (action === 'update_proposal') {
+            if (!targetId) {
+              return { conflict: { status: 400, error: 'Thiếu mã đề xuất cần chỉnh sửa.' } }
+            }
+            if (deletedSet.has(targetId)) {
+              return {
+                conflict: { status: 409, error: 'Bản ghi đã bị xóa trên thiết bị khác.' },
+              }
+            }
+            let existing = propMap.get(targetId)
+            if (!existing && proposal && typeof proposal === 'object' && proposal.id === targetId) {
+              existing = proposal
+            }
+            if (!existing) {
+              return {
+                conflict: { status: 404, error: 'Không tìm thấy bản ghi điểm cần chỉnh sửa.' },
+              }
+            }
+            if (
+              expectedUpdatedAt !== undefined &&
+              Number(existing.updatedAt || 0) > Number(expectedUpdatedAt)
+            ) {
+              return {
+                conflict: {
+                  status: 409,
+                  error: 'Xung đột cập nhật: Bản ghi điểm này vừa được chỉnh sửa trên thiết bị khác. Đã đồng bộ dữ liệu mới nhất!',
+                },
+              }
+            }
+
+            const patch =
+              updatedData && typeof updatedData === 'object'
+                ? updatedData
+                : proposal && typeof proposal === 'object'
+                  ? proposal
+                  : {}
+            const nextPid = patch.periodId || existing.periodId || resolveEffectiveActivePeriodId()
+            const lockedOld = findLockedPeriod(existing.periodId)
+            const lockedNew = findLockedPeriod(nextPid)
+            if (lockedOld || lockedNew) {
+              return {
+                conflict: {
+                  status: 409,
+                  error: `Chu kỳ "${(lockedOld || lockedNew)?.name}" đã khóa sổ, không thể chỉnh sửa bản ghi điểm!`,
+                },
+              }
+            }
+
+            const mergedItem = {
+              ...existing,
+              ...patch,
+              id: existing.id,
+              updatedAt: serverNowMs,
+              editedAt: serverFormattedTime,
+              editedBy: verifiedActor.actor?.name || patch.editedBy || 'Ban Chủ nhiệm',
+            }
+            propMap.set(targetId, mergedItem)
+            touchedProposalPeriodIds.add(existing.periodId || resolveEffectiveActivePeriodId())
+            touchedProposalPeriodIds.add(nextPid)
+          } else if (action === 'delete_proposal') {
+            if (targetId) {
+              const existing =
+                propMap.get(targetId) ||
+                existingProps.find((p: any) => p?.id === targetId)
+              if (existing) {
+                const existingPid = existing.periodId || resolveEffectiveActivePeriodId()
+                const lockedP = findLockedPeriod(existingPid)
+                if (lockedP) {
+                  return {
+                    conflict: {
+                      status: 409,
+                      error: `Chu kỳ "${lockedP.name}" đã khóa sổ, không thể xóa bản ghi điểm!`,
+                    },
+                  }
+                }
+                touchedProposalPeriodIds.add(existingPid)
+              } else {
+                touchedProposalPeriodIds.add(body.periodId || resolveEffectiveActivePeriodId())
+              }
+              propMap.delete(targetId)
+            }
+          } else if (action === 'create_proposal') {
+            const incomingCreate: any[] = []
+            if (proposal && typeof proposal === 'object') incomingCreate.push(proposal)
+            if (Array.isArray(proposals)) incomingCreate.push(...proposals)
+
+            for (const p of incomingCreate) {
+              if (!p?.id || deletedSet.has(p.id) || p.status === 'deleted') continue
+              const existing = propMap.get(p.id)
+              const pPid = p.periodId || existing?.periodId || resolveEffectiveActivePeriodId()
+              const lockedP = findLockedPeriod(pPid)
+              if (lockedP) {
+                return {
+                  conflict: {
+                    status: 409,
+                    error: `Chu kỳ "${lockedP.name}" đã được Ban Chủ nhiệm KHÓA SỔ. Không thể gửi đề xuất điểm!`,
+                  },
+                }
+              }
+              if (!existing) {
+                const stamped = buildServerProposalEntry({
+                  incoming: p,
+                  serverNowMs,
+                  actor: verifiedActor.actor,
+                  isBCN: verifiedActor.isBCN,
+                })
+                propMap.set(p.id, stamped)
+                touchedProposalPeriodIds.add(pPid)
+              } else if (verifiedActor.isBCN) {
+                const exTime = getTimestampMs(existing.updatedAt || existing.reviewedAt)
+                const inTime = getTimestampMs(p.updatedAt || p.reviewedAt)
+                if (inTime > exTime) {
+                  propMap.set(p.id, { ...existing, ...p, updatedAt: Math.max(inTime, serverNowMs) })
+                  touchedProposalPeriodIds.add(pPid)
+                }
+              }
+            }
           } else {
-            const exTime = getTimestampMs(existing.updatedAt || existing.reviewedAt)
-            const inTime = getTimestampMs(p.updatedAt || p.reviewedAt)
-            if (inTime > exTime) {
-              propMap.set(p.id, { ...existing, ...p })
-            } else if (inTime === exTime) {
-              const exWeight = getProposalStatusWeight(existing.status)
-              const inWeight = getProposalStatusWeight(p.status)
-              if (inWeight >= exWeight) {
-                propMap.set(p.id, { ...existing, ...p })
+            const incomingProps: any[] = []
+            if (proposal && typeof proposal === 'object') incomingProps.push(proposal)
+            if (Array.isArray(proposals)) incomingProps.push(...proposals)
+
+            for (const p of incomingProps) {
+              if (!p?.id || deletedSet.has(p.id) || p.status === 'deleted') continue
+              const existing = propMap.get(p.id)
+              const pPid = p.periodId || existing?.periodId || resolveEffectiveActivePeriodId()
+              if (!existing) {
+                propMap.set(
+                  p.id,
+                  buildServerProposalEntry({
+                    incoming: p,
+                    serverNowMs,
+                    actor: verifiedActor.actor,
+                    isBCN: verifiedActor.isBCN,
+                  })
+                )
+                touchedProposalPeriodIds.add(pPid)
+              } else {
+                const exTime = getTimestampMs(existing.updatedAt || existing.reviewedAt)
+                const inTime = getTimestampMs(p.updatedAt || p.reviewedAt)
+                if (inTime > exTime) {
+                  propMap.set(p.id, { ...existing, ...p })
+                  touchedProposalPeriodIds.add(pPid)
+                } else if (inTime === exTime) {
+                  const exWeight = getProposalStatusWeight(existing.status)
+                  const inWeight = getProposalStatusWeight(p.status)
+                  if (inWeight >= exWeight) {
+                    propMap.set(p.id, { ...existing, ...p })
+                    touchedProposalPeriodIds.add(pPid)
+                  }
+                }
               }
             }
           }
-        }
+
+          return { nextValue: Array.from(propMap.values()) }
+        },
+      })
+
+      if (casPropRes.conflict) return buildConflictResponse(casPropRes.conflict)
+      if (casPropRes.ok && Array.isArray(casPropRes.value)) {
+        cachedProposals = casPropRes.value
+        proposalsWereMutated = true
       }
-
-      if (action === 'delete_proposal' && proposalId) {
-        propMap.delete(proposalId)
-      }
-
-      const mergedProposals = Array.from(propMap.values())
-      cachedProposals = mergedProposals
-
-      await saveSetting(
-        'issac_proposals_cloud',
-        JSON.stringify(mergedProposals),
-        'Cloud synchronized proposals for iSSAC Web'
-      )
     }
 
     if (members !== undefined || action === 'add_member' || action === 'delete_member') {
@@ -1468,76 +1790,198 @@ export async function POST(request: Request) {
     }
 
     if (disputes !== undefined || action === 'create_dispute' || action === 'review_dispute' || action === 'resolve_dispute') {
-      if (cachedDisputes === null) {
-        cachedDisputes = await loadSettingJson<any[]>(supabase, 'issac_disputes_cloud')
-      }
-      const dispMap = new Map<string, any>()
-      const currentServerDisputes = cachedDisputes || []
-      if (Array.isArray(currentServerDisputes)) {
-        for (const d of currentServerDisputes) {
-          if (d?.id) dispMap.set(d.id, d)
-        }
-      }
+      let refundProposalToCreate: any | null = null
+      let shouldCreateRefundProposal = false
 
-      const incomingList = Array.isArray(disputes) ? disputes : (body.dispute ? [body.dispute] : [])
-      for (const d of incomingList) {
-        if (d?.id) {
-          const existing = dispMap.get(d.id)
-          if (!existing) {
-            dispMap.set(d.id, d)
-          } else {
-            const exTime = getTimestampMs(existing.updatedAt || existing.resolvedAt || existing.hrReviewedAt)
-            const inTime = getTimestampMs(d.updatedAt || d.resolvedAt || d.hrReviewedAt)
-            const exWeight = getDisputeStatusWeight(existing.status)
-            const inWeight = getDisputeStatusWeight(d.status)
-            if (inTime > exTime || (inTime === exTime && inWeight >= exWeight)) {
-              dispMap.set(d.id, {
-                ...existing,
-                ...d,
-                hrNote: d.hrNote !== undefined ? d.hrNote : existing.hrNote,
-                hrReviewedAt: d.hrReviewedAt !== undefined ? d.hrReviewedAt : existing.hrReviewedAt,
-                bcnVerdict: d.bcnVerdict !== undefined ? d.bcnVerdict : existing.bcnVerdict,
-                resolvedAt: d.resolvedAt !== undefined ? d.resolvedAt : existing.resolvedAt,
-                status: d.status || existing.status,
-              })
+      const casDispRes = await saveSettingWithMergeCAS<any[]>({
+        key: 'issac_disputes_cloud',
+        description: 'Cloud synchronized disputes for iSSAC Web',
+        transform: (serverDisputes) => {
+          const dispMap = new Map<string, any>()
+          if (Array.isArray(serverDisputes)) {
+            for (const d of serverDisputes) {
+              if (d?.id) dispMap.set(d.id, d)
             }
           }
-        }
+
+          if (action === 'review_dispute' && (disputeId || body.dispute?.id)) {
+            const targetDispId = String(disputeId || body.dispute?.id)
+            const existing = dispMap.get(targetDispId)
+            if (!existing) {
+              return {
+                conflict: { status: 404, error: 'Không tìm thấy khiếu nại cần rà soát.' },
+              }
+            }
+            if (existing.status === 'approved_resolved' || existing.status === 'rejected') {
+              return {
+                conflict: {
+                  status: 409,
+                  error: 'Khiếu nại này đã được Ban Chủ nhiệm giải quyết xong trên thiết bị khác.',
+                },
+              }
+            }
+            dispMap.set(targetDispId, {
+              ...existing,
+              hrNote: hrNote !== undefined ? hrNote : (body.dispute?.hrNote ?? existing.hrNote),
+              hrReviewedAt: serverFormattedTime,
+              hrReviewedBy: verifiedActor.actor?.name || 'Ban Nhân sự',
+              updatedAt: serverNowMs,
+              status: 'pending_bcn',
+            })
+          } else if (action === 'resolve_dispute' && (disputeId || body.dispute?.id)) {
+            const targetDispId = String(disputeId || body.dispute?.id)
+            const existing = dispMap.get(targetDispId)
+            if (!existing) {
+              return {
+                conflict: { status: 404, error: 'Không tìm thấy khiếu nại cần xử lý.' },
+              }
+            }
+            const isApproved =
+              approved !== undefined
+                ? Boolean(approved)
+                : body.dispute?.status === 'approved_resolved'
+            const desiredStatus = isApproved ? 'approved_resolved' : 'rejected'
+            if (existing.status === 'approved_resolved' || existing.status === 'rejected') {
+              if (existing.status === desiredStatus) {
+                return { nextValue: Array.from(dispMap.values()) }
+              }
+              return {
+                conflict: {
+                  status: 409,
+                  error: `Khiếu nại này đã được Ban Chủ nhiệm xử lý ("${existing.status}") trên thiết bị khác!`,
+                },
+              }
+            }
+
+            const targetRefundPid = existing.periodId || resolveEffectiveActivePeriodId()
+            if (isApproved) {
+              const lockedP = findLockedPeriod(targetRefundPid)
+              if (lockedP) {
+                return {
+                  conflict: {
+                    status: 409,
+                    error: `Chu kỳ "${lockedP.name}" đã khóa sổ, không thể hoàn điểm khiếu nại!`,
+                  },
+                }
+              }
+              const targetPeriodObj = effectiveServerPeriods.find((p: any) => p.id === targetRefundPid)
+              const verdictText = verdict ?? body.dispute?.bcnVerdict ?? ''
+              shouldCreateRefundProposal = true
+              refundProposalToCreate = {
+                id: `refund-${existing.id}`,
+                periodId: targetRefundPid,
+                periodName: targetPeriodObj?.name || targetRefundPid,
+                memberCode: existing.memberCode,
+                memberName: existing.memberName,
+                memberDept: existing.memberDept,
+                isCore: false,
+                criterionCode: 'C09',
+                criterionName: 'Hoàn điểm khiếu nại Q06 thành công',
+                points: Math.abs(Number(existing.pointsContested || 0)),
+                reason: `Ban Chủ nhiệm chấp thuận khiếu nại: ${verdictText}`,
+                proposedBy: verifiedActor.actor?.name || 'Ban Chủ nhiệm CLB',
+                proposedByRole: 'bcn',
+                status: 'approved',
+                createdAt: serverFormattedTime,
+                reviewedAt: serverFormattedTime,
+                reviewedBy: verifiedActor.actor?.name || 'Ban Chủ nhiệm',
+                updatedAt: serverNowMs,
+              }
+            }
+
+            dispMap.set(targetDispId, {
+              ...existing,
+              status: desiredStatus,
+              bcnVerdict: verdict !== undefined ? verdict : (body.dispute?.bcnVerdict ?? existing.bcnVerdict),
+              resolvedAt: serverFormattedTime,
+              resolvedBy: verifiedActor.actor?.name || 'Ban Chủ nhiệm',
+              updatedAt: serverNowMs,
+            })
+          } else {
+            const incomingList = Array.isArray(disputes) ? disputes : (body.dispute ? [body.dispute] : [])
+            for (const d of incomingList) {
+              if (!d?.id) continue
+              const existing = dispMap.get(d.id)
+              if (!existing) {
+                dispMap.set(d.id, {
+                  ...d,
+                  createdAt: d.createdAt || serverFormattedTime,
+                  updatedAt: serverNowMs,
+                  status: d.status || 'pending_hr_review',
+                })
+              } else {
+                const exTime = getTimestampMs(existing.updatedAt || existing.resolvedAt || existing.hrReviewedAt)
+                const inTime = getTimestampMs(d.updatedAt || d.resolvedAt || d.hrReviewedAt)
+                const exWeight = getDisputeStatusWeight(existing.status)
+                const inWeight = getDisputeStatusWeight(d.status)
+                if (inTime > exTime || (inTime === exTime && inWeight >= exWeight)) {
+                  dispMap.set(d.id, {
+                    ...existing,
+                    ...d,
+                    hrNote: d.hrNote !== undefined ? d.hrNote : existing.hrNote,
+                    hrReviewedAt: d.hrReviewedAt !== undefined ? d.hrReviewedAt : existing.hrReviewedAt,
+                    bcnVerdict: d.bcnVerdict !== undefined ? d.bcnVerdict : existing.bcnVerdict,
+                    resolvedAt: d.resolvedAt !== undefined ? d.resolvedAt : existing.resolvedAt,
+                    updatedAt: serverNowMs,
+                    status: d.status || existing.status,
+                  })
+                }
+              }
+            }
+          }
+
+          return { nextValue: Array.from(dispMap.values()) }
+        },
+      })
+
+      if (casDispRes.conflict) return buildConflictResponse(casDispRes.conflict)
+      if (casDispRes.ok && Array.isArray(casDispRes.value)) {
+        cachedDisputes = casDispRes.value
       }
 
-      const mergedDisputes = Array.from(dispMap.values())
-      cachedDisputes = mergedDisputes
-      await saveSetting(
-        'issac_disputes_cloud',
-        JSON.stringify(mergedDisputes),
-        'Cloud synchronized disputes for iSSAC Web'
-      )
+      if (shouldCreateRefundProposal && refundProposalToCreate) {
+        const casRefundPropRes = await saveSettingWithMergeCAS<any[]>({
+          key: 'issac_proposals_cloud',
+          description: 'Cloud synchronized proposals for iSSAC Web',
+          transform: (serverProps) => {
+            const list = Array.isArray(serverProps) ? serverProps : []
+            if (list.some((p: any) => p?.id === refundProposalToCreate.id)) {
+              return { nextValue: list }
+            }
+            touchedProposalPeriodIds.add(refundProposalToCreate.periodId || resolveEffectiveActivePeriodId())
+            return { nextValue: [refundProposalToCreate, ...list] }
+          },
+        })
+        if (casRefundPropRes.ok && Array.isArray(casRefundPropRes.value)) {
+          cachedProposals = casRefundPropRes.value
+          proposalsWereMutated = true
+        }
+      }
     }
 
     if (periods !== undefined || (action === 'delete_period' && periodId)) {
-      if (cachedPeriods === null) {
-        cachedPeriods = await loadSettingJson<any[]>(supabase, 'issac_periods_cloud')
+      const casPeriodsRes = await saveSettingWithMergeCAS<any[]>({
+        key: 'issac_periods_cloud',
+        description: 'Cloud synchronized periods for iSSAC Web',
+        transform: (serverPeriods) => {
+          const activeDelPerSet = new Set(cachedDeletedPeriodIds || [])
+          if (action === 'delete_period' && periodId) {
+            activeDelPerSet.add(periodId)
+          }
+          const existingPeriods =
+            Array.isArray(serverPeriods) && serverPeriods.length > 0 ? serverPeriods : AVAILABLE_PERIODS
+          const cleanPeriods = mergePeriodsWithTombstones(
+            existingPeriods,
+            Array.isArray(periods) ? periods : undefined,
+            activeDelPerSet
+          )
+          return { nextValue: cleanPeriods }
+        },
+      })
+      if (casPeriodsRes.conflict) return buildConflictResponse(casPeriodsRes.conflict)
+      if (casPeriodsRes.ok && Array.isArray(casPeriodsRes.value)) {
+        cachedPeriods = casPeriodsRes.value
       }
-      if (cachedDeletedPeriodIds === null) {
-        cachedDeletedPeriodIds = await loadSettingJson<string[]>(supabase, 'issac_deleted_period_ids')
-      }
-      const activeDelPerSet = new Set(cachedDeletedPeriodIds || [])
-      if (action === 'delete_period' && periodId) {
-        activeDelPerSet.add(periodId)
-      }
-
-      const existingPeriods = Array.isArray(cachedPeriods) ? cachedPeriods : AVAILABLE_PERIODS
-      const cleanPeriods = mergePeriodsWithTombstones(
-        existingPeriods,
-        Array.isArray(periods) ? periods : undefined,
-        activeDelPerSet
-      )
-      cachedPeriods = cleanPeriods
-      await saveSetting(
-        'issac_periods_cloud',
-        JSON.stringify(cleanPeriods),
-        'Cloud synchronized periods for iSSAC Web'
-      )
     }
 
     if (activePeriodId !== undefined) {
@@ -1570,62 +2014,46 @@ export async function POST(request: Request) {
       )
     }
 
-    if (customPeriodScores !== undefined || (action === 'delete_period' && periodId)) {
-      if (cachedPeriodScores === null) {
-        cachedPeriodScores = await loadSettingJson<Record<string, any>>(supabase, 'issac_custom_period_scores')
-      }
-      if (cachedProposals === null) {
-        cachedProposals = await loadSettingJson<any[]>(supabase, 'issac_proposals_cloud')
-      }
-      const mergedScores: Record<string, any> = { ...(cachedPeriodScores || {}) }
-      const isProposalDrivenAction = [
-        'create_proposal',
-        'update_proposal',
-        'approve_proposal',
-        'reject_proposal',
-        'delete_proposal',
-        'finalize',
-        'resolve_dispute',
-      ].includes(String(action || ''))
+    if (
+      proposalsWereMutated ||
+      customPeriodScores !== undefined ||
+      (action === 'delete_period' && periodId) ||
+      action === 'reset_period_scores'
+    ) {
+      const casScoresRes = await saveSettingWithMergeCAS<Record<string, any>>({
+        key: 'issac_custom_period_scores',
+        description: 'Cloud synchronized period scores for iSSAC Web',
+        transform: (serverScores) => {
+          const mergedScores = computeAuthoritativePeriodScoresMap(
+            cachedProposals,
+            serverScores,
+            cachedDeletedPeriodIds,
+            Array.from(touchedProposalPeriodIds)
+          )
 
-      // Build live totals per period directly from authoritative proposals so deleted/edited records never linger as ghosts
-      const authoritativeByPeriod: Record<string, Record<string, number>> = {}
-      if (Array.isArray(cachedProposals)) {
-        for (const p of cachedProposals) {
-          if (p?.status === 'approved' && p?.memberCode && p.memberCode !== 'ALL-CLUB') {
-            const pPid = p.periodId || 'month-2026-10'
-            if (!authoritativeByPeriod[pPid]) authoritativeByPeriod[pPid] = {}
-            authoritativeByPeriod[pPid][p.memberCode] =
-              (authoritativeByPeriod[pPid][p.memberCode] || 0) + Number(p.points || 0)
-          }
-        }
-      }
-
-      if (customPeriodScores && typeof customPeriodScores === 'object') {
-        for (const [pid, deltaMap] of Object.entries(customPeriodScores)) {
-          if (action === 'reset_period_scores' && pid === periodId) {
-            mergedScores[pid] = {}
-          } else if (deltaMap && typeof deltaMap === 'object') {
-            if (isProposalDrivenAction) {
-              mergedScores[pid] = authoritativeByPeriod[pid] || { ...(deltaMap as Record<string, number>) }
-            } else {
-              mergedScores[pid] = {
-                ...(mergedScores[pid] || {}),
-                ...(deltaMap as Record<string, number>),
+          if (customPeriodScores && typeof customPeriodScores === 'object' && !proposalsWereMutated) {
+            for (const [pid, deltaMap] of Object.entries(customPeriodScores)) {
+              if (action === 'reset_period_scores' && pid === periodId) {
+                mergedScores[pid] = {}
+              } else if (deltaMap && typeof deltaMap === 'object' && !mergedScores[pid]) {
+                mergedScores[pid] = { ...(deltaMap as Record<string, number>) }
               }
             }
           }
-        }
+
+          if (action === 'reset_period_scores' && periodId) {
+            mergedScores[periodId] = {}
+          }
+          if (action === 'delete_period' && periodId) {
+            delete mergedScores[periodId]
+          }
+          return { nextValue: mergedScores }
+        },
+      })
+      if (casScoresRes.conflict) return buildConflictResponse(casScoresRes.conflict)
+      if (casScoresRes.ok && casScoresRes.value) {
+        cachedPeriodScores = casScoresRes.value
       }
-      if (action === 'delete_period' && periodId) {
-        delete mergedScores[periodId]
-      }
-      cachedPeriodScores = mergedScores
-      await saveSetting(
-        'issac_custom_period_scores',
-        JSON.stringify(mergedScores),
-        'Cloud synchronized period scores for iSSAC Web'
-      )
     }
 
     if (accounts !== undefined || account !== undefined || action === 'create_account' || action === 'update_account') {
@@ -1862,23 +2290,36 @@ export async function POST(request: Request) {
       await broadcastClubRealtimeEvent(action)
     }
 
+    const postActivePeriodId =
+      cachedActivePeriodId ||
+      (Array.isArray(cachedPeriods)
+        ? cachedPeriods.find((p: any) => p.scope === 'month' && p.isCurrent)?.id ||
+          cachedPeriods.find((p: any) => p.scope === 'month' && p.status !== 'locked')?.id ||
+          cachedPeriods[0]?.id
+        : null) ||
+      'month-2026-11'
+
+    const postDelMemSet = new Set(cachedDeletedMemberCodes || [])
+    const postBaseMembers =
+      cachedMembers && cachedMembers.length > 0 ? cachedMembers : INITIAL_MEMBERS
+    const postVisibleMembers = postBaseMembers.filter((m: any) => !postDelMemSet.has(m?.member_code))
+    const reconciledPostMembers = reconcileCloudMembersFromProposals(
+      postVisibleMembers,
+      cachedProposals,
+      postActivePeriodId
+    )
+    cachedMembers = reconciledPostMembers
+
     return NextResponse.json(
       {
         success: true,
         events: cachedEvents,
         activeEventId: cachedActiveEventId || '',
         proposals: cachedProposals,
-        members: cachedMembers,
+        members: reconciledPostMembers,
         disputes: cachedDisputes,
         periods: cachedPeriods,
-        activePeriodId:
-          cachedActivePeriodId ||
-          (Array.isArray(cachedPeriods)
-            ? cachedPeriods.find((p: any) => p.scope === 'month' && p.isCurrent)?.id ||
-              cachedPeriods.find((p: any) => p.scope === 'month' && p.status !== 'locked')?.id ||
-              cachedPeriods[0]?.id
-            : null) ||
-          'month-2026-11',
+        activePeriodId: postActivePeriodId,
         customPeriodScores: cachedPeriodScores,
         customRules: cachedCustomRules || [],
         deletedProposalIds: cachedDeletedProposalIds || [],
@@ -1895,6 +2336,7 @@ export async function POST(request: Request) {
         deletedSurveyEventIds: cachedDeletedSurveyEventIds || [],
         surveyCustomQuestions: cachedSurveyCustomQuestions || {},
         bcnSurveyNotes: cachedBcnSurveyNotes || {},
+        serverTimestamp: serverNowMs,
         attemptedSaves,
         succeededSaves,
         failedKeys,

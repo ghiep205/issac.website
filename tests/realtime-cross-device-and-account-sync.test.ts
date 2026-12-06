@@ -10,12 +10,28 @@ import {
   reconcileTombstonesWithCloud,
 } from '@/lib/supabase/realtimeBus'
 
-// In-memory Supabase settings store + realtime broadcast spy for /api/db/sync tests
-const mockSettingsStore = new Map<string, string>()
+// In-memory Supabase settings store with row version (`updated_at`) for true CAS testing + realtime broadcast spy
+interface MockSettingRow {
+  key: string
+  value: string
+  description?: string
+  updated_at: string
+}
+
+const mockSettingsStore = new Map<string, MockSettingRow>()
+let mockCasRaceInterceptor: ((key: string) => void) | null = null
 const mockHttpSend = vi.fn().mockResolvedValue('ok')
 const mockChannel = vi.fn(() => ({
   httpSend: mockHttpSend,
 }))
+
+function setMockSetting(key: string, value: string, updatedAt?: string) {
+  mockSettingsStore.set(key, {
+    key,
+    value,
+    updated_at: updatedAt || new Date().toISOString(),
+  })
+}
 
 vi.mock('@/lib/supabase/admin', () => ({
   hasSupabaseConfig: () => true,
@@ -31,20 +47,71 @@ vi.mock('@/lib/supabase/admin', () => ({
           in: async (_col: string, keys: string[]) => ({
             data: keys
               .filter((k) => mockSettingsStore.has(k))
-              .map((k) => ({ key: k, value: mockSettingsStore.get(k)! })),
+              .map((k) => {
+                const row = mockSettingsStore.get(k)!
+                return { key: row.key, value: row.value, updated_at: row.updated_at }
+              }),
             error: null,
           }),
           eq: (_col: string, key: string) => ({
-            maybeSingle: async () => ({
-              data: mockSettingsStore.has(key)
-                ? { key, value: mockSettingsStore.get(key)! }
-                : null,
-              error: null,
-            }),
+            maybeSingle: async () => {
+              const row = mockSettingsStore.get(key)
+              return {
+                data: row
+                  ? { key: row.key, value: row.value, updated_at: row.updated_at }
+                  : null,
+                error: null,
+              }
+            },
           }),
         }),
-        upsert: async (row: { key: string; value: string }) => {
-          mockSettingsStore.set(row.key, row.value)
+        insert: (row: { key: string; value: string; description?: string; updated_at?: string }) => ({
+          select: async () => {
+            if (mockSettingsStore.has(row.key)) {
+              return { data: null, error: { code: '23505', message: 'duplicate key value' } }
+            }
+            const nextRow: MockSettingRow = {
+              key: row.key,
+              value: row.value,
+              description: row.description,
+              updated_at: row.updated_at || new Date().toISOString(),
+            }
+            mockSettingsStore.set(row.key, nextRow)
+            return { data: [{ key: nextRow.key, updated_at: nextRow.updated_at }], error: null }
+          },
+        }),
+        update: (patch: { value: string; description?: string; updated_at?: string }) => ({
+          eq: (_col1: string, keyVal: string) => {
+            const runUpdate = async (expectedUpdatedAt?: string) => {
+              if (mockCasRaceInterceptor) {
+                mockCasRaceInterceptor(keyVal)
+              }
+              const existing = mockSettingsStore.get(keyVal)
+              if (!existing) {
+                return { data: [], error: null }
+              }
+              if (expectedUpdatedAt !== undefined && existing.updated_at !== expectedUpdatedAt) {
+                return { data: [], error: null }
+              }
+              const nextRow: MockSettingRow = {
+                ...existing,
+                value: patch.value,
+                description: patch.description ?? existing.description,
+                updated_at: patch.updated_at || new Date().toISOString(),
+              }
+              mockSettingsStore.set(keyVal, nextRow)
+              return { data: [{ key: nextRow.key, updated_at: nextRow.updated_at }], error: null }
+            }
+            return {
+              eq: (_col2: string, expectedUpdatedAt: string) => ({
+                select: () => runUpdate(expectedUpdatedAt),
+              }),
+              select: () => runUpdate(undefined),
+            }
+          },
+        }),
+        upsert: async (row: { key: string; value: string; description?: string; updated_at?: string }) => {
+          setMockSetting(row.key, row.value, row.updated_at)
           return { error: null }
         },
       }
@@ -52,9 +119,28 @@ vi.mock('@/lib/supabase/admin', () => ({
   }),
 }))
 
+const HR_HEADERS = {
+  'Content-Type': 'application/json',
+  'x-issac-user-id': 'user-hr',
+  'x-issac-role': 'hr',
+  'x-issac-dept': 'B03',
+  'x-issac-core': 'true',
+  'x-issac-member-code': '23070764',
+}
+
+const BCN_HEADERS = {
+  'Content-Type': 'application/json',
+  'x-issac-user-id': 'user-bcn',
+  'x-issac-role': 'bcn',
+  'x-issac-dept': 'B04',
+  'x-issac-core': 'true',
+  'x-issac-member-code': 'STAFF-001',
+}
+
 describe('Real-Time Cross-Device Sync, Account Isolation & Cross-Module Parity', () => {
   beforeEach(() => {
     mockSettingsStore.clear()
+    mockCasRaceInterceptor = null
     mockHttpSend.mockClear()
     mockChannel.mockClear()
   })
@@ -63,8 +149,8 @@ describe('Real-Time Cross-Device Sync, Account Isolation & Cross-Module Parity',
     const { GET, POST } = await import('@/app/api/db/sync/route')
 
     // Seed stale cloud snapshot on DB (all members at baseline 60, active period raw text month-2026-11)
-    mockSettingsStore.set('issac_active_period_id', 'month-2026-11')
-    mockSettingsStore.set(
+    setMockSetting('issac_active_period_id', 'month-2026-11')
+    setMockSetting(
       'issac_periods_cloud',
       JSON.stringify([
         {
@@ -82,13 +168,13 @@ describe('Real-Time Cross-Device Sync, Account Isolation & Cross-Module Parity',
         },
       ])
     )
-    mockSettingsStore.set(
+    setMockSetting(
       'issac_members_cloud',
       JSON.stringify(INITIAL_MEMBERS.slice(0, 5).map((m) => ({ ...m, current_score: 60 })))
     )
-    mockSettingsStore.set('issac_proposals_cloud', JSON.stringify([]))
-    mockSettingsStore.set('issac_custom_period_scores', JSON.stringify({}))
-    mockSettingsStore.set('issac_deleted_proposal_ids', JSON.stringify([]))
+    setMockSetting('issac_proposals_cloud', JSON.stringify([]))
+    setMockSetting('issac_custom_period_scores', JSON.stringify({}))
+    setMockSetting('issac_deleted_proposal_ids', JSON.stringify([]))
 
     const proposalId = 'prop-sync-test-1'
     const pendingProposal = {
@@ -114,38 +200,33 @@ describe('Real-Time Cross-Device Sync, Account Isolation & Cross-Module Parity',
     const createRes = await POST(
       new Request('http://localhost/api/db/sync', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: HR_HEADERS,
         body: JSON.stringify({
           action: 'create_proposal',
           proposal: pendingProposal,
-          proposals: [pendingProposal],
         }),
       })
     )
     expect(createRes.status).toBe(200)
     expect(mockHttpSend).toHaveBeenCalled()
 
-    // Step B: BCN approves proposal on Desktop (without bloated members array)
-    const approvedProposal = {
-      ...pendingProposal,
-      status: 'approved',
-      reviewedAt: '26/11/2026 10:05',
-      updatedAt: 2000,
-    }
+    // Step B: BCN approves proposal on Desktop using lean delta payload (zero bloated arrays)
     const approveRes = await POST(
       new Request('http://localhost/api/db/sync', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: BCN_HEADERS,
         body: JSON.stringify({
           action: 'approve_proposal',
-          proposal: approvedProposal,
-          proposals: [approvedProposal],
-          customPeriodScores: { 'month-2026-11': { '23070691': 5 } },
+          proposalId,
+          expectedPrevStatus: 'pending_bcn',
         }),
       })
     )
     const approveJson = await approveRes.json()
+    expect(approveRes.status).toBe(200)
     expect(approveJson.customPeriodScores['month-2026-11']['23070691']).toBe(5)
+    expect(approveJson.members.find((m: RosterMember) => m.member_code === '23070691')?.current_score).toBe(65)
+    expect(typeof approveJson.serverTimestamp).toBe('number')
 
     // Step C: Mobile device runs GET /api/db/sync — must receive updated score (65) dynamically reconciled
     const mobileGetRes1 = await GET(new Request('http://localhost/api/db/sync?_ts=1'))
@@ -159,17 +240,15 @@ describe('Real-Time Cross-Device Sync, Account Isolation & Cross-Module Parity',
     const deleteRes = await POST(
       new Request('http://localhost/api/db/sync', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: BCN_HEADERS,
         body: JSON.stringify({
           action: 'delete_proposal',
           proposalId,
-          deletedProposalIds: [proposalId],
-          proposals: [],
-          customPeriodScores: { 'month-2026-11': {} },
         }),
       })
     )
     const deleteJson = await deleteRes.json()
+    expect(deleteRes.status).toBe(200)
     expect(deleteJson.proposals).toEqual([])
     expect(deleteJson.customPeriodScores['month-2026-11']?.['23070691']).toBeUndefined()
 
@@ -354,5 +433,321 @@ describe('Real-Time Cross-Device Sync, Account Isolation & Cross-Module Parity',
     })
     expect(offlinePreserved.has('26070772')).toBe(true)
     expect(offlinePreserved.has('24310072')).toBe(false)
+  })
+
+  it('7. Concurrent CAS writes on separate proposals preserve both approvals with zero lost updates', async () => {
+    const { GET, POST } = await import('@/app/api/db/sync/route')
+
+    setMockSetting('issac_active_period_id', 'month-2026-11')
+    setMockSetting(
+      'issac_periods_cloud',
+      JSON.stringify([
+        {
+          id: 'month-2026-11',
+          scope: 'month',
+          name: 'Tháng 11/2026',
+          shortLabel: 'T11/2026',
+          status: 'active',
+          isCurrent: true,
+        },
+      ])
+    )
+    setMockSetting(
+      'issac_members_cloud',
+      JSON.stringify(INITIAL_MEMBERS.slice(0, 6).map((m) => ({ ...m, current_score: 60 })))
+    )
+
+    const p1 = {
+      id: 'prop-cas-1',
+      memberCode: '23070691',
+      memberName: 'Giang Lê Hiệp',
+      memberDept: 'Ban Chủ nhiệm',
+      isCore: true,
+      criterionCode: 'C04',
+      criterionName: 'Ý tưởng sáng tạo',
+      points: 5,
+      reason: 'Proposal 1',
+      proposedBy: 'HR',
+      proposedByRole: 'hr',
+      status: 'pending_bcn',
+      periodId: 'month-2026-11',
+      updatedAt: 1000,
+    }
+    const p2 = {
+      id: 'prop-cas-2',
+      memberCode: '23070764',
+      memberName: 'Vũ Thị Minh Ngọc',
+      memberDept: 'Ban Nhân sự',
+      isCore: true,
+      criterionCode: 'C05',
+      criterionName: 'Hỗ trợ sự kiện',
+      points: 3,
+      reason: 'Proposal 2',
+      proposedBy: 'HR',
+      proposedByRole: 'hr',
+      status: 'pending_bcn',
+      periodId: 'month-2026-11',
+      updatedAt: 1000,
+    }
+    setMockSetting('issac_proposals_cloud', JSON.stringify([p1, p2]), '2026-12-07T00:00:00.000Z')
+    setMockSetting('issac_custom_period_scores', JSON.stringify({}))
+    setMockSetting('issac_deleted_proposal_ids', JSON.stringify([]))
+
+    // Inject mid-flight concurrent DB modification from Device B right before Device A's CAS UPDATE executes
+    let injected = false
+    mockCasRaceInterceptor = (key) => {
+      if (key === 'issac_proposals_cloud' && !injected) {
+        injected = true
+        const current = JSON.parse(mockSettingsStore.get(key)!.value)
+        const updatedByDeviceB = current.map((p: any) =>
+          p.id === 'prop-cas-2'
+            ? { ...p, status: 'approved', reviewedAt: '09:00 07/12/2026', reviewedBy: 'Chủ nhiệm (Device B)', updatedAt: Date.now() }
+            : p
+        )
+        setMockSetting(key, JSON.stringify(updatedByDeviceB), '2026-12-07T00:00:01.000Z')
+      }
+    }
+
+    // Device A tries to approve p1 while Device B committed p2 between Device A's read and write!
+    const resA = await POST(
+      new Request('http://localhost/api/db/sync', {
+        method: 'POST',
+        headers: BCN_HEADERS,
+        body: JSON.stringify({
+          action: 'approve_proposal',
+          proposalId: 'prop-cas-1',
+          expectedPrevStatus: 'pending_bcn',
+        }),
+      })
+    )
+    mockCasRaceInterceptor = null
+    expect(resA.status).toBe(200)
+    expect(injected).toBe(true)
+
+    const verifyGet = await GET(new Request('http://localhost/api/db/sync?_ts=cas'))
+    const verifyJson = await verifyGet.json()
+    const gotP1 = verifyJson.proposals.find((p: any) => p.id === 'prop-cas-1')
+    const gotP2 = verifyJson.proposals.find((p: any) => p.id === 'prop-cas-2')
+    expect(gotP1?.status).toBe('approved')
+    expect(gotP2?.status).toBe('approved')
+    expect(verifyJson.customPeriodScores['month-2026-11']['23070691']).toBe(5)
+    expect(verifyJson.customPeriodScores['month-2026-11']['23070764']).toBe(3)
+    expect(verifyJson.members.find((m: RosterMember) => m.member_code === '23070691')?.current_score).toBe(65)
+    expect(verifyJson.members.find((m: RosterMember) => m.member_code === '23070764')?.current_score).toBe(63)
+  })
+
+  it('8. Concurrent conflicting actions on the SAME proposal or Q06 dispute return 409 Conflict with DB truth & prevent duplicate refunds', async () => {
+    const { POST } = await import('@/app/api/db/sync/route')
+
+    setMockSetting('issac_active_period_id', 'month-2026-11')
+    setMockSetting(
+      'issac_periods_cloud',
+      JSON.stringify([{ id: 'month-2026-11', scope: 'month', name: 'Tháng 11/2026', status: 'active', isCurrent: true }])
+    )
+    setMockSetting(
+      'issac_proposals_cloud',
+      JSON.stringify([
+        {
+          id: 'prop-race-1',
+          memberCode: '23070691',
+          memberName: 'Giang Lê Hiệp',
+          points: 4,
+          status: 'pending_bcn',
+          periodId: 'month-2026-11',
+          updatedAt: 1000,
+        },
+      ])
+    )
+    setMockSetting(
+      'issac_disputes_cloud',
+      JSON.stringify([
+        {
+          id: 'disp-race-1',
+          memberCode: '23070691',
+          memberName: 'Giang Lê Hiệp',
+          memberDept: 'Ban Chủ nhiệm',
+          criterionCode: 'T02',
+          pointsContested: -4,
+          reason: 'Xin hoàn điểm',
+          status: 'pending_bcn',
+          periodId: 'month-2026-11',
+        },
+      ])
+    )
+    setMockSetting('issac_deleted_proposal_ids', JSON.stringify([]))
+
+    // Device A approves prop-race-1
+    const resApprove = await POST(
+      new Request('http://localhost/api/db/sync', {
+        method: 'POST',
+        headers: BCN_HEADERS,
+        body: JSON.stringify({
+          action: 'approve_proposal',
+          proposalId: 'prop-race-1',
+          expectedPrevStatus: 'pending_bcn',
+        }),
+      })
+    )
+    expect(resApprove.status).toBe(200)
+
+    // Device B (stale UI still thinking pending_bcn) attempts to reject prop-race-1 -> HTTP 409 Conflict + returns DB snapshot
+    const resRejectStale = await POST(
+      new Request('http://localhost/api/db/sync', {
+        method: 'POST',
+        headers: BCN_HEADERS,
+        body: JSON.stringify({
+          action: 'reject_proposal',
+          proposalId: 'prop-race-1',
+          expectedPrevStatus: 'pending_bcn',
+        }),
+      })
+    )
+    expect(resRejectStale.status).toBe(409)
+    const staleJson = await resRejectStale.json()
+    expect(staleJson.rejected).toBe(true)
+    expect(staleJson.conflict).toBe(true)
+    expect(staleJson.proposals.find((p: any) => p.id === 'prop-race-1')?.status).toBe('approved')
+
+    // Device A resolves Q06 dispute (approved: true) twice (idempotent check) -> deterministic refund-disp-race-1, NO duplicate!
+    const resDisp1 = await POST(
+      new Request('http://localhost/api/db/sync', {
+        method: 'POST',
+        headers: BCN_HEADERS,
+        body: JSON.stringify({
+          action: 'resolve_dispute',
+          disputeId: 'disp-race-1',
+          approved: true,
+          verdict: 'Chấp thuận hoàn điểm',
+        }),
+      })
+    )
+    expect(resDisp1.status).toBe(200)
+
+    const resDisp2Same = await POST(
+      new Request('http://localhost/api/db/sync', {
+        method: 'POST',
+        headers: BCN_HEADERS,
+        body: JSON.stringify({
+          action: 'resolve_dispute',
+          disputeId: 'disp-race-1',
+          approved: true,
+          verdict: 'Chấp thuận hoàn điểm',
+        }),
+      })
+    )
+    expect(resDisp2Same.status).toBe(200)
+    const disp2Json = await resDisp2Same.json()
+    const refundProps = disp2Json.proposals.filter((p: any) => p.id === 'refund-disp-race-1')
+    expect(refundProps).toHaveLength(1)
+
+    // Conflicting reject on already-approved dispute -> HTTP 409
+    const resDispConflict = await POST(
+      new Request('http://localhost/api/db/sync', {
+        method: 'POST',
+        headers: BCN_HEADERS,
+        body: JSON.stringify({
+          action: 'resolve_dispute',
+          disputeId: 'disp-race-1',
+          approved: false,
+          verdict: 'Bác',
+        }),
+      })
+    )
+    expect(resDispConflict.status).toBe(409)
+  })
+
+  it('9. Server enforces RBAC (blocks unauthenticated/non-BCN/spoofed roles), locked periods (409), and authoritative timestamps against skewed clocks', async () => {
+    const { POST } = await import('@/app/api/db/sync/route')
+
+    setMockSetting('issac_active_period_id', 'month-2026-10')
+    setMockSetting(
+      'issac_periods_cloud',
+      JSON.stringify([
+        { id: 'month-2026-10', scope: 'month', name: 'Tháng 10/2026', status: 'locked', isCurrent: false },
+        { id: 'month-2026-11', scope: 'month', name: 'Tháng 11/2026', status: 'active', isCurrent: true },
+      ])
+    )
+    setMockSetting('issac_proposals_cloud', JSON.stringify([]))
+    setMockSetting('issac_deleted_proposal_ids', JSON.stringify([]))
+
+    // Unauthenticated call to BCN action -> 401
+    const unauthRes = await POST(
+      new Request('http://localhost/api/db/sync', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'approve_proposal', proposalId: 'x' }),
+      })
+    )
+    expect(unauthRes.status).toBe(401)
+
+    // HR tries to approve a proposal -> 403 Forbidden (only BCN can approve!)
+    const hrApproveRes = await POST(
+      new Request('http://localhost/api/db/sync', {
+        method: 'POST',
+        headers: HR_HEADERS,
+        body: JSON.stringify({ action: 'approve_proposal', proposalId: 'x' }),
+      })
+    )
+    expect(hrApproveRes.status).toBe(403)
+
+    // Regular member tries to spoof x-issac-role: bcn with member userId/memberCode -> server resolves DB identity (member) -> 403 Forbidden!
+    const spoofedRes = await POST(
+      new Request('http://localhost/api/db/sync', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-issac-user-id': 'user-member',
+          'x-issac-member-code': '25071203',
+          'x-issac-role': 'bcn',
+          'x-issac-dept': 'B04',
+        },
+        body: JSON.stringify({
+          action: 'create_proposal',
+          proposal: { id: 'spoof-1', memberCode: '23070691', points: 10, periodId: 'month-2026-11' },
+        }),
+      })
+    )
+    expect(spoofedRes.status).toBe(403)
+
+    // Creating proposal into a LOCKED period -> 409 Conflict
+    const lockedRes = await POST(
+      new Request('http://localhost/api/db/sync', {
+        method: 'POST',
+        headers: BCN_HEADERS,
+        body: JSON.stringify({
+          action: 'create_proposal',
+          proposal: { id: 'locked-p-1', memberCode: '23070691', points: 5, periodId: 'month-2026-10' },
+        }),
+      })
+    )
+    expect(lockedRes.status).toBe(409)
+
+    // HR sends skewed client clock (createdAt: 01/01/2020, updatedAt: 1000) trying to self-mark 'approved' ->
+    // Server forces status: 'pending_bcn' AND stamps real server clock!
+    const beforeCall = Date.now()
+    const skewedCreateRes = await POST(
+      new Request('http://localhost/api/db/sync', {
+        method: 'POST',
+        headers: HR_HEADERS,
+        body: JSON.stringify({
+          action: 'create_proposal',
+          proposal: {
+            id: 'skew-p-1',
+            memberCode: '23070691',
+            points: 5,
+            status: 'approved',
+            createdAt: '01/01/2020 00:00',
+            updatedAt: 1000,
+            periodId: 'month-2026-11',
+          },
+        }),
+      })
+    )
+    expect(skewedCreateRes.status).toBe(200)
+    const skewedJson = await skewedCreateRes.json()
+    const savedProp = skewedJson.proposals.find((p: any) => p.id === 'skew-p-1')
+    expect(savedProp.status).toBe('pending_bcn')
+    expect(savedProp.updatedAt).toBeGreaterThanOrEqual(beforeCall)
+    expect(savedProp.createdAt).not.toBe('01/01/2020 00:00')
   })
 })

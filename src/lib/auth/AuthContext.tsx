@@ -1,7 +1,7 @@
 'use client'
 
 import React, { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react'
-import { subscribeClubRealtime } from '@/lib/supabase/realtimeBus'
+import { subscribeClubRealtime, setSyncActorHeaders, getSyncActorHeaders } from '@/lib/supabase/realtimeBus'
 import type { UserRole, DepartmentCode } from '@/types/database'
 import {
   isUserBCN,
@@ -697,6 +697,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const lastUnsyncedRetryAtRef = useRef<number>(0)
 
   const notifySessionChanged = useCallback((nextUser: AuthUser | null) => {
+    setSyncActorHeaders(nextUser)
     if (typeof window === 'undefined') return
     try {
       window.dispatchEvent(
@@ -763,7 +764,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const p = fetch('/api/db/sync', {
         method: 'POST',
         keepalive: bodyStr.length < 56000,
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...getSyncActorHeaders(),
+        },
         body: bodyStr,
       })
         .then(async (res) => {
@@ -1352,6 +1356,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       fetchCloudAccounts()
     }
   }, [commitIssuedAccounts, fetchCloudAccounts, isEntityDeleted, isIdentityDeleted])
+
+  useEffect(() => {
+    setSyncActorHeaders(currentUser)
+  }, [currentUser])
 
   // Lắng nghe visibilitychange, storage, Supabase Realtime và chu kỳ polling để cập nhật tài khoản trên mọi thiết bị
   useEffect(() => {

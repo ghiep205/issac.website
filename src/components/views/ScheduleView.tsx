@@ -46,6 +46,7 @@ import {
 } from '@/lib/scheduleData'
 import { useAuth } from '@/lib/auth/AuthContext'
 import {
+  getSyncActorHeaders,
   reconcileTombstonesWithCloud,
   subscribeClubRealtime,
 } from '@/lib/supabase/realtimeBus'
@@ -404,7 +405,10 @@ export function ScheduleView() {
           await fetch('/api/db/sync', {
             method: 'POST',
             keepalive: bodyStr.length < 56000,
-            headers: { 'Content-Type': 'application/json' },
+            headers: {
+              'Content-Type': 'application/json',
+              ...getSyncActorHeaders(),
+            },
             body: bodyStr,
           })
         } catch (err) {

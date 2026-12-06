@@ -113,6 +113,12 @@ export function HistoryView() {
   const [pageSize, setPageSize] = useState<number>(15)
   const [currentPage, setCurrentPage] = useState<number>(1)
 
+  // State xử lý đồng bộ DB-First cho từng thao tác
+  const [busyProposalId, setBusyProposalId] = useState<string | null>(null)
+  const [isEditSaving, setIsEditSaving] = useState(false)
+  const [isDeletingProposal, setIsDeletingProposal] = useState(false)
+  const [isHrReviewSubmitting, setIsHrReviewSubmitting] = useState(false)
+
   // State cho BCN Sửa điểm
   const [editingProposal, setEditingProposal] = useState<ProposalItem | null>(null)
   const [editPoints, setEditPoints] = useState<number>(0)
@@ -148,19 +154,25 @@ export function HistoryView() {
     setVerdictModalOpen(true)
   }
 
-  const handleConfirmBcnVerdict = () => {
-    if (!selectedDispute) return
+  const handleConfirmBcnVerdict = async () => {
+    if (!selectedDispute || verdictActionLoading) return
     setVerdictActionLoading(true)
-    const res = resolveDisputeByBCN(
-      selectedDispute.id,
-      isApproveVerdict,
-      verdictText.trim() || (isApproveVerdict ? 'Chấp thuận khiếu nại' : 'Bác khiếu nại')
-    )
-    setVerdictActionLoading(false)
-    setVerdictModalOpen(false)
-    setSelectedDispute(null)
-    if (res?.message) {
-      alert(res.message)
+    try {
+      const res = resolveDisputeByBCN(
+        selectedDispute.id,
+        isApproveVerdict,
+        verdictText.trim() || (isApproveVerdict ? 'Chấp thuận khiếu nại' : 'Bác khiếu nại')
+      )
+      const finalOutcome = res.syncPromise ? await res.syncPromise : res
+      if (finalOutcome.success) {
+        setVerdictModalOpen(false)
+        setSelectedDispute(null)
+      }
+      if (finalOutcome.message) {
+        alert(finalOutcome.message)
+      }
+    } finally {
+      setVerdictActionLoading(false)
     }
   }
 
@@ -170,12 +182,21 @@ export function HistoryView() {
     setHrReviewModalOpen(true)
   }
 
-  const handleConfirmHrReview = () => {
-    if (!selectedDispute) return
-    reviewDisputeByHR(selectedDispute.id, hrNoteText.trim())
-    setHrReviewModalOpen(false)
-    setSelectedDispute(null)
-    alert('Đã hoàn tất thẩm định sơ bộ và chuyển Ban Chủ nhiệm xem xét phê duyệt!')
+  const handleConfirmHrReview = async () => {
+    if (!selectedDispute || isHrReviewSubmitting) return
+    setIsHrReviewSubmitting(true)
+    try {
+      const res = await reviewDisputeByHR(selectedDispute.id, hrNoteText.trim())
+      if (res.success) {
+        setHrReviewModalOpen(false)
+        setSelectedDispute(null)
+      }
+      if (res.message) {
+        alert(res.message)
+      }
+    } finally {
+      setIsHrReviewSubmitting(false)
+    }
   }
 
   // Helper avatar đồng bộ với MembersView & StatsView
@@ -314,35 +335,60 @@ export function HistoryView() {
     setDeletingProposal(prop)
   }
 
-  // Lưu chỉnh sửa điểm (BCN)
-  const handleSaveEdit = (e: React.FormEvent) => {
+  // Lưu chỉnh sửa điểm (BCN) - chờ xác nhận từ Cơ sở dữ liệu
+  const handleSaveEdit = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!editingProposal) return
+    if (!editingProposal || isEditSaving) return
 
-    const res = updateProposal(
-      editingProposal.id,
-      {
-        points: Number(editPoints),
-        criterionCode: editCriterionCode,
-        reason: editReason.trim(),
-      },
-      currentUser?.name || 'Ban Chủ nhiệm'
-    )
+    setIsEditSaving(true)
+    try {
+      const res = updateProposal(
+        editingProposal.id,
+        {
+          points: Number(editPoints),
+          criterionCode: editCriterionCode,
+          reason: editReason.trim(),
+        },
+        currentUser?.name || 'Ban Chủ nhiệm'
+      )
 
-    alert(res.message)
-    if (res.success) {
-      setEditingProposal(null)
+      const finalOutcome = res.syncPromise ? await res.syncPromise : res
+      alert(finalOutcome.message)
+      if (finalOutcome.success) {
+        setEditingProposal(null)
+      }
+    } finally {
+      setIsEditSaving(false)
     }
   }
 
-  // Xác nhận xóa điểm (BCN)
-  const handleConfirmDelete = () => {
-    if (!deletingProposal) return
+  // Xác nhận xóa điểm (BCN) - chờ xác nhận từ Cơ sở dữ liệu
+  const handleConfirmDelete = async () => {
+    if (!deletingProposal || isDeletingProposal) return
 
-    const res = deleteProposal(deletingProposal.id, currentUser?.name || 'Ban Chủ nhiệm')
-    alert(res.message)
-    if (res.success) {
-      setDeletingProposal(null)
+    setIsDeletingProposal(true)
+    try {
+      const res = deleteProposal(deletingProposal.id, currentUser?.name || 'Ban Chủ nhiệm')
+      const finalOutcome = res.syncPromise ? await res.syncPromise : res
+      alert(finalOutcome.message)
+      if (finalOutcome.success) {
+        setDeletingProposal(null)
+      }
+    } finally {
+      setIsDeletingProposal(false)
+    }
+  }
+
+  const handleProposalDecision = async (proposalId: string, approve: boolean) => {
+    if (busyProposalId === proposalId) return
+    setBusyProposalId(proposalId)
+    try {
+      const res = approve ? await approveProposal(proposalId) : await rejectProposal(proposalId)
+      if (!res.success && res.message) {
+        alert(res.message)
+      }
+    } finally {
+      setBusyProposalId(null)
     }
   }
 
@@ -649,19 +695,21 @@ export function HistoryView() {
                     <>
                       <button
                         type="button"
-                        onClick={() => rejectProposal(item.id)}
-                        className="flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-bold text-rose-700 bg-white hover:bg-rose-50 border border-rose-200/80 shadow-2xs transition-all active:scale-95 cursor-pointer"
+                        disabled={busyProposalId === item.id}
+                        onClick={() => void handleProposalDecision(item.id, false)}
+                        className="flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-bold text-rose-700 bg-white hover:bg-rose-50 border border-rose-200/80 shadow-2xs transition-all active:scale-95 cursor-pointer disabled:opacity-50"
                       >
                         <XCircle className="w-3.5 h-3.5" />
-                        <span>Từ chối</span>
+                        <span>{busyProposalId === item.id ? 'Đang xử lý...' : 'Từ chối'}</span>
                       </button>
                       <button
                         type="button"
-                        onClick={() => approveProposal(item.id)}
-                        className="flex items-center gap-1 px-3.5 py-1.5 rounded-xl text-xs font-bold text-white bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 shadow-2xs shadow-emerald-600/20 transition-all active:scale-95 cursor-pointer"
+                        disabled={busyProposalId === item.id}
+                        onClick={() => void handleProposalDecision(item.id, true)}
+                        className="flex items-center gap-1 px-3.5 py-1.5 rounded-xl text-xs font-bold text-white bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 shadow-2xs shadow-emerald-600/20 transition-all active:scale-95 cursor-pointer disabled:opacity-50"
                       >
                         <CheckCircle2 className="w-3.5 h-3.5" />
-                        <span>Duyệt điểm</span>
+                        <span>{busyProposalId === item.id ? 'Đang lưu DB...' : 'Duyệt điểm'}</span>
                       </button>
                     </>
                   ) : (
@@ -1642,16 +1690,18 @@ export function HistoryView() {
               <div className="pt-2 flex justify-end gap-2.5 border-t border-slate-100">
                 <button
                   type="button"
+                  disabled={isEditSaving}
                   onClick={() => setEditingProposal(null)}
-                  className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 border border-slate-200/80 transition cursor-pointer"
+                  className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 border border-slate-200/80 transition cursor-pointer disabled:opacity-50"
                 >
                   Huỷ
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2.5 rounded-xl text-xs font-bold text-white bg-gradient-to-r from-blue-600 to-indigo-600 hover:brightness-110 shadow-sm shadow-blue-600/25 transition-all active:scale-95 cursor-pointer"
+                  disabled={isEditSaving}
+                  className="px-5 py-2.5 rounded-xl text-xs font-bold text-white bg-gradient-to-r from-blue-600 to-indigo-600 hover:brightness-110 shadow-sm shadow-blue-600/25 transition-all active:scale-95 cursor-pointer disabled:opacity-50"
                 >
-                  Lưu thay đổi & Cập nhật điểm
+                  {isEditSaving ? 'Đang lưu vào Database...' : 'Lưu thay đổi & Cập nhật điểm'}
                 </button>
               </div>
             </form>
@@ -1700,17 +1750,19 @@ export function HistoryView() {
             <div className="pt-2 flex justify-end gap-2.5 border-t border-slate-100">
               <button
                 type="button"
+                disabled={isDeletingProposal}
                 onClick={() => setDeletingProposal(null)}
-                className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 border border-slate-200/80 transition cursor-pointer"
+                className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 border border-slate-200/80 transition cursor-pointer disabled:opacity-50"
               >
                 Hủy bỏ
               </button>
               <button
                 type="button"
+                disabled={isDeletingProposal}
                 onClick={handleConfirmDelete}
-                className="px-5 py-2.5 rounded-xl text-xs font-bold text-white bg-gradient-to-r from-rose-600 to-red-600 hover:from-rose-700 hover:to-red-700 shadow-sm shadow-rose-600/25 transition-all active:scale-95 cursor-pointer"
+                className="px-5 py-2.5 rounded-xl text-xs font-bold text-white bg-gradient-to-r from-rose-600 to-red-600 hover:from-rose-700 hover:to-red-700 shadow-sm shadow-rose-600/25 transition-all active:scale-95 cursor-pointer disabled:opacity-50"
               >
-                Xác nhận xóa & Hoàn tác
+                {isDeletingProposal ? 'Đang xóa khỏi Database...' : 'Xác nhận xóa & Hoàn tác'}
               </button>
             </div>
           </div>
@@ -1979,21 +2031,23 @@ export function HistoryView() {
             <div className="pt-2 flex justify-end gap-2.5 border-t border-slate-100">
               <button
                 type="button"
+                disabled={isHrReviewSubmitting}
                 onClick={() => {
                   setHrReviewModalOpen(false)
                   setSelectedDispute(null)
                 }}
-                className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 border border-slate-200/80 transition cursor-pointer"
+                className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 border border-slate-200/80 transition cursor-pointer disabled:opacity-50"
               >
                 Hủy bỏ
               </button>
               <button
                 type="button"
+                disabled={isHrReviewSubmitting}
                 onClick={handleConfirmHrReview}
-                className="px-5 py-2.5 rounded-xl text-xs font-bold text-white bg-gradient-to-r from-sky-600 to-blue-600 hover:from-sky-700 hover:to-blue-700 shadow-sm shadow-sky-600/25 transition-all active:scale-95 cursor-pointer flex items-center gap-1.5"
+                className="px-5 py-2.5 rounded-xl text-xs font-bold text-white bg-gradient-to-r from-sky-600 to-blue-600 hover:from-sky-700 hover:to-blue-700 shadow-sm shadow-sky-600/25 transition-all active:scale-95 cursor-pointer flex items-center gap-1.5 disabled:opacity-50"
               >
                 <Check className="w-4 h-4" />
-                <span>Chuyển Ban Chủ nhiệm phê duyệt</span>
+                <span>{isHrReviewSubmitting ? 'Đang lưu DB...' : 'Chuyển Ban Chủ nhiệm phê duyệt'}</span>
               </button>
             </div>
           </div>

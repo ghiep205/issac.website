@@ -1,8 +1,15 @@
-import { NextResponse } from 'next/server'
+import { connection, NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
+
+const NO_STORE_HEADERS = {
+  'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
+  Pragma: 'no-cache',
+  Expires: '0',
+}
 
 // GET /api/db/members — Lấy danh sách thành viên từ real DB
 export async function GET(request: Request) {
+  await connection()
   try {
     const supabase = createAdminClient()
     const { searchParams } = new URL(request.url)
@@ -42,13 +49,13 @@ export async function GET(request: Request) {
 
     if (error) {
       console.error('[API/db/members] Supabase error:', error)
-      return NextResponse.json({ error: error.message }, { status: 500 })
+      return NextResponse.json({ error: error.message }, { status: 500, headers: NO_STORE_HEADERS })
     }
 
-    return NextResponse.json({ members: data, count: data?.length ?? 0 })
+    return NextResponse.json({ members: data, count: data?.length ?? 0 }, { headers: NO_STORE_HEADERS })
   } catch (err) {
     console.error('[API/db/members] Unexpected error:', err)
-    return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
+    return NextResponse.json({ error: 'Internal server error' }, { status: 500, headers: NO_STORE_HEADERS })
   }
 }
 
@@ -101,15 +108,15 @@ export async function POST(request: Request) {
       if (error.code === '23505') {
         return NextResponse.json(
           { error: `Mã thành viên "${member_code}" đã tồn tại trong nhiệm kỳ này` },
-          { status: 409 }
+          { status: 409, headers: NO_STORE_HEADERS }
         )
       }
-      return NextResponse.json({ error: error.message }, { status: 500 })
+      return NextResponse.json({ error: error.message }, { status: 500, headers: NO_STORE_HEADERS })
     }
 
-    return NextResponse.json({ member: data }, { status: 201 })
+    return NextResponse.json({ member: data }, { status: 201, headers: NO_STORE_HEADERS })
   } catch (err) {
     console.error('[API/db/members] POST error:', err)
-    return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
+    return NextResponse.json({ error: 'Internal server error' }, { status: 500, headers: NO_STORE_HEADERS })
   }
 }

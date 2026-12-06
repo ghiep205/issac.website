@@ -68,6 +68,8 @@ export default function AdminPage() {
   const [reason, setReason] = useState('')
   const [evidenceUrl, setEvidenceUrl] = useState('')
   const [directApply, setDirectApply] = useState(isBCN) // BCN can direct apply
+  const [isSubmittingScore, setIsSubmittingScore] = useState(false)
+  const [busyProposalId, setBusyProposalId] = useState<string | null>(null)
   const [formFeedback, setFormFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null)
 
   useEffect(() => {
@@ -170,9 +172,9 @@ export default function AdminPage() {
 
   if (!currentUser) return null
 
-  const handleSubmitScore = (e: React.FormEvent) => {
+  const handleSubmitScore = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!reason.trim()) return
+    if (!reason.trim() || isSubmittingScore) return
 
     const permCheck = canScoreMember(targetMember)
     if (!permCheck.allowed) {
@@ -183,29 +185,54 @@ export default function AdminPage() {
       return
     }
 
-    const res = createProposal({
-      memberCode: targetMember.member_code,
-      criterionCode,
-      customPoints: isCustomMode ? customPoints : undefined,
-      reason,
-      evidenceUrl,
-      proposerName: currentUser.name,
-      proposerRole: currentUser.role,
-      proposerDepartmentCode: currentUser.departmentCode,
-      directApply: isBCN ? directApply : false, // Only BCN can directApply
-    })
+    setIsSubmittingScore(true)
+    setFormFeedback(null)
+    try {
+      const res = createProposal({
+        memberCode: targetMember.member_code,
+        criterionCode,
+        customPoints: isCustomMode ? customPoints : undefined,
+        reason,
+        evidenceUrl,
+        proposerName: currentUser.name,
+        proposerRole: currentUser.role,
+        proposerDepartmentCode: currentUser.departmentCode,
+        directApply: isBCN ? directApply : false, // Only BCN can directApply
+      })
 
-    if (res.success) {
-      const isDirect = isBCN && directApply
-      const detailMsg = isDirect
-        ? `✅ ĐÃ ÁP DỤNG TRỰC TIẾP: ${res.message} Điểm số trên bảng xếp hạng và hồ sơ đã được cập nhật ngay!`
-        : `⏳ ĐÃ GỬI ĐỀ XUẤT: ${res.message} Bản ghi đã được chuyển vào hàng đợi chờ Ban Chủ Nhiệm phê duyệt.`
-      setFormFeedback({ type: 'success', message: detailMsg })
-      setReason('')
-      setEvidenceUrl('')
-      setTimeout(() => setFormFeedback(null), 4000)
-    } else {
-      setFormFeedback({ type: 'error', message: res.message })
+      if (!res.success) {
+        setFormFeedback({ type: 'error', message: res.message })
+        return
+      }
+
+      const dbOutcome = res.syncPromise ? await res.syncPromise : res
+      if (dbOutcome.success) {
+        const isDirect = isBCN && directApply
+        const detailMsg = isDirect
+          ? `✅ ĐÃ ÁP DỤNG TRỰC TIẾP & ĐỒNG BỘ DB: ${dbOutcome.message}`
+          : `⏳ ĐÃ GỬI ĐỀ XUẤT LÊN DATABASE: ${dbOutcome.message}`
+        setFormFeedback({ type: 'success', message: detailMsg })
+        setReason('')
+        setEvidenceUrl('')
+        setTimeout(() => setFormFeedback(null), 4000)
+      } else {
+        setFormFeedback({ type: 'error', message: dbOutcome.message })
+      }
+    } finally {
+      setIsSubmittingScore(false)
+    }
+  }
+
+  const handleAdminProposalDecision = async (proposalId: string, approve: boolean) => {
+    if (busyProposalId === proposalId) return
+    setBusyProposalId(proposalId)
+    try {
+      const outcome = approve ? await approveProposal(proposalId) : await rejectProposal(proposalId)
+      if (!outcome.success && outcome.message) {
+        alert(outcome.message)
+      }
+    } finally {
+      setBusyProposalId(null)
     }
   }
 
@@ -768,7 +795,8 @@ export default function AdminPage() {
               {/* Submit button */}
               <button
                 type="submit"
-                className={`w-full flex items-center justify-center gap-2 py-2.5 rounded-xl text-xs font-extrabold text-white shadow-md transition-all ${
+                disabled={isSubmittingScore}
+                className={`w-full flex items-center justify-center gap-2 py-2.5 rounded-xl text-xs font-extrabold text-white shadow-md transition-all disabled:opacity-50 ${
                   isBCN && directApply
                     ? 'bg-gradient-to-r from-amber-500 to-[#1E63D6] hover:opacity-90'
                     : 'bg-[#1E63D6] hover:bg-[#1E63D6]/90'
@@ -776,11 +804,13 @@ export default function AdminPage() {
               >
                 <Send className="w-3.5 h-3.5" />
                 <span>
-                  {isBCN
-                    ? directApply
-                      ? 'Áp Dụng Điểm Trực Tiếp (BCN)'
-                      : 'Đưa Vào Hàng Đợi Duyệt'
-                    : 'Gửi Ban Chủ Nhiệm Phê Duyệt'}
+                  {isSubmittingScore
+                    ? 'Đang ghi vào Cơ sở dữ liệu...'
+                    : isBCN
+                      ? directApply
+                        ? 'Áp Dụng Điểm Trực Tiếp (BCN)'
+                        : 'Đưa Vào Hàng Đợi Duyệt'
+                      : 'Gửi Ban Chủ Nhiệm Phê Duyệt'}
                 </span>
               </button>
             </form>
@@ -865,19 +895,21 @@ export default function AdminPage() {
                         <div className="flex gap-2">
                           <button
                             type="button"
-                            onClick={() => rejectProposal(item.id)}
-                            className="flex items-center gap-1 px-3 py-1 rounded-lg font-bold bg-rose-500/10 text-rose-400 border border-rose-500/20 hover:bg-rose-500/20 transition-colors"
+                            disabled={busyProposalId === item.id}
+                            onClick={() => void handleAdminProposalDecision(item.id, false)}
+                            className="flex items-center gap-1 px-3 py-1 rounded-lg font-bold bg-rose-500/10 text-rose-400 border border-rose-500/20 hover:bg-rose-500/20 transition-colors disabled:opacity-50"
                           >
                             <XCircle className="w-3.5 h-3.5" />
-                            <span>Từ chối</span>
+                            <span>{busyProposalId === item.id ? 'Đang lưu...' : 'Từ chối'}</span>
                           </button>
                           <button
                             type="button"
-                            onClick={() => approveProposal(item.id)}
-                            className="flex items-center gap-1 px-3 py-1 rounded-lg font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 hover:bg-emerald-500/20 transition-colors"
+                            disabled={busyProposalId === item.id}
+                            onClick={() => void handleAdminProposalDecision(item.id, true)}
+                            className="flex items-center gap-1 px-3 py-1 rounded-lg font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 hover:bg-emerald-500/20 transition-colors disabled:opacity-50"
                           >
                             <CheckCircle2 className="w-3.5 h-3.5" />
-                            <span>Duyệt điểm</span>
+                            <span>{busyProposalId === item.id ? 'Đang lưu DB...' : 'Duyệt điểm'}</span>
                           </button>
                         </div>
                       ) : (

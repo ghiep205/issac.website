@@ -1,8 +1,15 @@
-import { NextResponse } from 'next/server'
+import { connection, NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
+
+const NO_STORE_HEADERS = {
+  'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
+  Pragma: 'no-cache',
+  Expires: '0',
+}
 
 // GET /api/db/events — Lấy danh sách sự kiện từ real DB
 export async function GET(request: Request) {
+  await connection()
   try {
     const supabase = createAdminClient()
     const { searchParams } = new URL(request.url)
@@ -39,13 +46,13 @@ export async function GET(request: Request) {
 
     if (error) {
       console.error('[API/db/events] Supabase error:', error)
-      return NextResponse.json({ error: error.message }, { status: 500 })
+      return NextResponse.json({ error: error.message }, { status: 500, headers: NO_STORE_HEADERS })
     }
 
-    return NextResponse.json({ events: data, count: data?.length ?? 0 })
+    return NextResponse.json({ events: data, count: data?.length ?? 0 }, { headers: NO_STORE_HEADERS })
   } catch (err) {
     console.error('[API/db/events] Unexpected error:', err)
-    return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
+    return NextResponse.json({ error: 'Internal server error' }, { status: 500, headers: NO_STORE_HEADERS })
   }
 }
 
@@ -97,12 +104,12 @@ export async function POST(request: Request) {
       .single()
 
     if (error) {
-      return NextResponse.json({ error: error.message }, { status: 500 })
+      return NextResponse.json({ error: error.message }, { status: 500, headers: NO_STORE_HEADERS })
     }
 
-    return NextResponse.json({ event: data }, { status: 201 })
+    return NextResponse.json({ event: data }, { status: 201, headers: NO_STORE_HEADERS })
   } catch (err) {
     console.error('[API/db/events] POST error:', err)
-    return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
+    return NextResponse.json({ error: 'Internal server error' }, { status: 500, headers: NO_STORE_HEADERS })
   }
 }

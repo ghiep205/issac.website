@@ -74,6 +74,7 @@ export function ScoreModal({
   const [reason, setReason] = useState('')
   const [evidenceUrl, setEvidenceUrl] = useState('')
   const [directApply, setDirectApply] = useState(isBCN)
+  const [isSubmitting, setIsSubmitting] = useState(false)
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null)
 
   // Close dropdowns when click outside
@@ -253,9 +254,9 @@ export function ScoreModal({
     previewActualDelta = previewScoreAfter - (selectedMember?.current_score || 60)
   }
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!reason.trim()) return
+    if (!reason.trim() || isSubmitting) return
 
     if (isLocked) {
       setFeedback({
@@ -274,35 +275,47 @@ export function ScoreModal({
       return
     }
 
-    const res = createProposal({
-      memberCode: selectedMember.member_code,
-      criterionCode: isCustomMode
-        ? (customPoints >= 0 ? 'CUSTOM_POINT_ADD' : 'CUSTOM_POINT_DEDUCT')
-        : criterionCode,
-      customPoints: isCustomMode ? customPoints : undefined,
-      reason,
-      evidenceUrl,
-      proposerName: currentUser?.name || 'Cán bộ CLB',
-      proposerRole: currentUser?.role || 'member',
-      proposerDepartmentCode: currentUser?.departmentCode,
-      directApply: isBCN ? directApply : false,
-      periodId: selectedPeriodId,
-    })
+    setIsSubmitting(true)
+    setFeedback(null)
+    try {
+      const res = createProposal({
+        memberCode: selectedMember.member_code,
+        criterionCode: isCustomMode
+          ? (customPoints >= 0 ? 'CUSTOM_POINT_ADD' : 'CUSTOM_POINT_DEDUCT')
+          : criterionCode,
+        customPoints: isCustomMode ? customPoints : undefined,
+        reason,
+        evidenceUrl,
+        proposerName: currentUser?.name || 'Cán bộ CLB',
+        proposerRole: currentUser?.role || 'member',
+        proposerDepartmentCode: currentUser?.departmentCode,
+        directApply: isBCN ? directApply : false,
+        periodId: selectedPeriodId,
+      })
 
-    if (res.success) {
-      const isDirect = isBCN && directApply
-      const detailMsg = isDirect
-        ? `✅ ĐÃ ÁP DỤNG TRỰC TIẾP: ${res.message} Điểm số trên bảng xếp hạng và hồ sơ đã được cập nhật thành công!`
-        : `⏳ ĐÃ LƯU ĐỀ XUẤT: ${res.message} Bản ghi đã được chuyển vào hàng đợi chờ Ban Chủ Nhiệm phê duyệt.`
-      setFeedback({ type: 'success', message: detailMsg })
-      setTimeout(() => {
-        setFeedback(null)
-        onClose()
-        setReason('')
-        setEvidenceUrl('')
-      }, 2000)
-    } else {
-      setFeedback({ type: 'error', message: res.message })
+      if (!res.success) {
+        setFeedback({ type: 'error', message: res.message })
+        return
+      }
+
+      const dbOutcome = res.syncPromise ? await res.syncPromise : res
+      if (dbOutcome.success) {
+        const isDirect = isBCN && directApply
+        const detailMsg = isDirect
+          ? `✅ ĐÃ ÁP DỤNG TRỰC TIẾP & GHI NHẬN DB: ${dbOutcome.message} Điểm số trên bảng xếp hạng và hồ sơ đã được đồng bộ!`
+          : `⏳ ĐÃ LƯU ĐỀ XUẤT LÊN DATABASE: ${dbOutcome.message}`
+        setFeedback({ type: 'success', message: detailMsg })
+        setTimeout(() => {
+          setFeedback(null)
+          onClose()
+          setReason('')
+          setEvidenceUrl('')
+        }, 1600)
+      } else {
+        setFeedback({ type: 'error', message: dbOutcome.message })
+      }
+    } finally {
+      setIsSubmitting(false)
     }
   }
 
@@ -1199,13 +1212,16 @@ export function ScoreModal({
                     ) : (
                       <button
                         type="submit"
-                        className="px-5 py-2 rounded-xl bg-gradient-to-r from-[#0284C7] to-[#0369A1] hover:from-[#0369A1] hover:to-[#075985] text-white font-bold text-[11px] shadow-xs shadow-[#0284C7]/20 transition-all active:scale-95 cursor-pointer"
+                        disabled={isSubmitting}
+                        className="px-5 py-2 rounded-xl bg-gradient-to-r from-[#0284C7] to-[#0369A1] hover:from-[#0369A1] hover:to-[#075985] text-white font-bold text-[11px] shadow-xs shadow-[#0284C7]/20 transition-all active:scale-95 cursor-pointer disabled:opacity-50"
                       >
-                        {isBCN
-                          ? directApply
-                            ? 'Áp Dụng Trực Tiếp (BCN)'
-                            : 'Đưa Vào Hàng Đợi Duyệt'
-                          : 'Gửi Ban Chủ Nhiệm Phê Duyệt'}
+                        {isSubmitting
+                          ? 'Đang ghi vào Cơ sở dữ liệu...'
+                          : isBCN
+                            ? directApply
+                              ? 'Áp Dụng Trực Tiếp (BCN)'
+                              : 'Đưa Vào Hàng Đợi Duyệt'
+                            : 'Gửi Ban Chủ Nhiệm Phê Duyệt'}
                       </button>
                     )}
                   </div>

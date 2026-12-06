@@ -4,6 +4,12 @@ import { calculateScoreDelta } from '@/lib/scoring/engine'
 import { CRITERIA_RULES } from '@/lib/scoring/constants'
 import type { RuleCode } from '@/types/database'
 
+const NO_STORE_HEADERS = {
+  'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
+  Pragma: 'no-cache',
+  Expires: '0',
+}
+
 // POST /api/db/test-transaction — Thử nghiệm tính điểm và ghi sổ trực tiếp vào database thật
 export async function POST(request: Request) {
   try {
@@ -94,34 +100,37 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: uErr.message }, { status: 500 })
     }
 
-    return NextResponse.json({
-      success: true,
-      member: {
-        code: member.member_code,
-        name: member.full_name,
-        isCore: member.is_core_team,
+    return NextResponse.json(
+      {
+        success: true,
+        member: {
+          code: member.member_code,
+          name: member.full_name,
+          isCore: member.is_core_team,
+        },
+        rule: {
+          code: rule.code,
+          name: rule.name,
+          basePoints: rule.base_points,
+        },
+        calculation: {
+          scoreBefore: calc.scoreBefore,
+          appliedDelta: calc.actualDelta,
+          scoreAfter: calc.scoreAfter,
+          coreMultiplier: calc.coreMultiplier,
+          rulePoints: calc.rulePoints,
+        },
+        ledgerRecord: {
+          id: ledger.id,
+          idempotencyKey: ledger.idempotency_key,
+          createdAt: ledger.created_at,
+        },
+        message: `Đã cập nhật điểm thành viên ${member.full_name}: ${calc.scoreBefore} → ${calc.scoreAfter} (${calc.actualDelta > 0 ? '+' : ''}${calc.actualDelta}đ) và ghi sổ Score Ledger trong DB thật!`,
       },
-      rule: {
-        code: rule.code,
-        name: rule.name,
-        basePoints: rule.base_points,
-      },
-      calculation: {
-        scoreBefore: calc.scoreBefore,
-        appliedDelta: calc.actualDelta,
-        scoreAfter: calc.scoreAfter,
-        coreMultiplier: calc.coreMultiplier,
-        rulePoints: calc.rulePoints,
-      },
-      ledgerRecord: {
-        id: ledger.id,
-        idempotencyKey: ledger.idempotency_key,
-        createdAt: ledger.created_at,
-      },
-      message: `Đã cập nhật điểm thành viên ${member.full_name}: ${calc.scoreBefore} → ${calc.scoreAfter} (${calc.actualDelta > 0 ? '+' : ''}${calc.actualDelta}đ) và ghi sổ Score Ledger trong DB thật!`,
-    })
+      { headers: NO_STORE_HEADERS }
+    )
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Unknown error'
-    return NextResponse.json({ error: message }, { status: 500 })
+    return NextResponse.json({ error: message }, { status: 500, headers: NO_STORE_HEADERS })
   }
 }

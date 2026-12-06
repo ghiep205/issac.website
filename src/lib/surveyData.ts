@@ -2,6 +2,8 @@
 // iSSAC_Web - Survey Data & Cross-Evaluation Storage for BCN
 // ============================================================
 
+import { getSyncActorHeaders } from '@/lib/supabase/realtimeBus'
+
 export interface SurveyFeedbackItem {
   id: string
   event: string
@@ -268,7 +270,10 @@ export function syncSurveyToCloud(payload: Record<string, any>): void {
     const p = fetch('/api/db/sync', {
       method: 'POST',
       keepalive: bodyStr.length < 56000,
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        ...getSyncActorHeaders(),
+      },
       body: bodyStr,
     })
       .then(async (res) => {

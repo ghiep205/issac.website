@@ -314,6 +314,10 @@ export default function FinanceView() {
     }
     let active = true
     let debounceTimer: ReturnType<typeof setTimeout> | null = null
+    let reconnectTimer: ReturnType<typeof setTimeout> | null = null
+    let reconnectAttempt = 0
+    let wasDisconnected = false
+    let channelHealthy = false
 
     void fetchData()
 
@@ -323,32 +327,119 @@ export default function FinanceView() {
       }
     }, 5000)
 
+    const triggerDebouncedFetch = (delayMs = 180) => {
+      if (!active) return
+      if (debounceTimer) clearTimeout(debounceTimer)
+      debounceTimer = setTimeout(() => {
+        if (active) void fetchData(true)
+      }, delayMs)
+    }
+
     let supabaseChannel: ReturnType<ReturnType<typeof createSupabaseBrowserClient>['channel']> | null = null
     let supabaseClient: ReturnType<typeof createSupabaseBrowserClient> | null = null
-    try {
-      const supaUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || ''
-      if (supaUrl && !supaUrl.includes('placeholder.supabase.co')) {
-        supabaseClient = createSupabaseBrowserClient()
-        supabaseChannel = supabaseClient
+
+    const cleanupFinanceChannel = () => {
+      channelHealthy = false
+      if (supabaseClient && supabaseChannel) {
+        const ch = supabaseChannel
+        supabaseChannel = null
+        try {
+          void supabaseClient.removeChannel(ch)
+        } catch {}
+      } else {
+        supabaseChannel = null
+      }
+    }
+
+    const connectFinanceRealtime = () => {
+      if (!active || supabaseChannel) return
+      try {
+        const supaUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || ''
+        if (!supaUrl || supaUrl.includes('placeholder.supabase.co')) return
+        supabaseClient = supabaseClient || createSupabaseBrowserClient()
+        const channel = supabaseClient
           .channel('issac-finance-realtime')
           .on('broadcast', { event: 'finance_update' }, () => {
-            if (!active) return
-            if (debounceTimer) clearTimeout(debounceTimer)
-            debounceTimer = setTimeout(() => {
-              if (active) void fetchData(true)
-            }, 250)
+            triggerDebouncedFetch(150)
           })
-          .subscribe()
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'finance_ledger' }, () => {
+            triggerDebouncedFetch(150)
+          })
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'fund_campaigns' }, () => {
+            triggerDebouncedFetch(150)
+          })
+          .on(
+            'postgres_changes',
+            { event: '*', schema: 'public', table: 'fund_payment_intents' },
+            () => {
+              triggerDebouncedFetch(150)
+            }
+          )
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'fund_expenses' }, () => {
+            triggerDebouncedFetch(150)
+          })
+
+        supabaseChannel = channel
+        channel.subscribe((status) => {
+          if (!active) return
+          if (status === 'SUBSCRIBED') {
+            reconnectAttempt = 0
+            channelHealthy = true
+            if (reconnectTimer) {
+              clearTimeout(reconnectTimer)
+              reconnectTimer = null
+            }
+            if (wasDisconnected) {
+              wasDisconnected = false
+              triggerDebouncedFetch(80)
+            }
+          } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+            channelHealthy = false
+            wasDisconnected = true
+            if (supabaseChannel === channel) {
+              cleanupFinanceChannel()
+              if (!reconnectTimer) {
+                const delayMs = Math.min(8000, 1000 * Math.pow(2, reconnectAttempt))
+                reconnectAttempt = Math.min(reconnectAttempt + 1, 3)
+                reconnectTimer = setTimeout(() => {
+                  reconnectTimer = null
+                  connectFinanceRealtime()
+                }, delayMs)
+              }
+            }
+          }
+        })
+      } catch {
+        channelHealthy = false
+        wasDisconnected = true
       }
-    } catch {}
+    }
+
+    connectFinanceRealtime()
+
+    const handleResume = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
+      if (!channelHealthy || !supabaseChannel) {
+        reconnectAttempt = 0
+        cleanupFinanceChannel()
+        connectFinanceRealtime()
+      }
+      triggerDebouncedFetch(80)
+    }
+
+    window.addEventListener('online', handleResume)
+    window.addEventListener('pageshow', handleResume)
+    document.addEventListener('visibilitychange', handleResume)
 
     return () => {
       active = false
       clearInterval(pollId)
       if (debounceTimer) clearTimeout(debounceTimer)
-      if (supabaseClient && supabaseChannel) {
-        void supabaseClient.removeChannel(supabaseChannel)
-      }
+      if (reconnectTimer) clearTimeout(reconnectTimer)
+      window.removeEventListener('online', handleResume)
+      window.removeEventListener('pageshow', handleResume)
+      document.removeEventListener('visibilitychange', handleResume)
+      cleanupFinanceChannel()
     }
   }, [
     canViewFinance,

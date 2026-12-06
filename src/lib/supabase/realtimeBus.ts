@@ -2,31 +2,163 @@ import { createClient as createSupabaseBrowserClient } from '@/lib/supabase/clie
 
 export type RealtimeSyncListener = () => void
 
+export interface SyncActorDescriptor {
+  id?: string
+  name?: string
+  email?: string
+  role?: string
+  roleTitle?: string
+  departmentCode?: string
+  memberCode?: string
+  isCore?: boolean
+}
+
+let currentSyncActorHeaders: Record<string, string> = {}
+
+/**
+ * Cập nhật header định danh tài khoản hiện hành cho mọi request `/api/db/sync`
+ * trên toàn ứng dụng mà không phụ thuộc React context lồng nhau.
+ */
+export function setSyncActorHeaders(actor: SyncActorDescriptor | null | undefined): void {
+  if (!actor || (!actor.id && !actor.role && !actor.memberCode)) {
+    currentSyncActorHeaders = {}
+    return
+  }
+
+  const nextHeaders: Record<string, string> = {}
+  if (actor.id) nextHeaders['x-issac-user-id'] = String(actor.id)
+  if (actor.role) nextHeaders['x-issac-role'] = String(actor.role)
+  if (actor.departmentCode) nextHeaders['x-issac-dept'] = String(actor.departmentCode)
+  if (actor.isCore !== undefined) nextHeaders['x-issac-core'] = String(Boolean(actor.isCore))
+  if (actor.roleTitle) nextHeaders['x-issac-title'] = encodeURIComponent(String(actor.roleTitle))
+  if (actor.memberCode) nextHeaders['x-issac-member-code'] = String(actor.memberCode)
+  if (actor.name || actor.email) {
+    nextHeaders['x-issac-username'] = encodeURIComponent(String(actor.email || actor.name || ''))
+  }
+  currentSyncActorHeaders = nextHeaders
+}
+
+export function getSyncActorHeaders(): Record<string, string> {
+  return { ...currentSyncActorHeaders }
+}
+
 const listeners = new Set<RealtimeSyncListener>()
 let activeClient: ReturnType<typeof createSupabaseBrowserClient> | null = null
 let activeChannel: ReturnType<ReturnType<typeof createSupabaseBrowserClient>['channel']> | null = null
 let debounceTimer: ReturnType<typeof setTimeout> | null = null
+let reconnectTimer: ReturnType<typeof setTimeout> | null = null
+let reconnectAttempt = 0
+let wasDisconnected = false
+let lifecycleBound = false
+let isSubscribedHealthy = false
+
+function notifyAllListenersDebounced(delayMs = 100) {
+  if (debounceTimer) clearTimeout(debounceTimer)
+  debounceTimer = setTimeout(() => {
+    listeners.forEach((fn) => {
+      try {
+        fn()
+      } catch {}
+    })
+  }, delayMs)
+}
+
+function cleanupChannelReferenceOnly() {
+  if (activeClient && activeChannel) {
+    const client = activeClient
+    const channel = activeChannel
+    activeChannel = null
+    isSubscribedHealthy = false
+    try {
+      void client.removeChannel(channel)
+    } catch {}
+  } else {
+    activeChannel = null
+    isSubscribedHealthy = false
+  }
+}
+
+function scheduleReconnect() {
+  if (typeof window === 'undefined' || reconnectTimer || listeners.size === 0) return
+  const delayMs = Math.min(8000, 1000 * Math.pow(2, reconnectAttempt))
+  reconnectAttempt = Math.min(reconnectAttempt + 1, 3)
+  reconnectTimer = setTimeout(() => {
+    reconnectTimer = null
+    if (listeners.size === 0) return
+    cleanupChannelReferenceOnly()
+    ensureRealtimeChannel()
+  }, delayMs)
+}
+
+function bindLifecycleRecoveryListeners() {
+  if (typeof window === 'undefined' || lifecycleBound) return
+  lifecycleBound = true
+
+  const handleResume = () => {
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
+    if (!isSubscribedHealthy || !activeChannel) {
+      reconnectAttempt = 0
+      cleanupChannelReferenceOnly()
+      ensureRealtimeChannel()
+    }
+    notifyAllListenersDebounced(80)
+  }
+
+  window.addEventListener('online', handleResume)
+  window.addEventListener('pageshow', handleResume)
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', handleResume)
+  }
+}
 
 function ensureRealtimeChannel() {
-  if (typeof window === 'undefined' || activeChannel) return
+  if (typeof window === 'undefined') return
+  bindLifecycleRecoveryListeners()
+  if (activeChannel) return
   try {
     const supaUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || ''
     if (!supaUrl || supaUrl.includes('placeholder.supabase.co')) return
-    activeClient = createSupabaseBrowserClient()
-    activeChannel = activeClient
+    activeClient = activeClient || createSupabaseBrowserClient()
+    const channel = activeClient
       .channel('issac-club-realtime')
       .on('broadcast', { event: 'club_sync' }, () => {
-        if (debounceTimer) clearTimeout(debounceTimer)
-        debounceTimer = setTimeout(() => {
-          listeners.forEach((fn) => {
-            try {
-              fn()
-            } catch {}
-          })
-        }, 120)
+        notifyAllListenersDebounced(100)
       })
-      .subscribe()
-  } catch {}
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'settings' },
+        () => {
+          notifyAllListenersDebounced(100)
+        }
+      )
+
+    activeChannel = channel
+    channel.subscribe((status) => {
+      if (status === 'SUBSCRIBED') {
+        reconnectAttempt = 0
+        isSubscribedHealthy = true
+        if (reconnectTimer) {
+          clearTimeout(reconnectTimer)
+          reconnectTimer = null
+        }
+        if (wasDisconnected) {
+          wasDisconnected = false
+          notifyAllListenersDebounced(60)
+        }
+      } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+        isSubscribedHealthy = false
+        wasDisconnected = true
+        if (activeChannel === channel) {
+          cleanupChannelReferenceOnly()
+          scheduleReconnect()
+        }
+      }
+    })
+  } catch {
+    isSubscribedHealthy = false
+    wasDisconnected = true
+    scheduleReconnect()
+  }
 }
 
 function teardownRealtimeChannelIfIdle() {
@@ -35,20 +167,29 @@ function teardownRealtimeChannelIfIdle() {
     clearTimeout(debounceTimer)
     debounceTimer = null
   }
+  if (reconnectTimer) {
+    clearTimeout(reconnectTimer)
+    reconnectTimer = null
+  }
   if (activeClient && activeChannel) {
     const client = activeClient
     const channel = activeChannel
     activeChannel = null
     activeClient = null
+    isSubscribedHealthy = false
     try {
       void client.removeChannel(channel)
     } catch {}
+  } else {
+    activeChannel = null
+    activeClient = null
+    isSubscribedHealthy = false
   }
 }
 
 /**
- * Shared reference-counted listener for Supabase Realtime `issac-club-realtime` (`club_sync`).
- * Prevents multiple contexts in the same tab from removing each other's channel subscription.
+ * Shared reference-counted listener for Supabase Realtime `issac-club-realtime` (`club_sync`)
+ * and `postgres_changes` on `public.settings`, with automatic backoff reconnect on sleep/network drops.
  */
 export function subscribeClubRealtime(listener: RealtimeSyncListener): () => void {
   listeners.add(listener)
