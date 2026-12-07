@@ -6,8 +6,10 @@ import { resolveAuthUserSession } from '@/lib/auth/AuthContext'
 import type { IssuedAccount } from '@/lib/auth/accountData'
 import { getSurveyDraftStorageKey } from '@/lib/surveyData'
 import {
+  getSyncActorHeaders,
   parseFlexibleTimestampMs,
   reconcileTombstonesWithCloud,
+  setSyncActorHeaders,
 } from '@/lib/supabase/realtimeBus'
 
 // In-memory Supabase settings store with row version (`updated_at`) for true CAS testing + realtime broadcast spy
@@ -749,5 +751,119 @@ describe('Real-Time Cross-Device Sync, Account Isolation & Cross-Module Parity',
     expect(savedProp.status).toBe('pending_bcn')
     expect(savedProp.updatedAt).toBeGreaterThanOrEqual(beforeCall)
     expect(savedProp.createdAt).not.toBe('01/01/2020 00:00')
+  })
+
+  it('10. Master BCN (acc-master / user-bcn with STAFF-001) still succeeds when STAFF-001 is in deletedMemberCodes, and approve_proposal omits heavy data: avatars & untouched keys', async () => {
+    const { POST } = await import('@/app/api/db/sync/route')
+
+    setMockSetting('issac_active_period_id', 'month-2026-11')
+    setMockSetting(
+      'issac_periods_cloud',
+      JSON.stringify([{ id: 'month-2026-11', scope: 'month', name: 'Tháng 11/2026', status: 'active', isCurrent: true }])
+    )
+    setMockSetting('issac_deleted_member_codes_v2', JSON.stringify(['STAFF-001', '25070278']))
+    setMockSetting('issac_deleted_account_ids', JSON.stringify([]))
+    setMockSetting(
+      'issac_members_cloud',
+      JSON.stringify([
+        {
+          ...INITIAL_MEMBERS[1],
+          member_code: '23070691',
+          avatar_url: 'data:image/jpeg;base64,' + 'A'.repeat(200),
+          current_score: 60,
+        },
+        {
+          ...INITIAL_MEMBERS[2],
+          member_code: '24310069',
+          avatar_url: '/thuy-nguyen-avatar.png',
+          current_score: 60,
+        },
+      ])
+    )
+    setMockSetting(
+      'issac_proposals_cloud',
+      JSON.stringify([
+        {
+          id: 'prop-master-bcn-1',
+          memberCode: '23070691',
+          memberName: 'Giang Lê Hiệp',
+          memberDept: 'Ban Chủ nhiệm',
+          isCore: true,
+          criterionCode: 'C06',
+          criterionName: 'Xuất sắc',
+          points: 3,
+          reason: 'Test master approval',
+          proposedBy: 'HR',
+          proposedByRole: 'hr',
+          status: 'pending_bcn',
+          periodId: 'month-2026-11',
+          updatedAt: 1000,
+        },
+      ])
+    )
+    setMockSetting('issac_custom_period_scores', JSON.stringify({}))
+    setMockSetting('issac_deleted_proposal_ids', JSON.stringify([]))
+
+    const res = await POST(
+      new Request('http://localhost/api/db/sync', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-issac-user-id': 'acc-master',
+          'x-issac-member-code': 'STAFF-001',
+          'x-issac-role': 'bcn',
+          'x-issac-dept': 'B04',
+        },
+        body: JSON.stringify({
+          action: 'approve_proposal',
+          proposalId: 'prop-master-bcn-1',
+          expectedPrevStatus: 'pending_bcn',
+        }),
+      })
+    )
+    expect(res.status).toBe(200)
+    const json = await res.json()
+    expect(json.success).toBe(true)
+    expect(json.events).toBeUndefined()
+    expect(json.activities).toBeUndefined()
+    expect(json.proposals.find((p: any) => p.id === 'prop-master-bcn-1')?.status).toBe('approved')
+    const memHiep = json.members.find((m: any) => m.member_code === '23070691')
+    expect(memHiep?.current_score).toBe(63)
+    expect(memHiep?._avatarOmitted).toBe(true)
+    expect(memHiep?.avatar_url).toBeUndefined()
+    const memNguyen = json.members.find((m: any) => m.member_code === '24310069')
+    expect(memNguyen?.avatar_url).toBe('/thuy-nguyen-avatar.png')
+  })
+
+  it('11. setSyncActorHeaders & getSyncActorHeaders persist and hydrate cleanly via localStorage fallback', () => {
+    const store = new Map<string, string>()
+    const prevWindow = (globalThis as any).window
+    const prevStorage = (globalThis as any).localStorage
+    ;(globalThis as any).window = {}
+    ;(globalThis as any).localStorage = {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => store.set(k, v),
+      removeItem: (k: string) => store.delete(k),
+    }
+    try {
+      setSyncActorHeaders({
+        id: 'acc-master',
+        name: 'Ban Chủ nhiệm',
+        role: 'bcn',
+        departmentCode: 'B04',
+        memberCode: 'STAFF-001',
+        isCore: true,
+      })
+      const direct = getSyncActorHeaders()
+      expect(direct['x-issac-user-id']).toBe('acc-master')
+      expect(direct['x-issac-role']).toBe('bcn')
+
+      setSyncActorHeaders(null)
+      expect(getSyncActorHeaders()).toEqual({})
+      expect(store.has('issac_sync_actor_headers_v1')).toBe(false)
+    } finally {
+      ;(globalThis as any).window = prevWindow
+      ;(globalThis as any).localStorage = prevStorage
+    }
   })
 })

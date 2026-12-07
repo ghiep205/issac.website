@@ -13,15 +13,21 @@ export interface SyncActorDescriptor {
   isCore?: boolean
 }
 
+const SYNC_ACTOR_STORAGE_KEY = 'issac_sync_actor_headers_v1'
 let currentSyncActorHeaders: Record<string, string> = {}
 
 /**
  * Cập nhật header định danh tài khoản hiện hành cho mọi request `/api/db/sync`
- * trên toàn ứng dụng mà không phụ thuộc React context lồng nhau.
+ * trên toàn ứng dụng và lưu snapshot để tránh race condition khi child effect chạy trước AuthContext.
  */
 export function setSyncActorHeaders(actor: SyncActorDescriptor | null | undefined): void {
   if (!actor || (!actor.id && !actor.role && !actor.memberCode)) {
     currentSyncActorHeaders = {}
+    if (typeof window !== 'undefined') {
+      try {
+        localStorage.removeItem(SYNC_ACTOR_STORAGE_KEY)
+      } catch {}
+    }
     return
   }
 
@@ -36,10 +42,30 @@ export function setSyncActorHeaders(actor: SyncActorDescriptor | null | undefine
     nextHeaders['x-issac-username'] = encodeURIComponent(String(actor.email || actor.name || ''))
   }
   currentSyncActorHeaders = nextHeaders
+  if (typeof window !== 'undefined') {
+    try {
+      localStorage.setItem(SYNC_ACTOR_STORAGE_KEY, JSON.stringify(nextHeaders))
+    } catch {}
+  }
 }
 
 export function getSyncActorHeaders(): Record<string, string> {
-  return { ...currentSyncActorHeaders }
+  if (Object.keys(currentSyncActorHeaders).length > 0) {
+    return { ...currentSyncActorHeaders }
+  }
+  if (typeof window !== 'undefined') {
+    try {
+      const raw = localStorage.getItem(SYNC_ACTOR_STORAGE_KEY)
+      if (raw) {
+        const parsed = JSON.parse(raw)
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          currentSyncActorHeaders = parsed as Record<string, string>
+          return { ...currentSyncActorHeaders }
+        }
+      }
+    } catch {}
+  }
+  return {}
 }
 
 const listeners = new Set<RealtimeSyncListener>()
@@ -80,7 +106,7 @@ function cleanupChannelReferenceOnly() {
 
 function scheduleReconnect() {
   if (typeof window === 'undefined' || reconnectTimer || listeners.size === 0) return
-  const delayMs = Math.min(8000, 1000 * Math.pow(2, reconnectAttempt))
+  const delayMs = Math.min(5000, 500 * Math.pow(2, reconnectAttempt))
   reconnectAttempt = Math.min(reconnectAttempt + 1, 3)
   reconnectTimer = setTimeout(() => {
     reconnectTimer = null
@@ -197,6 +223,33 @@ export function subscribeClubRealtime(listener: RealtimeSyncListener): () => voi
   return () => {
     listeners.delete(listener)
     teardownRealtimeChannelIfIdle()
+  }
+}
+
+/**
+ * Phát tín hiệu đồng bộ tức thời ngay sau khi DB xác nhận ghi thành công:
+ * vừa qua BroadcastChannel (0ms giữa các tab) vừa trực tiếp qua WebSocket Supabase Realtime sang mọi thiết bị khác.
+ */
+export function emitRealtimeSyncSignal(action?: string): void {
+  if (typeof window === 'undefined') return
+  if (typeof BroadcastChannel !== 'undefined') {
+    try {
+      const bc = new BroadcastChannel('issac_realtime_bus')
+      bc.postMessage({ type: 'SYNC_TRIGGER', action: action || 'sync' })
+      bc.close()
+    } catch {}
+  }
+  if (activeChannel && isSubscribedHealthy) {
+    try {
+      void activeChannel.send({
+        type: 'broadcast',
+        event: 'club_sync',
+        payload: {
+          action: action || 'sync',
+          ts: Date.now(),
+        },
+      })
+    } catch {}
   }
 }
 

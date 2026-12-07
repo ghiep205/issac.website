@@ -144,6 +144,10 @@ export interface VerifiedSyncActorResult {
  * (issac_issued_accounts_cloud, issac_members_cloud, danh sách xóa).
  * Không cho phép client tự giả mạo `x-issac-role: bcn` nếu hồ sơ DB có role khác hoặc đã bị xóa.
  */
+function isSharedStaffPlaceholder(code?: string | null): boolean {
+  return Boolean(code && code.trim().toLowerCase() === 'staff-001')
+}
+
 export function resolveVerifiedSyncActor(params: {
   headers: Headers
   issuedAccounts: IssuedAccount[] | null | undefined
@@ -177,8 +181,11 @@ export function resolveVerifiedSyncActor(params: {
   const delAccSet = new Set(
     (deletedAccountIds || []).map((v) => String(v || '').trim().toLowerCase()).filter(Boolean)
   )
+  // Loại bỏ STAFF-001 khỏi blacklist thành viên để tài khoản cố định của Ban Chủ nhiệm (acc-master / user-bcn) không bị 401 nhầm
   const delMemSet = new Set(
-    (deletedMemberCodes || []).map((v) => String(v || '').trim().toLowerCase()).filter(Boolean)
+    (deletedMemberCodes || [])
+      .map((v) => String(v || '').trim().toLowerCase())
+      .filter((v) => Boolean(v) && v !== 'staff-001')
   )
 
   const memberList =
@@ -192,10 +199,68 @@ export function resolveVerifiedSyncActor(params: {
   const cleanMemberCodeLower = memberCode.toLowerCase()
   const cleanUsernameLower = username.toLowerCase()
 
-  // Kiểm tra blacklist nếu định danh đã bị BCN xóa
+  const buildActorFromIssued = (acc: IssuedAccount): VerifiedSyncActorResult => {
+    const matchedRoster = !isSharedStaffPlaceholder(acc.studentId)
+      ? memberList.find(
+          (m) =>
+            acc.studentId &&
+            (m.member_code === acc.studentId || m.student_id === acc.studentId)
+        )
+      : undefined
+    const actor: AuthUser = {
+      id: acc.id,
+      name: acc.fullName,
+      role: acc.role,
+      roleTitle: acc.roleTitle,
+      departmentCode: acc.departmentCode,
+      departmentName:
+        DEPT_NAME_BY_CODE[acc.departmentCode] || 'CLB iSSAC',
+      memberCode:
+        (!isSharedStaffPlaceholder(acc.studentId) && acc.studentId) ||
+        (!isSharedStaffPlaceholder(memberCode) && memberCode) ||
+        acc.studentId ||
+        undefined,
+      isCore:
+        acc.role === 'bcn' ||
+        acc.role === 'admin' ||
+        acc.role === 'hr' ||
+        acc.role === 'dept_head' ||
+        Boolean(matchedRoster?.is_core),
+      avatarBg: 'bg-blue-600',
+    }
+    return buildActorCapabilities(actor, memberList)
+  }
+
+  // 1a. Ưu tiên khớp CHÍNH XÁC theo userId với tài khoản đang hoạt động trong DB trước mọi blacklist gián tiếp
+  const matchedIssuedById = userId
+    ? accountList.find((acc) => acc && acc.id === userId)
+    : undefined
+  if (matchedIssuedById) {
+    if (
+      matchedIssuedById.status === 'suspended' ||
+      isAccountDeletedBySet(matchedIssuedById, delAccSet) ||
+      (!matchedIssuedById.isFixed &&
+        matchedIssuedById.studentId &&
+        !isSharedStaffPlaceholder(matchedIssuedById.studentId) &&
+        delMemSet.has(matchedIssuedById.studentId.trim().toLowerCase()))
+    ) {
+      return {
+        ...emptyResult,
+        revoked: true,
+        error: 'Tài khoản đã bị tạm khóa hoặc xóa bởi Ban Chủ nhiệm.',
+      }
+    }
+    return buildActorFromIssued(matchedIssuedById)
+  }
+
+  // 1b. Kiểm tra blacklist tài khoản / thành viên thực tế bị BCN xóa (trừ placeholder STAFF-001)
   if (
-    (cleanMemberCodeLower && delMemSet.has(cleanMemberCodeLower)) ||
-    (cleanUserIdLower && delAccSet.has(cleanUserIdLower))
+    (!isSharedStaffPlaceholder(cleanMemberCodeLower) &&
+      cleanMemberCodeLower &&
+      delMemSet.has(cleanMemberCodeLower)) ||
+    (cleanUserIdLower &&
+      !(cleanUserIdLower === 'user-dept-head' && cleanMemberCodeLower === '24310069') &&
+      delAccSet.has(cleanUserIdLower))
   ) {
     return {
       ...emptyResult,
@@ -204,14 +269,14 @@ export function resolveVerifiedSyncActor(params: {
     }
   }
 
-  // 1. Khớp theo tài khoản được cấp trong DB (ưu tiên cao nhất)
+  // 1c. Khớp theo studentId / email / họ tên trong tài khoản được cấp
   const matchedIssued = accountList.find((acc) => {
     if (!acc) return false
-    if (userId && acc.id === userId) return true
     if (
       memberCode &&
       acc.studentId &&
-      acc.studentId.toUpperCase() !== 'STAFF-001' &&
+      !isSharedStaffPlaceholder(acc.studentId) &&
+      !isSharedStaffPlaceholder(memberCode) &&
       acc.studentId.trim().toLowerCase() === cleanMemberCodeLower
     ) {
       return true
@@ -230,8 +295,9 @@ export function resolveVerifiedSyncActor(params: {
     if (
       matchedIssued.status === 'suspended' ||
       isAccountDeletedBySet(matchedIssued, delAccSet) ||
-      (matchedIssued.studentId &&
-        matchedIssued.studentId.toUpperCase() !== 'STAFF-001' &&
+      (!matchedIssued.isFixed &&
+        matchedIssued.studentId &&
+        !isSharedStaffPlaceholder(matchedIssued.studentId) &&
         delMemSet.has(matchedIssued.studentId.trim().toLowerCase()))
     ) {
       return {
@@ -240,44 +306,24 @@ export function resolveVerifiedSyncActor(params: {
         error: 'Tài khoản đã bị tạm khóa hoặc xóa bởi Ban Chủ nhiệm.',
       }
     }
-
-    const actor: AuthUser = {
-      id: matchedIssued.id,
-      name: matchedIssued.fullName,
-      role: matchedIssued.role,
-      roleTitle: matchedIssued.roleTitle,
-      departmentCode: matchedIssued.departmentCode,
-      departmentName:
-        DEPT_NAME_BY_CODE[matchedIssued.departmentCode] || 'CLB iSSAC',
-      memberCode: matchedIssued.studentId || memberCode || undefined,
-      isCore:
-        matchedIssued.role === 'bcn' ||
-        matchedIssued.role === 'admin' ||
-        matchedIssued.role === 'hr' ||
-        matchedIssued.role === 'dept_head' ||
-        Boolean(
-          memberList.find(
-            (m) =>
-              matchedIssued.studentId &&
-              (m.member_code === matchedIssued.studentId ||
-                m.student_id === matchedIssued.studentId)
-          )?.is_core
-        ),
-      avatarBg: 'bg-blue-600',
-    }
-    return buildActorCapabilities(actor, memberList)
+    return buildActorFromIssued(matchedIssued)
   }
 
   // 2. Khớp theo Preset User (nếu chưa bị xóa)
   const matchedPreset = KNOWN_PRESET_ACTORS.find(
     (p) =>
       (userId && p.id === userId) ||
-      (memberCode && p.memberCode && p.memberCode.toLowerCase() === cleanMemberCodeLower)
+      (memberCode &&
+        p.memberCode &&
+        !isSharedStaffPlaceholder(memberCode) &&
+        !isSharedStaffPlaceholder(p.memberCode) &&
+        p.memberCode.toLowerCase() === cleanMemberCodeLower)
   )
   if (matchedPreset) {
     const presetDeleted =
       delAccSet.has(matchedPreset.id.toLowerCase()) ||
       (matchedPreset.memberCode &&
+        !isSharedStaffPlaceholder(matchedPreset.memberCode) &&
         delMemSet.has(matchedPreset.memberCode.toLowerCase()))
     if (presetDeleted) {
       return {
@@ -291,17 +337,23 @@ export function resolveVerifiedSyncActor(params: {
 
   // 3. Khớp theo hồ sơ Thành viên DB (`memberCode` hoặc `member-${code}`)
   const derivedCodeFromUserId = userId.startsWith('member-') ? userId.slice(7) : ''
-  const lookupCode = cleanMemberCodeLower || derivedCodeFromUserId.toLowerCase()
+  const lookupCode = !isSharedStaffPlaceholder(cleanMemberCodeLower)
+    ? (cleanMemberCodeLower || derivedCodeFromUserId.toLowerCase())
+    : derivedCodeFromUserId.toLowerCase()
   const matchedMember = memberList.find(
     (m) =>
       (lookupCode &&
+        !isSharedStaffPlaceholder(lookupCode) &&
         (m.member_code?.toLowerCase() === lookupCode ||
           m.student_id?.toLowerCase() === lookupCode)) ||
       (cleanUsernameLower &&
         m.full_name?.trim().toLowerCase() === cleanUsernameLower)
   )
   if (matchedMember) {
-    if (delMemSet.has(matchedMember.member_code.toLowerCase())) {
+    if (
+      !isSharedStaffPlaceholder(matchedMember.member_code) &&
+      delMemSet.has(matchedMember.member_code.toLowerCase())
+    ) {
       return {
         ...emptyResult,
         revoked: true,

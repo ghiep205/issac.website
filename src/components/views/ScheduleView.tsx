@@ -46,6 +46,7 @@ import {
 } from '@/lib/scheduleData'
 import { useAuth } from '@/lib/auth/AuthContext'
 import {
+  emitRealtimeSyncSignal,
   getSyncActorHeaders,
   reconcileTombstonesWithCloud,
   subscribeClubRealtime,
@@ -393,24 +394,19 @@ export function ScheduleView() {
         try {
           if (typeof window !== 'undefined') {
             window.dispatchEvent(new CustomEvent('issac_schedule_sync', { detail: payload }))
-            if (typeof BroadcastChannel !== 'undefined') {
-              try {
-                const bc = new BroadcastChannel('issac_realtime_bus')
-                bc.postMessage({ type: 'SYNC_TRIGGER' })
-                bc.close()
-              } catch {}
-            }
           }
           const bodyStr = JSON.stringify(payload)
-          await fetch('/api/db/sync', {
+          const res = await fetch('/api/db/sync', {
             method: 'POST',
-            keepalive: bodyStr.length < 56000,
             headers: {
               'Content-Type': 'application/json',
               ...getSyncActorHeaders(),
             },
             body: bodyStr,
           })
+          if (res.ok) {
+            emitRealtimeSyncSignal('schedule_sync')
+          }
         } catch (err) {
           console.warn('Lỗi đồng bộ lịch hoạt động lên cloud:', err)
         } finally {

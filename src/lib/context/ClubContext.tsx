@@ -2,6 +2,7 @@
 
 import React, { createContext, useContext, useState, useEffect, useRef } from 'react'
 import {
+  emitRealtimeSyncSignal,
   getSyncActorHeaders,
   parseFlexibleTimestampMs,
   reconcileTombstonesWithCloud,
@@ -796,7 +797,19 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
       if (savedOps) {
         const parsed = JSON.parse(savedOps)
         if (Array.isArray(parsed)) {
-          unsyncedOpsRef.current = parsed.filter((o: any) => o?.id && o?.payload)
+          const cutoff = Date.now() - 6 * 60 * 60 * 1000
+          const cleaned = parsed.filter(
+            (o: any) =>
+              o?.id &&
+              o?.payload &&
+              (!o.queuedAt || Number(o.queuedAt) >= cutoff) &&
+              o.payload.action !== 'approve_proposal' &&
+              o.payload.action !== 'reject_proposal'
+          )
+          unsyncedOpsRef.current = cleaned
+          if (cleaned.length !== parsed.length) {
+            persistUnsyncedOps(cleaned)
+          }
         }
       }
     } catch {}
@@ -1024,13 +1037,19 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
       const currentMembers = membersRef.current.filter((m) => !deletedCodes.has(m.member_code))
       const curMap = new Map(currentMembers.map((m) => [m.member_code, m]))
 
-      const merged = safeCloudMembers.map((cloudM: RosterMember) => {
+      const merged: RosterMember[] = safeCloudMembers.map((rawCloudM: RosterMember): RosterMember => {
+        const { _avatarOmitted, ...cloudM } = rawCloudM as RosterMember & { _avatarOmitted?: boolean }
         const cleanCloudM: RosterMember = {
           ...cloudM,
           avatar_url: sanitizeMemberAvatar(cloudM.avatar_url),
         }
         const localM = curMap.get(cleanCloudM.member_code)
-        if (!localM) return cleanCloudM
+        if (!localM) {
+          return {
+            ...cleanCloudM,
+            avatar_url: cleanCloudM.avatar_url || getMemberAvatarUrl(cleanCloudM) || undefined,
+          }
+        }
 
         const localTime = localM.updated_at ? new Date(localM.updated_at).getTime() : 0
         const cloudTime = cleanCloudM.updated_at ? new Date(cleanCloudM.updated_at).getTime() : 0
@@ -1180,8 +1199,12 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
     }
   }
 
+  const lastSyncFlushErrRef = useRef<string | null>(null)
+
   const postSyncPayload = async (payload: Record<string, any>): Promise<PostSyncOutcome> => {
     const bodyStr = JSON.stringify(payload)
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null
+    const timeoutId = controller ? setTimeout(() => controller.abort(), 15000) : null
     const fetchInit: RequestInit = {
       method: 'POST',
       cache: 'no-store',
@@ -1190,11 +1213,25 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
         ...getSyncActorHeaders(),
       },
       body: bodyStr,
+      ...(controller ? { signal: controller.signal } : {}),
     }
-    if (bodyStr.length < 56000) {
-      fetchInit.keepalive = true
+
+    let res: Response
+    try {
+      res = await fetch('/api/db/sync', fetchInit)
+    } catch (err: any) {
+      if (timeoutId) clearTimeout(timeoutId)
+      const isAbort = err?.name === 'AbortError'
+      return {
+        ok: false,
+        retryable: true,
+        errorMsg: isAbort
+          ? 'Kết nối máy chủ quá chậm (timeout 15s). Vui lòng thử lại.'
+          : 'Mất kết nối mạng khi đồng bộ dữ liệu lên Cloud. Hệ thống sẽ tự động thử lại.',
+      }
     }
-    const res = await fetch('/api/db/sync', fetchInit)
+    if (timeoutId) clearTimeout(timeoutId)
+
     const json = await res.json().catch(() => null)
 
     const isClientRejection =
@@ -1247,27 +1284,88 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
     return { ok: true, retryable: false, errorMsg: null, serverData: json }
   }
 
-  const flushPendingClubOps = async (): Promise<boolean> => {
+  const isAuthProtectedPayload = (payload: Record<string, any>): boolean => {
+    const act = String(payload?.action || '')
+    const protectedActions = new Set([
+      'approve_proposal',
+      'reject_proposal',
+      'create_proposal',
+      'update_proposal',
+      'delete_proposal',
+      'review_dispute',
+      'resolve_dispute',
+      'create_period',
+      'update_period',
+      'delete_period',
+      'toggle_lock_period',
+      'lock_period',
+      'unlock_period',
+      'reset_period_scores',
+      'add_member',
+      'delete_member',
+      'update_members',
+      'save_members',
+      'create_event',
+      'update_event',
+      'delete_event',
+      'update_event_attendees',
+    ])
+    if (protectedActions.has(act)) return true
+    return Boolean(
+      payload?.proposals !== undefined ||
+        payload?.members !== undefined ||
+        payload?.periods !== undefined ||
+        payload?.activePeriodId !== undefined ||
+        payload?.customRules !== undefined ||
+        payload?.customPeriodScores !== undefined
+    )
+  }
+
+  const flushPendingClubOps = async (targetOpId?: string): Promise<boolean> => {
     if (typeof window === 'undefined' || unsyncedOpsRef.current.length === 0) return true
     const pendingList = [...unsyncedOpsRef.current]
     const remaining: typeof pendingList = []
     let allTransientOk = true
     let latestErr: string | null = null
+    let succeededCount = 0
+    let lastSucceededAction: string | undefined
+    const hasActor = Object.keys(getSyncActorHeaders()).length > 0
 
     for (let i = 0; i < pendingList.length; i++) {
       const op = pendingList[i]
+      // Không gửi trước thao tác yêu cầu đăng nhập khi headers auth chưa sẵn sàng trong background poll
+      if (!targetOpId && !hasActor && isAuthProtectedPayload(op.payload)) {
+        remaining.push(op)
+        continue
+      }
       try {
         const outcome = await postSyncPayload(op.payload)
         opOutcomeMapRef.current.set(op.id, outcome)
         if (!outcome.ok) {
           latestErr = outcome.errorMsg
+          lastSyncFlushErrRef.current = outcome.errorMsg
           if (outcome.rejected || !outcome.retryable) {
-            // Bị server từ chối vĩnh viễn (401/403/409/400) -> hủy khỏi hàng đợi retry
+            // Bị server từ chối vĩnh viễn (401/403/404/409/400) -> hủy khỏi hàng đợi retry
+            continue
+          }
+          // Với duyệt/từ chối điểm DB-first, không lưu treo vào hàng đợi ngầm gây kẹt về sau
+          const opAction = String(op.payload?.action || '')
+          if (opAction === 'approve_proposal' || opAction === 'reject_proposal') {
+            allTransientOk = false
             continue
           }
           allTransientOk = false
-          remaining.push(...pendingList.slice(i))
+          remaining.push(op)
+          // Nếu đang có 1 thao tác trực tiếp mới hơn (`targetOpId`) cần thử lưu ngay, không để op cũ làm tắc nó
+          if (targetOpId && op.id !== targetOpId && !outcome.errorMsg?.includes('Mất kết nối mạng')) {
+            continue
+          }
+          remaining.push(...pendingList.slice(i + 1))
           break
+        }
+        succeededCount += 1
+        if (op.payload?.action) {
+          lastSucceededAction = String(op.payload.action)
         }
       } catch {
         const netOutcome: PostSyncOutcome = {
@@ -1278,6 +1376,7 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
         opOutcomeMapRef.current.set(op.id, netOutcome)
         allTransientOk = false
         latestErr = netOutcome.errorMsg
+        lastSyncFlushErrRef.current = netOutcome.errorMsg
         remaining.push(...pendingList.slice(i))
         break
       }
@@ -1286,12 +1385,37 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
     persistUnsyncedOps(remaining)
     if (allTransientOk && remaining.length === 0) {
       setCloudSyncError(latestErr)
+      if (succeededCount > 0) {
+        setLastCloudSyncAt(Date.now())
+        emitRealtimeSyncSignal(lastSucceededAction)
+      }
+    } else if (succeededCount > 0) {
       setLastCloudSyncAt(Date.now())
-      broadcastSync('SYNC_TRIGGER')
+      emitRealtimeSyncSignal(lastSucceededAction)
+      if (latestErr) setCloudSyncError(latestErr)
     } else if (latestErr) {
       setCloudSyncError(latestErr)
     }
     return allTransientOk && !latestErr
+  }
+
+  // Hàng đợi đồng bộ hóa tuần tự mọi flush/write (tránh race giữa polling GET và thao tác ghi POST)
+  const enqueueFlushPendingClubOps = (targetOpId?: string): Promise<boolean> => {
+    const run = syncWriteQueueRef.current.then(async () => {
+      return flushPendingClubOps(targetOpId)
+    })
+    const tail = run.then(
+      () => undefined,
+      () => undefined
+    )
+    syncWriteQueueRef.current = tail
+    pendingClubSyncRef.current = tail
+    void tail.finally(() => {
+      if (pendingClubSyncRef.current === tail) {
+        pendingClubSyncRef.current = null
+      }
+    })
+    return run
   }
 
   // Helper đồng bộ dữ liệu đa thiết bị qua Supabase Cloud API (trả về kết quả xác thực DB chi tiết)
@@ -1309,19 +1433,31 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
 
     const queuedWrite = syncWriteQueueRef.current.then(async (): Promise<PostSyncOutcome> => {
       setIsCloudSyncing(true)
+      lastSyncFlushErrRef.current = null
       try {
         lastClubMutationAtRef.current = Date.now()
-        await flushPendingClubOps()
+        await flushPendingClubOps(opId)
         lastClubMutationAtRef.current = Date.now()
         const recordedOutcome = opOutcomeMapRef.current.get(opId)
         opOutcomeMapRef.current.delete(opId)
-        return (
-          recordedOutcome || {
-            ok: false,
-            retryable: true,
-            errorMsg: 'Không nhận được xác nhận lưu dữ liệu từ Cơ sở dữ liệu.',
+        if (recordedOutcome) {
+          return recordedOutcome
+        }
+        // Dọn opId nếu vòng lặp đã bị break bởi lỗi mạng ở op trước đó
+        if (unsyncedOpsRef.current.some((o) => o.id === opId)) {
+          const isEphemeralDecision =
+            payload.action === 'approve_proposal' || payload.action === 'reject_proposal'
+          if (isEphemeralDecision) {
+            persistUnsyncedOps(unsyncedOpsRef.current.filter((o) => o.id !== opId))
           }
-        )
+        }
+        return {
+          ok: false,
+          retryable: true,
+          errorMsg:
+            lastSyncFlushErrRef.current ||
+            'Chưa thể kết nối Cơ sở dữ liệu để xác nhận thao tác. Vui lòng thử lại.',
+        }
       } catch (e) {
         opOutcomeMapRef.current.delete(opId)
         console.error('Cloud sync notice:', e)
@@ -1370,14 +1506,14 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
     return syncToCloudVerified(payload).then((outcome) => outcome.ok)
   }
 
-  // Đồng bộ đám mây Supabase (PC <-> Điện thoại) - Đợi POST & đẩy hàng đợi lỗi trước khi GET
+  // Đồng bộ đám mây Supabase (PC <-> Điện thoại) - Đợi POST & đẩy hàng đợi lỗi tuần tự trước khi GET
   const fetchCloudSync = async (): Promise<void> => {
     try {
       if (pendingClubSyncRef.current) {
         await pendingClubSyncRef.current
       }
       if (unsyncedOpsRef.current.length > 0) {
-        await flushPendingClubOps()
+        await enqueueFlushPendingClubOps()
       }
       const fetchStartedAt = Date.now()
       const res = await fetch(`/api/db/sync?_ts=${fetchStartedAt}`, {
@@ -1425,9 +1561,15 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
   // Polling định kỳ + Supabase Realtime + Tự động đồng bộ tức thì khi quay lại app / chuyển tài khoản
   useEffect(() => {
     let isFetching = false
+    let queuedForceRefresh = false
     let backoffUntil = 0
     const pollSync = async (forceResume = false) => {
-      if (isFetching) return
+      if (isFetching) {
+        if (forceResume) {
+          queuedForceRefresh = true
+        }
+        return
+      }
       if (!forceResume && typeof document !== 'undefined' && document.hidden) return
       if (forceResume) {
         backoffUntil = 0
@@ -1444,6 +1586,10 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
         }
       } finally {
         isFetching = false
+        if (queuedForceRefresh) {
+          queuedForceRefresh = false
+          void pollSync(true)
+        }
       }
     }
 
@@ -1459,7 +1605,7 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
       void pollSync(true)
     }
     const handleOnline = () => {
-      void pollSync(true).then(() => flushPendingClubOps())
+      void enqueueFlushPendingClubOps().then(() => pollSync(true))
     }
     const handlePageShow = () => {
       void pollSync(true)
@@ -2285,20 +2431,21 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
     if (outcome.ok) {
       return { success: true, message: 'Đã duyệt điểm và đồng bộ lên Cơ sở dữ liệu.' }
     }
+    // DB-First: Mọi thất bại (từ chối quyền/xung đột HOẶC lỗi mạng chưa ghi nhận DB) phải rollback giao diện về đúng DB
+    if (!outcome.serverData?.proposals) {
+      proposalsRef.current = prevProps
+      setProposals(prevProps)
+      membersRef.current = prevMembers
+      setMembers(prevMembers)
+      customPeriodScoresRef.current = prevScores
+      setCustomPeriodScores(prevScores)
+      try {
+        localStorage.setItem('issac_proposals_clean_v1', JSON.stringify(prevProps))
+        localStorage.setItem('issac_custom_period_scores', JSON.stringify(prevScores))
+        localStorage.setItem('issac_members_clean_v1', JSON.stringify(prevMembers))
+      } catch {}
+    }
     if (outcome.rejected) {
-      if (!outcome.serverData?.proposals) {
-        proposalsRef.current = prevProps
-        setProposals(prevProps)
-        membersRef.current = prevMembers
-        setMembers(prevMembers)
-        customPeriodScoresRef.current = prevScores
-        setCustomPeriodScores(prevScores)
-        try {
-          localStorage.setItem('issac_proposals_clean_v1', JSON.stringify(prevProps))
-          localStorage.setItem('issac_custom_period_scores', JSON.stringify(prevScores))
-          localStorage.setItem('issac_members_clean_v1', JSON.stringify(prevMembers))
-        } catch {}
-      }
       return {
         success: false,
         message: outcome.errorMsg || 'Không thể duyệt điểm do từ chối từ máy chủ.',
@@ -2306,10 +2453,9 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
     }
     return {
       success: false,
-      pendingSync: true,
       message:
         outcome.errorMsg ||
-        'Chưa thể ghi xác nhận duyệt lên Cơ sở dữ liệu (mất kết nối mạng). Hệ thống sẽ tự động thử lại khi có mạng.',
+        'Chưa thể ghi xác nhận duyệt lên Cơ sở dữ liệu. Vui lòng kiểm tra kết nối mạng và thử lại.',
     }
   }
 
@@ -2356,14 +2502,14 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
     if (outcome.ok) {
       return { success: true, message: 'Đã từ chối đề xuất và cập nhật Cơ sở dữ liệu.' }
     }
+    if (!outcome.serverData?.proposals) {
+      proposalsRef.current = prevProps
+      setProposals(prevProps)
+      try {
+        localStorage.setItem('issac_proposals_clean_v1', JSON.stringify(prevProps))
+      } catch {}
+    }
     if (outcome.rejected) {
-      if (!outcome.serverData?.proposals) {
-        proposalsRef.current = prevProps
-        setProposals(prevProps)
-        try {
-          localStorage.setItem('issac_proposals_clean_v1', JSON.stringify(prevProps))
-        } catch {}
-      }
       return {
         success: false,
         message: outcome.errorMsg || 'Máy chủ từ chối thao tác.',
@@ -2371,10 +2517,9 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
     }
     return {
       success: false,
-      pendingSync: true,
       message:
         outcome.errorMsg ||
-        'Chưa thể lưu trạng thái từ chối lên Cơ sở dữ liệu (mất kết nối mạng). Hệ thống sẽ tự động thử lại.',
+        'Chưa thể lưu trạng thái từ chối lên Cơ sở dữ liệu. Vui lòng kiểm tra mạng và thử lại.',
     }
   }
 

@@ -1,4 +1,4 @@
-import { connection, NextResponse } from 'next/server'
+import { after, connection, NextResponse } from 'next/server'
 import { createAdminClient, hasSupabaseConfig } from '@/lib/supabase/admin'
 import { parseFlexibleTimestampMs } from '@/lib/supabase/realtimeBus'
 import { formatVietnamDateTime, formatVietnamTime } from '@/lib/vietnamTime'
@@ -92,15 +92,39 @@ async function broadcastClubRealtimeEvent(action?: string): Promise<void> {
         action: action || 'sync',
         timestamp: new Date().toISOString(),
       },
-      { timeout: 2500 }
+      { timeout: 1200 }
     )
   } catch {
-    // Non-fatal fallback: client polling guarantees eventual consistency
+    // Non-fatal fallback: client WebSocket + polling guarantee delivery
   } finally {
     try {
       await supabase.removeChannel(channel)
     } catch {}
   }
+}
+
+function scheduleBroadcastClubRealtimeEvent(action?: string): Promise<void> | void {
+  if (isNextRequestConnectionSafe()) {
+    try {
+      after(() => broadcastClubRealtimeEvent(action))
+      return
+    } catch {
+      void broadcastClubRealtimeEvent(action)
+      return
+    }
+  }
+  return broadcastClubRealtimeEvent(action)
+}
+
+function compactMembersForNarrowPost(membersList: any[]): any[] {
+  if (!Array.isArray(membersList)) return membersList
+  return membersList.map((m: any) => {
+    if (m && typeof m.avatar_url === 'string' && m.avatar_url.startsWith('data:')) {
+      const { avatar_url: _omitted, ...rest } = m
+      return { ...rest, _avatarOmitted: true }
+    }
+    return m
+  })
 }
 
 function reconcileCloudMembersFromProposals(
@@ -944,6 +968,19 @@ export async function POST(request: Request) {
       return pObj?.status === 'locked' ? pObj : null
     }
 
+    const isLightAction = new Set([
+      'create_proposal',
+      'update_proposal',
+      'approve_proposal',
+      'reject_proposal',
+      'delete_proposal',
+      'create_dispute',
+      'review_dispute',
+      'resolve_dispute',
+    ]).has(String(action || ''))
+
+    const wasLoaded = (key: string) => key in batchVersions
+
     const buildConflictResponse = (conflict: CasConflictInfo) => {
       const apId = resolveEffectiveActivePeriodId()
       const latestDelMemSet = new Set(cachedDeletedMemberCodes || [])
@@ -963,13 +1000,15 @@ export async function POST(request: Request) {
           cloudSynced: false,
           error: conflict.error,
           message: conflict.error,
-          proposals: cachedProposals,
-          disputes: cachedDisputes,
+          ...(wasLoaded('issac_proposals_cloud') ? { proposals: cachedProposals } : {}),
+          ...(wasLoaded('issac_disputes_cloud') ? { disputes: cachedDisputes } : {}),
           periods: effectiveServerPeriods,
           activePeriodId: apId,
-          customPeriodScores: cachedPeriodScores,
-          members: reconciled,
-          deletedProposalIds: cachedDeletedProposalIds || [],
+          ...(wasLoaded('issac_custom_period_scores') ? { customPeriodScores: cachedPeriodScores } : {}),
+          members: isLightAction ? compactMembersForNarrowPost(reconciled) : reconciled,
+          ...(wasLoaded('issac_deleted_proposal_ids')
+            ? { deletedProposalIds: cachedDeletedProposalIds || [] }
+            : {}),
           serverTimestamp: serverNowMs,
         },
         { status: conflict.status || 409, headers: NO_STORE_HEADERS }
@@ -2287,7 +2326,7 @@ export async function POST(request: Request) {
 
     const allSavesOk = attemptedSaves > 0 ? succeededSaves === attemptedSaves : hasSupabaseConfig() && !dbErrorMsg
     if (allSavesOk && succeededSaves > 0) {
-      await broadcastClubRealtimeEvent(action)
+      await scheduleBroadcastClubRealtimeEvent(action)
     }
 
     const postActivePeriodId =
@@ -2310,32 +2349,67 @@ export async function POST(request: Request) {
     )
     cachedMembers = reconciledPostMembers
 
+    const responseMembers =
+      isLightAction && members === undefined
+        ? compactMembersForNarrowPost(reconciledPostMembers)
+        : reconciledPostMembers
+
     return NextResponse.json(
       {
         success: true,
-        events: cachedEvents,
-        activeEventId: cachedActiveEventId || '',
-        proposals: cachedProposals,
-        members: reconciledPostMembers,
-        disputes: cachedDisputes,
+        ...(wasLoaded('issac_events_cloud') || events !== undefined ? { events: cachedEvents } : {}),
+        ...(activeEventId !== undefined ? { activeEventId: cachedActiveEventId || '' } : {}),
+        ...(wasLoaded('issac_proposals_cloud') || proposals !== undefined || proposal !== undefined
+          ? { proposals: cachedProposals }
+          : {}),
+        members: responseMembers,
+        ...(wasLoaded('issac_disputes_cloud') || disputes !== undefined ? { disputes: cachedDisputes } : {}),
         periods: cachedPeriods,
         activePeriodId: postActivePeriodId,
-        customPeriodScores: cachedPeriodScores,
-        customRules: cachedCustomRules || [],
-        deletedProposalIds: cachedDeletedProposalIds || [],
-        deletedEventIds: cachedDeletedEventIds || [],
-        deletedPeriodIds: cachedDeletedPeriodIds || [],
-        accounts: cachedAccounts,
-        deletedAccountIds: cachedDeletedAccountIds || [],
-        deletedMemberCodes: cachedDeletedMemberCodes || [],
-        activities: cachedActivities,
-        deletedActivityIds: cachedDeletedActivityIds || [],
-        schedulePendingRequests: cachedSchedulePendingRequests || [],
-        surveyEvents: cachedSurveyEvents,
-        surveyFeedbacks: cachedSurveyFeedbacks || [],
-        deletedSurveyEventIds: cachedDeletedSurveyEventIds || [],
-        surveyCustomQuestions: cachedSurveyCustomQuestions || {},
-        bcnSurveyNotes: cachedBcnSurveyNotes || {},
+        ...(wasLoaded('issac_custom_period_scores') || customPeriodScores !== undefined || proposalsWereMutated
+          ? { customPeriodScores: cachedPeriodScores }
+          : {}),
+        ...(customRules !== undefined ? { customRules: cachedCustomRules || [] } : {}),
+        ...(wasLoaded('issac_deleted_proposal_ids') || deletedProposalIds !== undefined
+          ? { deletedProposalIds: cachedDeletedProposalIds || [] }
+          : {}),
+        ...(wasLoaded('issac_deleted_event_ids') || deletedEventIds !== undefined
+          ? { deletedEventIds: cachedDeletedEventIds || [] }
+          : {}),
+        ...(wasLoaded('issac_deleted_period_ids') || deletedPeriodIds !== undefined || periods !== undefined
+          ? { deletedPeriodIds: cachedDeletedPeriodIds || [] }
+          : {}),
+        ...(accounts !== undefined || account !== undefined || action === 'create_account' || action === 'update_account' || action === 'delete_account'
+          ? {
+              accounts: cachedAccounts,
+              deletedAccountIds: cachedDeletedAccountIds || [],
+            }
+          : {}),
+        ...(members !== undefined || action === 'add_member' || action === 'delete_member' || deletedMemberCodes !== undefined
+          ? { deletedMemberCodes: cachedDeletedMemberCodes || [] }
+          : {}),
+        ...(wasLoaded('issac_activities_cloud') || activities !== undefined ? { activities: cachedActivities } : {}),
+        ...(wasLoaded('issac_deleted_activity_ids') || deletedActivityIds !== undefined
+          ? { deletedActivityIds: cachedDeletedActivityIds || [] }
+          : {}),
+        ...(schedulePendingRequests !== undefined
+          ? { schedulePendingRequests: cachedSchedulePendingRequests || [] }
+          : {}),
+        ...(wasLoaded('issac_survey_events_cloud') || surveyEvents !== undefined
+          ? { surveyEvents: cachedSurveyEvents }
+          : {}),
+        ...(wasLoaded('issac_survey_feedbacks_cloud') || surveyFeedbacks !== undefined
+          ? { surveyFeedbacks: cachedSurveyFeedbacks || [] }
+          : {}),
+        ...(wasLoaded('issac_deleted_survey_event_ids') || deletedSurveyEventIds !== undefined
+          ? { deletedSurveyEventIds: cachedDeletedSurveyEventIds || [] }
+          : {}),
+        ...(wasLoaded('issac_survey_custom_questions_cloud') || surveyCustomQuestions !== undefined
+          ? { surveyCustomQuestions: cachedSurveyCustomQuestions || {} }
+          : {}),
+        ...(wasLoaded('issac_bcn_survey_notes_cloud') || bcnSurveyNotes !== undefined
+          ? { bcnSurveyNotes: cachedBcnSurveyNotes || {} }
+          : {}),
         serverTimestamp: serverNowMs,
         attemptedSaves,
         succeededSaves,

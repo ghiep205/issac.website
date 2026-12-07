@@ -1,7 +1,7 @@
 'use client'
 
 import React, { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react'
-import { subscribeClubRealtime, setSyncActorHeaders, getSyncActorHeaders } from '@/lib/supabase/realtimeBus'
+import { subscribeClubRealtime, setSyncActorHeaders, getSyncActorHeaders, emitRealtimeSyncSignal } from '@/lib/supabase/realtimeBus'
 import type { UserRole, DepartmentCode } from '@/types/database'
 import {
   isUserBCN,
@@ -437,13 +437,16 @@ export function isRecordEntityDeleted(
 
   const memCode = entity.memberCode || entity.member_code
   const stuId = entity.studentId || entity.student_id
+  const memCodeLower = memCode ? String(memCode).toLowerCase().trim() : ''
+  const stuIdLower = stuId ? String(stuId).toLowerCase().trim() : ''
   if (
-    (memCode &&
-      (deletedMemberCodes.has(String(memCode)) ||
-        deletedMemberCodes.has(String(memCode).toLowerCase().trim()))) ||
-    (stuId &&
-      (deletedMemberCodes.has(String(stuId)) ||
-        deletedMemberCodes.has(String(stuId).toLowerCase().trim())))
+    !entity.isFixed &&
+    ((memCode &&
+      memCodeLower !== 'staff-001' &&
+      (deletedMemberCodes.has(String(memCode)) || deletedMemberCodes.has(memCodeLower))) ||
+      (stuId &&
+        stuIdLower !== 'staff-001' &&
+        (deletedMemberCodes.has(String(stuId)) || deletedMemberCodes.has(stuIdLower))))
   ) {
     return true
   }
@@ -797,13 +800,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             }
           }
 
-          if (typeof BroadcastChannel !== 'undefined') {
-            try {
-              const bc = new BroadcastChannel('issac_realtime_bus')
-              bc.postMessage({ type: 'SYNC_TRIGGER' })
-              bc.close()
-            } catch {}
-          }
+          emitRealtimeSyncSignal('accounts_sync')
           return true
         })
         .catch((e) => {
@@ -1071,10 +1068,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                 current.memberCode &&
                 a.studentId.toLowerCase() === current.memberCode.toLowerCase())
           )
+          const currentMemLower = current.memberCode ? current.memberCode.toLowerCase().trim() : ''
           const isDeletedMember = Boolean(
-            current.memberCode &&
+            !matchedActiveIssued?.isFixed &&
+              current.memberCode &&
+              currentMemLower !== 'staff-001' &&
               (deletedMemberCodesRef.current.has(current.memberCode) ||
-                deletedMemberCodesRef.current.has(current.memberCode.toLowerCase().trim()))
+                deletedMemberCodesRef.current.has(currentMemLower))
           )
           const shouldForceLogout =
             isThangEntity(current) ||
@@ -1082,6 +1082,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             (!matchedActiveIssued && isEntityDeleted(current))
 
           if (shouldForceLogout) {
+            setSyncActorHeaders(null)
             try {
               localStorage.removeItem('issac_active_user')
             } catch {}
@@ -1096,6 +1097,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
           const matchedIssued = matchedActiveIssued
           if (matchedIssued?.status === 'suspended') {
+            setSyncActorHeaders(null)
             try {
               localStorage.removeItem('issac_active_user')
             } catch {}
@@ -1110,7 +1112,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
           const matchedMember = latestMembers.find(
             (m) =>
-              (current.memberCode && m.member_code === current.memberCode) ||
+              (!matchedIssued?.isFixed &&
+                current.memberCode &&
+                current.memberCode.toUpperCase() !== 'STAFF-001' &&
+                m.member_code === current.memberCode) ||
               (matchedIssued?.studentId &&
                 matchedIssued.studentId.toUpperCase() !== 'STAFF-001' &&
                 (m.student_id === matchedIssued.studentId || m.member_code === matchedIssued.studentId))
@@ -1119,6 +1124,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           if (matchedIssued && (!matchedMember || !matchedIssued.isFixed)) {
             const refreshed = resolveAuthUserSession({ issued: matchedIssued, member: matchedMember })
             if (
+              refreshed.id !== current.id ||
               refreshed.role !== current.role ||
               refreshed.roleTitle !== current.roleTitle ||
               refreshed.departmentCode !== current.departmentCode ||
@@ -1128,11 +1134,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               refreshed.memberCode !== current.memberCode ||
               refreshed.avatarUrl !== current.avatarUrl
             ) {
+              setSyncActorHeaders(refreshed)
+              try {
+                localStorage.setItem('issac_active_user', refreshed.id)
+              } catch {}
               return refreshed
             }
           } else if (!matchedIssued && matchedMember) {
             const refreshed = resolveAuthUserSession({ member: matchedMember })
             if (
+              refreshed.id !== current.id ||
               refreshed.role !== current.role ||
               refreshed.roleTitle !== current.roleTitle ||
               refreshed.departmentCode !== current.departmentCode ||
@@ -1141,6 +1152,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               refreshed.isCore !== current.isCore ||
               refreshed.avatarUrl !== current.avatarUrl
             ) {
+              setSyncActorHeaders(refreshed)
               return refreshed
             }
           }
@@ -1151,6 +1163,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           if (saved) {
             const presetMatch = PRESET_USERS.find((u) => u.id === saved && !isEntityDeleted(u))
             if (presetMatch) {
+              setSyncActorHeaders(presetMatch)
               return presetMatch
             }
             const cleanSaved = saved.trim().toLowerCase()
@@ -1171,7 +1184,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                   (m.student_id === foundCloudIssued.studentId || m.member_code === foundCloudIssued.studentId))
             )
             if (foundCloudIssued || foundCloudMem) {
-              return resolveAuthUserSession({ issued: foundCloudIssued, member: foundCloudMem })
+              const resolved = resolveAuthUserSession({ issued: foundCloudIssued, member: foundCloudMem })
+              setSyncActorHeaders(resolved)
+              return resolved
             }
           }
         }
@@ -1301,6 +1316,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         // 2. Check preset users (như user-bcn, user-hr, user-dept-head cho Lê Trần Thuỷ Nguyên...)
         const foundPreset = PRESET_USERS.find((u) => u.id === savedIdentifier && !isEntityDeleted(u))
         if (foundPreset) {
+          setSyncActorHeaders(foundPreset)
           setCurrentUser(foundPreset)
           setIsAuthChecked(true)
           resolvedLocally = true
@@ -1317,6 +1333,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           const foundMember = localRoster.find(
             (m) =>
               !deletedMemberCodesRef.current.has(m.member_code) &&
+              (!foundIssued?.isFixed) &&
               (m.member_code === savedIdentifier ||
                 m.student_id === savedIdentifier ||
                 (foundIssued?.studentId &&
@@ -1326,11 +1343,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           )
 
           if (foundIssued || foundMember) {
-            setCurrentUser(resolveAuthUserSession({ issued: foundIssued, member: foundMember }))
+            const resolved = resolveAuthUserSession({ issued: foundIssued, member: foundMember })
+            setSyncActorHeaders(resolved)
+            setCurrentUser(resolved)
             setIsAuthChecked(true)
             resolvedLocally = true
           } else if (isIdentityDeleted(savedIdentifier) && cleanSaved !== 'user-dept-head') {
             savedIdentifierWasDeleted = true
+            setSyncActorHeaders(null)
             try {
               localStorage.removeItem('issac_active_user')
             } catch {}
@@ -1348,6 +1368,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           setIsAuthChecked(true)
         })
       } else {
+        setSyncActorHeaders(null)
         setCurrentUser(null)
         setIsAuthChecked(true)
         fetchCloudAccounts()

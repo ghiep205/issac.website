@@ -47,6 +47,7 @@ import {
   isUserCoreBanNhanSu,
 } from '@/lib/auth/permissions'
 import { createClient as createSupabaseBrowserClient } from '@/lib/supabase/client'
+import { getSyncActorHeaders } from '@/lib/supabase/realtimeBus'
 import { useClub } from '@/lib/context/ClubContext'
 import {
   buildCampaignTrackingSummary,
@@ -92,6 +93,7 @@ export default function FinanceView() {
   const canManageFinance = isBCN
 
   const getFinanceAuthHeaders = (): Record<string, string> => ({
+    ...getSyncActorHeaders(),
     'x-issac-role': currentUser?.role || '',
     'x-issac-dept': currentUser?.departmentCode || '',
     'x-issac-core': String(Boolean(currentUser?.isCore || isCoreBanNhanSu)),

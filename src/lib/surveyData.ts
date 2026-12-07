@@ -2,7 +2,7 @@
 // iSSAC_Web - Survey Data & Cross-Evaluation Storage for BCN
 // ============================================================
 
-import { getSyncActorHeaders } from '@/lib/supabase/realtimeBus'
+import { emitRealtimeSyncSignal, getSyncActorHeaders } from '@/lib/supabase/realtimeBus'
 
 export interface SurveyFeedbackItem {
   id: string
@@ -280,13 +280,7 @@ export function syncSurveyToCloud(payload: Record<string, any>): void {
         if (!res.ok) return
         const data = await res.json().catch(() => null)
         if (data && data.cloudSynced === false) return
-        if (typeof BroadcastChannel !== 'undefined') {
-          try {
-            const bc = new BroadcastChannel('issac_realtime_bus')
-            bc.postMessage({ type: 'SYNC_TRIGGER' })
-            bc.close()
-          } catch {}
-        }
+        emitRealtimeSyncSignal('survey_sync')
       })
       .catch((e) => console.error('Survey cloud sync notice:', e))
       .finally(() => {
