@@ -14,6 +14,7 @@ import {
   Calendar,
   ClipboardCheck,
   Coins,
+  X,
 } from 'lucide-react'
 import { useAuth } from '@/lib/auth/AuthContext'
 import {
@@ -287,14 +288,14 @@ export function Sidebar({
   )
 
   // STATE 1: COLLAPSED
-  // Căn sát lề trái (left-0), dính mép màn hình cân đối (rounded-r-xl rounded-l-none border-l-0)
+  // Desktop (<sm ẩn vì đã có nút menu tích hợp trong Header để giải phóng toàn bộ bề rộng mobile)
   if (!isOpen) {
     return (
-      <div className="fixed left-0 top-[74px] z-30 select-none">
+      <div className="hidden sm:block fixed left-0 top-[74px] z-30 select-none">
         <button
           type="button"
           onClick={onToggle}
-          className="w-11 h-11 sm:w-10 sm:h-10 rounded-r-xl rounded-l-none bg-[#EFF6FF] dark:bg-slate-800 border border-l-0 border-blue-200/90 dark:border-slate-700 hover:bg-[#DBEAFE] dark:hover:bg-slate-700 hover:border-blue-300 dark:hover:border-slate-600 shadow-md hover:shadow-lg flex items-center justify-center cursor-pointer transition-all active:scale-95 group text-slate-600 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400"
+          className="w-10 h-10 rounded-r-xl rounded-l-none bg-[#EFF6FF] dark:bg-slate-800 border border-l-0 border-blue-200/90 dark:border-slate-700 hover:bg-[#DBEAFE] dark:hover:bg-slate-700 hover:border-blue-300 dark:hover:border-slate-600 shadow-md hover:shadow-lg flex items-center justify-center cursor-pointer transition-all active:scale-95 group text-slate-600 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400"
           title="Mở thanh điều hướng (Menu 9 chấm)"
         >
           <NineDotsIcon className="w-5 h-5 text-slate-600 dark:text-slate-300 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors" />
@@ -304,7 +305,6 @@ export function Sidebar({
   }
 
   // STATE 2: EXPANDED
-  // Cỡ chữ to như ảnh 1 (text-[14px]), khung tổng hơi hơi tròn (rounded-r-2xl), các phần tử bên trong bo tròn mềm mại (rounded-xl, rounded-full)
   return (
     <>
       {/* Click-outside backdrop to dismiss */}
@@ -314,28 +314,46 @@ export function Sidebar({
         aria-hidden="true"
       />
 
-      {/* Floating Menu Drawer: Flush against left edge (left-0), Fixed with 18px gap below Header (top-[74px]) */}
+      {/* Floating Menu Drawer */}
       <div
         ref={menuRef}
-        className="fixed left-0 top-[70px] sm:top-[74px] z-50 select-none animate-fadeIn max-h-[calc(100vh-80px)]"
+        className="fixed left-0 top-[calc(3.5rem+env(safe-area-inset-top))] sm:top-[74px] z-50 select-none animate-fadeIn max-h-[calc(100dvh-4rem-env(safe-area-inset-top))] sm:max-h-[calc(100dvh-80px)]"
       >
         <div className="relative">
-          {/* Launcher button attached to top-right of the menu drawer: rounded-xl */}
+          {/* Launcher button on desktop */}
           <button
             type="button"
             onClick={onToggle}
-            className="absolute -right-12 top-2 w-11 h-11 sm:w-10 sm:h-10 rounded-xl bg-[#EFF6FF] dark:bg-slate-800 border border-blue-200/90 dark:border-slate-700 hover:bg-[#DBEAFE] dark:hover:bg-slate-700 hover:border-blue-300 dark:hover:border-slate-600 shadow-md hover:shadow-lg flex items-center justify-center cursor-pointer transition-all active:scale-95 z-50 group text-slate-600 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400"
+            className="hidden sm:flex absolute -right-12 top-2 w-10 h-10 rounded-xl bg-[#EFF6FF] dark:bg-slate-800 border border-blue-200/90 dark:border-slate-700 hover:bg-[#DBEAFE] dark:hover:bg-slate-700 hover:border-blue-300 dark:hover:border-slate-600 shadow-md hover:shadow-lg items-center justify-center cursor-pointer transition-all active:scale-95 z-50 group text-slate-600 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400"
             title="Thu gọn thanh điều hướng (Menu 9 chấm)"
           >
-            <NineDotsIcon className="w-4.5 h-4.5 sm:w-5 sm:h-5 text-slate-600 dark:text-slate-300 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors" />
+            <NineDotsIcon className="w-5 h-5 text-slate-600 dark:text-slate-300 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors" />
           </button>
 
-          {/* Main Container: Khung tổng hơi hơi tròn xíu tổng thể vẫn vuông (rounded-r-2xl), shadow-2xl, border-r border-b */}
+          {/* Main Container */}
           <div
-            className="w-[260px] sm:w-72 rounded-r-2xl shadow-2xl overflow-y-auto max-h-[calc(100vh-85px)] border-r border-b border-black/15 transition-colors duration-200 flex flex-col justify-between"
+            className="w-[272px] max-w-[calc(100vw-24px)] sm:w-72 rounded-r-2xl shadow-2xl overflow-y-auto max-h-[calc(100dvh-4.5rem-env(safe-area-inset-top))] sm:max-h-[calc(100dvh-85px)] pb-[env(safe-area-inset-bottom)] border-r border-b border-black/15 transition-colors duration-200 flex flex-col justify-between"
             style={{ backgroundColor: currentTheme.headerBg }}
           >
-            {/* Navigation Items: Cỡ chữ chuẩn ảnh 1, các thẻ con bo tròn mềm mại */}
+            {/* Mobile drawer header close bar */}
+            <div className="sm:hidden flex items-center justify-between px-3.5 pt-2.5 pb-1">
+              <span className={`text-[11px] font-black uppercase tracking-wider ${currentTheme.headerText}`}>
+                Điều hướng nhanh
+              </span>
+              <button
+                type="button"
+                onClick={onToggle}
+                className={`w-9 h-9 rounded-lg flex items-center justify-center transition ${
+                  currentTheme.isLight
+                    ? 'text-slate-600 hover:bg-slate-100'
+                    : 'text-white/90 hover:bg-white/15'
+                }`}
+                aria-label="Đóng thanh điều hướng"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            {/* Navigation Items */}
             <div className="p-2.5 sm:p-3 space-y-3">
               {/* SECTION 1: QUẢN TRỊ & ĐIỂM SỐ */}
               <div>
@@ -360,7 +378,7 @@ export function Sidebar({
                           onSelectTab(item.id)
                           onToggle?.()
                         }}
-                        className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl transition-all duration-150 cursor-pointer text-left ${
+                        className={`w-full flex items-center justify-between px-3.5 py-2.5 min-h-[44px] rounded-xl transition-all duration-150 cursor-pointer text-left ${
                           isActive
                             ? 'bg-white shadow-xs font-bold'
                             : currentTheme.isLight
@@ -440,7 +458,7 @@ export function Sidebar({
                           onSelectTab(item.id)
                           onToggle?.()
                         }}
-                        className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl transition-all duration-150 cursor-pointer text-left ${
+                        className={`w-full flex items-center justify-between px-3.5 py-2.5 min-h-[44px] rounded-xl transition-all duration-150 cursor-pointer text-left ${
                           isActive
                             ? 'bg-white shadow-xs font-bold'
                             : currentTheme.isLight
@@ -487,8 +505,8 @@ export function Sidebar({
             </div>
 
             {/* BOTTOM THEME COLOR PALETTE */}
-            <div className="bg-white dark:bg-slate-900 py-2.5 px-4 shrink-0 border-t border-slate-200/80 dark:border-slate-800 shadow-2xs">
-              <div className="flex items-center justify-center gap-2.5 sm:gap-3">
+            <div className="bg-white dark:bg-slate-900 py-2 px-3 shrink-0 border-t border-slate-200/80 dark:border-slate-800 shadow-2xs">
+              <div className="flex items-center justify-center flex-wrap gap-1 sm:gap-1.5">
                 {SIDEBAR_THEMES.map((palette) => {
                   const isSelected = palette.id === themeId
                   return (
@@ -496,17 +514,21 @@ export function Sidebar({
                       key={palette.id}
                       type="button"
                       onClick={() => handleSelectTheme(palette.id)}
-                      className={`w-4.5 h-4.5 rounded-full transition-all duration-150 cursor-pointer shrink-0 ${
-                        palette.circleBorder || ''
-                      } ${
-                        isSelected
-                          ? 'ring-2 ring-blue-500 ring-offset-2 ring-offset-white dark:ring-offset-slate-900 shadow-xs scale-110'
-                          : 'hover:scale-115 hover:opacity-95 opacity-90'
-                      }`}
-                      style={{ backgroundColor: palette.circleBg }}
+                      className="w-9 h-9 flex items-center justify-center rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer shrink-0"
                       title={`Đổi màu: ${palette.name}`}
                       aria-label={`Chọn màu ${palette.name}`}
-                    />
+                    >
+                      <span
+                        className={`w-5 h-5 rounded-full transition-all duration-150 block ${
+                          palette.circleBorder || ''
+                        } ${
+                          isSelected
+                            ? 'ring-2 ring-blue-500 ring-offset-2 ring-offset-white dark:ring-offset-slate-900 shadow-xs scale-110'
+                            : 'opacity-90'
+                        }`}
+                        style={{ backgroundColor: palette.circleBg }}
+                      />
+                    </button>
                   )
                 })}
               </div>

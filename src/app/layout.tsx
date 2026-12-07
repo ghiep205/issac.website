@@ -18,6 +18,7 @@ export const viewport: Viewport = {
   initialScale: 1,
   maximumScale: 5,
   userScalable: true,
+  viewportFit: 'cover',
 }
 
 export const metadata: Metadata = {
@@ -40,7 +41,7 @@ export default function RootLayout({
   children: React.ReactNode
 }) {
   return (
-    <html lang="vi" suppressHydrationWarning className={`h-full scroll-smooth ${beVietnamPro.variable}`}>
+    <html lang="vi" suppressHydrationWarning className={`h-full scroll-smooth overflow-x-hidden ${beVietnamPro.variable}`}>
       <head>
         <script
           dangerouslySetInnerHTML={{
@@ -59,7 +60,7 @@ export default function RootLayout({
           }}
         />
       </head>
-      <body className={`min-h-full bg-[#E7ECF1] dark:bg-[#0B1120] text-[#1E293B] dark:text-[#F8FAFC] antialiased selection:bg-[#BFDBFE] selection:text-[#1E3A8A] transition-colors duration-200 ${beVietnamPro.className}`}>
+      <body className={`min-h-dvh overflow-x-hidden bg-[#E7ECF1] dark:bg-[#0B1120] text-[#1E293B] dark:text-[#F8FAFC] antialiased selection:bg-[#BFDBFE] selection:text-[#1E3A8A] transition-colors duration-200 ${beVietnamPro.className}`}>
         <ThemeProvider>
           <LanguageProvider>
             <AuthProvider>

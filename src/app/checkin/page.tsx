@@ -435,7 +435,7 @@ function CheckinContent() {
   )
 
   return (
-    <div className="min-h-screen bg-[#FAFBFC] dark:bg-[#0B1120] text-slate-800 dark:text-slate-100 antialiased flex flex-col transition-colors duration-200">
+    <div className="min-h-dvh bg-[#FAFBFC] dark:bg-[#0B1120] text-slate-800 dark:text-slate-100 antialiased flex flex-col transition-colors duration-200 pb-[max(1rem,env(safe-area-inset-bottom))]">
       {/* Top Header - Full Width spanning the top identical to Main Club App */}
       <Header
         searchTerm={lookupQuery}
@@ -451,34 +451,34 @@ function CheckinContent() {
       />
 
       {/* Sub-navbar with Breadcrumbs & Quick Link back to Admin */}
-      <div className="bg-white border-b border-slate-200/90 px-4 sm:px-8 lg:px-12 py-2.5 shadow-2xs">
+      <div className="bg-white dark:bg-[#111827] border-b border-slate-200/90 dark:border-slate-800 px-3 sm:px-8 lg:px-12 py-2.5 shadow-2xs">
         <div className="max-w-6xl mx-auto flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
           <div className="flex items-center gap-2 flex-wrap">
             <Link
               href="/"
-              className="text-slate-500 hover:text-[#0284C7] flex items-center gap-1 font-semibold transition"
+              className="text-slate-500 dark:text-slate-400 hover:text-[#0284C7] dark:hover:text-sky-400 flex items-center gap-1 font-semibold transition"
             >
               <Home className="w-3.5 h-3.5" />
               <span>Trang chủ</span>
             </Link>
-            <span className="text-slate-300">/</span>
-            <span className="font-bold text-[#061651]">Cổng Điểm Danh &amp; Đăng Ký Thành Viên CLB</span>
-            <span className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-sky-50 text-[#0284C7] border border-sky-200/80">
+            <span className="text-slate-300 dark:text-slate-700">/</span>
+            <span className="font-bold text-[#061651] dark:text-slate-100">Cổng Điểm Danh &amp; Đăng Ký Thành Viên CLB</span>
+            <span className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-sky-50 dark:bg-sky-950/60 text-[#0284C7] dark:text-sky-300 border border-sky-200/80 dark:border-sky-800">
               Tự phục vụ
             </span>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Link
               href="/login"
-              className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold text-[#0284C7] bg-sky-50 hover:bg-sky-100/80 border border-sky-200/80 shadow-2xs transition active:scale-95 cursor-pointer"
+              className="flex items-center justify-center gap-1.5 px-3.5 py-1.5 min-h-[36px] rounded-full text-xs font-bold text-[#0284C7] dark:text-sky-300 bg-sky-50 dark:bg-sky-950/60 hover:bg-sky-100/80 dark:hover:bg-sky-900/60 border border-sky-200/80 dark:border-sky-800 shadow-2xs transition active:scale-95 cursor-pointer"
             >
               <Lock className="w-3.5 h-3.5" />
               <span>Đăng Nhập BCN / HR</span>
             </Link>
             <Link
               href="/"
-              className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold text-slate-700 bg-slate-50 hover:bg-slate-100 border border-slate-200/90 shadow-2xs transition active:scale-95 cursor-pointer"
+              className="flex items-center justify-center gap-1.5 px-3.5 py-1.5 min-h-[36px] rounded-full text-xs font-bold text-slate-700 dark:text-slate-200 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-200/90 dark:border-slate-700 shadow-2xs transition active:scale-95 cursor-pointer"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
               <span>Vào Trang Quản Trị CLB</span>
@@ -487,9 +487,9 @@ function CheckinContent() {
         </div>
       </div>
 
-      <main className="flex-1 py-6 sm:py-8 px-4 sm:px-6 lg:px-8 max-w-6xl mx-auto w-full space-y-6">
+      <main className="flex-1 py-4 sm:py-8 px-3 sm:px-6 lg:px-8 max-w-6xl mx-auto w-full space-y-5 sm:space-y-6">
         {/* Banner giới thiệu cơ chế không cần tài khoản - Đồng bộ với DashboardView */}
-        <div className="relative rounded-3xl bg-gradient-to-r from-[#061651] via-[#0B2559] to-[#0284C7] p-6 sm:p-7 text-white shadow-xl shadow-[#0284C7]/10 border border-white/10">
+        <div className="relative rounded-3xl bg-gradient-to-r from-[#061651] via-[#0B2559] to-[#0284C7] p-4 sm:p-7 text-white shadow-xl shadow-[#0284C7]/10 border border-white/10">
           {/* Ambient background glow decoration */}
           <div className="absolute inset-0 overflow-hidden rounded-3xl pointer-events-none">
             <div className="absolute -right-16 -top-16 w-64 h-64 rounded-full bg-sky-400/20 blur-3xl" />
@@ -510,7 +510,7 @@ function CheckinContent() {
               </p>
             </div>
 
-            <div className="flex items-center gap-4 shrink-0">
+            <div className="flex flex-wrap items-center justify-between sm:justify-start gap-3 sm:gap-4 shrink-0">
               {/* Mascot Chibi hoạt động năng động có bubble tooltip tương tác */}
               <div
                 onClick={handleMascotClick}
@@ -529,18 +529,18 @@ function CheckinContent() {
 
                 {/* Bubble tooltip nằm ở trên mascot, co gọn trong khung mobile */}
                 <div
-                  className={`absolute bottom-full mb-3 right-0 sm:left-0 sm:right-auto w-max max-w-[220px] sm:max-w-[280px] px-3.5 py-2 rounded-2xl bg-white text-[#061651] text-xs font-bold shadow-xl z-40 transition-all duration-200 border border-slate-100 ${
+                  className={`absolute bottom-full mb-3 left-0 right-auto w-max max-w-[200px] sm:max-w-[280px] px-3.5 py-2 rounded-2xl bg-white text-[#061651] text-xs font-bold shadow-xl z-40 transition-all duration-200 border border-slate-100 ${
                     isMascotCheering || showMascotBubble
                       ? 'opacity-100 scale-100 pointer-events-auto'
                       : 'opacity-0 scale-95 pointer-events-none group-hover:opacity-100 group-hover:scale-100'
                   }`}
                 >
-                  <div className="absolute -bottom-1.5 left-14 w-3 h-3 bg-white rotate-45 border-r border-b border-slate-100" />
+                  <div className="absolute -bottom-1.5 left-6 sm:left-8 w-3 h-3 bg-white rotate-45 border-r border-b border-slate-100" />
                   <span className="block leading-tight text-center">{checkinMascotQuotes[mascotQuoteIdx]}</span>
                 </div>
               </div>
 
-              <div className="px-5 py-3.5 rounded-2xl bg-white/10 border border-white/20 backdrop-blur-md text-center shadow-inner">
+              <div className="px-4 sm:px-5 py-3 sm:py-3.5 flex-1 sm:flex-none rounded-2xl bg-white/10 border border-white/20 backdrop-blur-md text-center shadow-inner">
                 <div className="text-2xl font-black text-[#FFCD38]">
                   {members.length}
                 </div>
@@ -553,7 +553,7 @@ function CheckinContent() {
         </div>
 
         {/* Navigation Tabs chuẩn phong cách Pill Tabs đồng bộ dự án - Cân đối trải đều 3 cột */}
-        <div className="grid grid-cols-3 gap-2 sm:gap-3.5 w-full">
+        <div className="flex sm:grid sm:grid-cols-3 gap-2 sm:gap-3.5 w-full overflow-x-auto no-scrollbar pb-0.5">
           {[
             {
               id: 'register' as const,
@@ -587,7 +587,7 @@ function CheckinContent() {
                   setActiveTab(tab.id)
                   if (tab.id === 'live_checkin') setCheckinResult(null)
                 }}
-                className={`w-full py-2.5 sm:py-3.5 px-2 sm:px-4 rounded-full text-xs sm:text-sm font-bold transition-all whitespace-nowrap flex items-center justify-center gap-1.5 sm:gap-2.5 cursor-pointer shadow-2xs border ${
+                className={`min-w-[132px] sm:min-w-0 shrink-0 sm:shrink sm:w-full py-2.5 sm:py-3.5 px-3 sm:px-4 min-h-[42px] rounded-full text-xs sm:text-sm font-bold transition-all whitespace-nowrap flex items-center justify-center gap-1.5 sm:gap-2.5 cursor-pointer shadow-2xs border ${
                   isSelected
                     ? 'bg-[#0284C7] text-white border-[#0284C7] shadow-md shadow-[#0284C7]/20 font-bold'
                     : 'bg-slate-100/90 text-slate-700 border-slate-200/70 hover:bg-slate-200/80 font-medium'
@@ -640,7 +640,7 @@ function CheckinContent() {
         {/* ========================================================= */}
         {activeTab === 'register' && (
           <div className="space-y-6">
-            <div className="bg-white rounded-2xl p-6 sm:p-7 border border-slate-200/90 shadow-2xs space-y-5">
+            <div className="bg-white rounded-2xl p-4 sm:p-7 border border-slate-200/90 shadow-2xs space-y-5">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3.5 border-b border-slate-100">
                 <div className="flex items-center gap-3">
                   <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-[#0284C7] to-[#0369A1] text-white flex items-center justify-center font-bold shadow-xs shadow-[#0284C7]/25 shrink-0">
@@ -694,7 +694,7 @@ function CheckinContent() {
                     </button>
                   </div>
                 ) : (
-                  <div className="flex items-center gap-2 max-w-sm w-full">
+                  <div className="flex flex-col min-[420px]:flex-row items-stretch min-[420px]:items-center gap-2 max-w-sm w-full">
                     <input
                       id="reg-mssv-input-header"
                       type="text"
@@ -710,12 +710,12 @@ function CheckinContent() {
                         }
                       }}
                       placeholder="Nhập MSSV (VD: 24310069)..."
-                      className="w-full bg-slate-50/80 hover:bg-white focus:bg-white border border-slate-200/90 focus:border-[#0284C7] focus:ring-4 focus:ring-[#0284C7]/10 rounded-xl px-3.5 py-2 text-xs font-bold text-[#061651] placeholder:text-slate-400 placeholder:font-normal focus:outline-none transition shadow-2xs"
+                      className="w-full bg-slate-50/80 hover:bg-white focus:bg-white border border-slate-200/90 focus:border-[#0284C7] focus:ring-4 focus:ring-[#0284C7]/10 rounded-xl px-3.5 py-2.5 min-h-[42px] text-base sm:text-xs font-bold text-[#061651] placeholder:text-slate-400 placeholder:font-normal focus:outline-none transition shadow-2xs"
                     />
                     <button
                       type="button"
                       onClick={handleVerifyMssv}
-                      className="px-4 py-2 rounded-xl text-xs font-bold text-white bg-gradient-to-r from-[#0284C7] to-[#0369A1] hover:from-[#0369A1] hover:to-[#075985] transition shadow-xs active:scale-95 cursor-pointer whitespace-nowrap shrink-0"
+                      className="px-4 py-2.5 min-h-[42px] rounded-xl text-xs font-bold text-white bg-gradient-to-r from-[#0284C7] to-[#0369A1] hover:from-[#0369A1] hover:to-[#075985] transition shadow-xs active:scale-95 cursor-pointer whitespace-nowrap shrink-0 flex items-center justify-center"
                     >
                       Xác thực
                     </button>
@@ -764,7 +764,7 @@ function CheckinContent() {
                   return (
                     <div
                       key={evt.id}
-                      className={`p-5 sm:p-6 rounded-2xl border transition-all duration-200 space-y-4 shadow-2xs flex flex-col justify-between ${
+                      className={`p-4 sm:p-6 rounded-2xl border transition-all duration-200 space-y-4 shadow-2xs flex flex-col justify-between ${
                         isUserRegistered
                           ? 'bg-emerald-50/40 border-emerald-300 ring-1 ring-emerald-300/40'
                           : 'bg-white border-slate-200/90 hover:border-slate-300'
@@ -823,7 +823,7 @@ function CheckinContent() {
                         </div>
                       ) : (
                         /* Hành động Đăng ký nếu chưa tham gia */
-                        <div className="pt-3.5 border-t border-slate-100 flex items-center justify-between gap-2">
+                        <div className="pt-3.5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2.5">
                           <div className="text-xs text-slate-500">
                             Đã đăng ký: <strong>{registeredList.length}/{evt.maxAttendees || 50}</strong>
                           </div>
@@ -832,7 +832,7 @@ function CheckinContent() {
                             <button
                               type="button"
                               onClick={() => handleRegisterEvent(evt.id, verifiedRegMember.member_code)}
-                              className="px-4 py-2 rounded-xl text-xs font-bold text-white bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 shadow-2xs shadow-emerald-600/20 transition-all active:scale-95 cursor-pointer flex items-center gap-1.5"
+                              className="w-full min-[420px]:w-auto justify-center px-4 py-2 min-h-[40px] rounded-xl text-xs font-bold text-white bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 shadow-2xs shadow-emerald-600/20 transition-all active:scale-95 cursor-pointer flex items-center gap-1.5"
                             >
                               <UserPlus className="w-3.5 h-3.5" />
                               <span>Đăng ký tham gia ngay</span>
@@ -868,7 +868,7 @@ function CheckinContent() {
         {activeTab === 'live_checkin' && (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
             {/* Cột trái: Thông tin buổi sinh hoạt / Sự kiện đang chiếu */}
-            <div className="lg:col-span-5 bg-white rounded-2xl p-6 border border-slate-200/90 shadow-2xs space-y-5">
+            <div className="lg:col-span-5 bg-white rounded-2xl p-4 sm:p-6 border border-slate-200/90 shadow-2xs space-y-5">
               <div className="flex items-center justify-between pb-3.5 border-b border-slate-100">
                 <div className="flex items-center gap-2">
                   <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
@@ -892,7 +892,7 @@ function CheckinContent() {
                     suppressHydrationWarning
                     value={selectedEventId}
                     onChange={(e) => setSelectedEventId(e.target.value)}
-                    className="w-full bg-slate-50/70 border border-slate-200/90 rounded-xl px-3 py-2 text-xs font-bold text-slate-800 focus:bg-white focus:outline-none focus:border-[#0284C7] transition shadow-2xs cursor-pointer"
+                    className="w-full bg-slate-50/70 border border-slate-200/90 rounded-xl px-3 py-2.5 min-h-[42px] text-base sm:text-xs font-bold text-slate-800 focus:bg-white focus:outline-none focus:border-[#0284C7] transition shadow-2xs cursor-pointer"
                   >
                     {events.map((e) => (
                       <option key={e.id} value={e.id} suppressHydrationWarning>
@@ -943,7 +943,7 @@ function CheckinContent() {
                       </div>
                       <span className="text-xs font-black">Mức điểm cộng nhận được:</span>
                     </div>
-                    <p className="text-[11.5px] text-blue-900 leading-relaxed pl-8">
+                    <p className="text-[11.5px] text-blue-900 leading-relaxed pl-0 sm:pl-8">
                       Điểm danh đúng giờ được cộng <span className="inline-block px-1.5 py-0.5 rounded-md bg-white border border-sky-200 text-[#0284C7] font-black font-mono shadow-2xs">+{currentEvent.pointBonus || 1} điểm thi đua</span> trực tiếp vào hồ sơ tháng sau khi BCN chốt buổi.
                     </p>
                   </div>
@@ -956,7 +956,7 @@ function CheckinContent() {
                       </div>
                       <span className="text-xs font-black">Quy chế Chống Điểm Danh Hộ (Điều T01)</span>
                     </div>
-                    <p className="text-[11.5px] text-amber-900/90 leading-relaxed pl-8">
+                    <p className="text-[11.5px] text-amber-900/90 leading-relaxed pl-0 sm:pl-8">
                       Nghiêm cấm mọi hành vi điểm danh hộ hoặc nhờ điểm danh hộ. Hệ thống kích hoạt <strong>Khóa cứng thiết bị cá nhân (1 máy = 1 người)</strong> kết hợp <strong>xác thực 4 số cuối SĐT</strong>. Vi phạm sẽ bị trừ 10 điểm thi đua và xử lý kỷ luật trước toàn CLB.
                     </p>
                   </div>
@@ -1169,11 +1169,11 @@ function CheckinContent() {
                     </div>
 
                     {/* Switcher: Mã QR vs Nhập mã PIN (Style Pill Tabs) */}
-                    <div className="flex items-center gap-2 overflow-x-auto pb-0.5">
+                    <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
                       <button
                         type="button"
                         onClick={() => setCheckinMethod('qr_pass')}
-                        className={`px-4 py-2 rounded-full text-xs transition-all cursor-pointer whitespace-nowrap flex items-center justify-center gap-1.5 ${
+                        className={`px-4 py-2 min-h-[40px] rounded-full text-xs transition-all cursor-pointer whitespace-nowrap shrink-0 flex items-center justify-center gap-1.5 ${
                           checkinMethod === 'qr_pass'
                             ? 'bg-[#0284C7] text-white shadow-xs font-bold'
                             : 'bg-slate-100 text-slate-700 hover:bg-slate-200/80 font-medium'
@@ -1192,7 +1192,7 @@ function CheckinContent() {
                       <button
                         type="button"
                         onClick={() => setCheckinMethod('pin_form')}
-                        className={`px-4 py-2 rounded-full text-xs transition-all cursor-pointer whitespace-nowrap flex items-center justify-center gap-1.5 ${
+                        className={`px-4 py-2 min-h-[40px] rounded-full text-xs transition-all cursor-pointer whitespace-nowrap shrink-0 flex items-center justify-center gap-1.5 ${
                           checkinMethod === 'pin_form'
                             ? 'bg-[#0284C7] text-white shadow-xs font-bold'
                             : 'bg-slate-100 text-slate-700 hover:bg-slate-200/80 font-medium'
@@ -1297,7 +1297,7 @@ function CheckinContent() {
                             <label className="block text-xs font-bold text-slate-800 mb-1.5">
                               Nhập Mã sinh viên (MSSV) của bạn để lấy mã QR cá nhân: <span className="text-rose-500">*</span>
                             </label>
-                            <div className="flex items-center gap-2">
+                            <div className="flex flex-col min-[460px]:flex-row items-stretch min-[460px]:items-center gap-2">
                               <input
                                 id="checkin-qr-mssv-input"
                                 type="text"
@@ -1313,12 +1313,12 @@ function CheckinContent() {
                                   }
                                 }}
                                 placeholder="Nhập MSSV (VD: 24310069)..."
-                                className="w-full bg-white border border-slate-200/90 focus:border-[#0284C7] focus:ring-2 focus:ring-sky-100 rounded-xl px-4 py-2.5 text-xs font-bold text-slate-900 placeholder:text-slate-400 placeholder:font-normal focus:outline-none transition shadow-2xs"
+                                className="w-full bg-white border border-slate-200/90 focus:border-[#0284C7] focus:ring-2 focus:ring-sky-100 rounded-xl px-4 py-2.5 min-h-[42px] text-base sm:text-xs font-bold text-slate-900 placeholder:text-slate-400 placeholder:font-normal focus:outline-none transition shadow-2xs"
                               />
                               <button
                                 type="button"
                                 onClick={handleVerifyMssv}
-                                className="px-5 py-2.5 rounded-xl text-xs font-bold text-white bg-[#061651] hover:bg-[#0284C7] transition shadow-2xs active:scale-95 cursor-pointer whitespace-nowrap shrink-0"
+                                className="px-5 py-2.5 min-h-[42px] rounded-xl text-xs font-bold text-white bg-[#061651] hover:bg-[#0284C7] transition shadow-2xs active:scale-95 cursor-pointer whitespace-nowrap shrink-0 flex items-center justify-center"
                               >
                                 Xác thực &amp; Lấy vé QR
                               </button>
@@ -1414,7 +1414,7 @@ function CheckinContent() {
                             <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-sky-100 text-[#0284C7] text-[11px] font-black mr-1.5">1</span>
                             Nhập Mã sinh viên (MSSV) của bạn: <span className="text-rose-500">*</span>
                           </label>
-                          <div className="flex items-center gap-2">
+                          <div className="flex flex-col min-[420px]:flex-row items-stretch min-[420px]:items-center gap-2">
                             <input
                               id="checkin-pin-mssv-input"
                               type="text"
@@ -1430,12 +1430,12 @@ function CheckinContent() {
                                 }
                               }}
                               placeholder="Nhập MSSV (VD: 24310069)..."
-                              className="w-full bg-slate-50/80 hover:bg-white focus:bg-white border border-slate-200/90 focus:border-[#0284C7] focus:ring-2 focus:ring-sky-100 rounded-xl px-3.5 py-2.5 text-xs font-bold text-slate-900 placeholder:text-slate-400 placeholder:font-normal focus:outline-none transition shadow-2xs"
+                              className="w-full bg-slate-50/80 hover:bg-white focus:bg-white border border-slate-200/90 focus:border-[#0284C7] focus:ring-2 focus:ring-sky-100 rounded-xl px-3.5 py-2.5 min-h-[42px] text-base sm:text-xs font-bold text-slate-900 placeholder:text-slate-400 placeholder:font-normal focus:outline-none transition shadow-2xs"
                             />
                             <button
                               type="button"
                               onClick={handleVerifyMssv}
-                              className="px-4 py-2.5 rounded-xl text-xs font-bold text-white bg-[#061651] hover:bg-[#0284C7] transition shadow-2xs active:scale-95 cursor-pointer whitespace-nowrap shrink-0"
+                              className="px-4 py-2.5 min-h-[42px] rounded-xl text-xs font-bold text-white bg-[#061651] hover:bg-[#0284C7] transition shadow-2xs active:scale-95 cursor-pointer whitespace-nowrap shrink-0 flex items-center justify-center"
                             >
                               Xác thực
                             </button>
@@ -1486,7 +1486,7 @@ function CheckinContent() {
 
                       {/* Bước 3: Xác thực 4 số cuối Số điện thoại cá nhân (Chống điểm danh hộ) */}
                       <div className="p-4 rounded-2xl bg-slate-50/80 border border-slate-200/80 space-y-2.5 shadow-2xs">
-                        <div className="flex items-center justify-between">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
                           <label className="block text-xs font-bold text-slate-800">
                             <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-sky-100 text-[#0284C7] text-[11px] font-black mr-1.5">3</span>
                             Xác thực 4 số cuối Số điện thoại của bạn: <span className="text-rose-500">*</span>
@@ -1551,11 +1551,11 @@ function CheckinContent() {
 
         {/* Modal Xác Nhận Danh Tính Khi Nhập MSSV (Dùng chung cho cả Đăng ký và Điểm danh) */}
         {targetConfirmMember && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#061651]/60 backdrop-blur-xs animate-fadeIn">
-            <div className="bg-white rounded-3xl p-6 sm:p-7 max-w-md w-full max-h-[90vh] overflow-y-auto border border-slate-200 shadow-2xl relative space-y-4">
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-[#061651]/60 backdrop-blur-xs animate-fadeIn">
+            <div className="bg-white rounded-3xl p-4 sm:p-7 max-w-md w-full max-h-[92dvh] overflow-y-auto border border-slate-200 shadow-2xl relative space-y-4">
               {/* Header */}
-              <div className="flex items-start justify-between pb-3 border-b border-slate-100">
-                <div>
+              <div className="flex items-start justify-between gap-2 pb-3 border-b border-slate-100">
+                <div className="min-w-0">
                   <span className="text-[10px] font-black uppercase tracking-wider text-[#0284C7] bg-sky-50 border border-sky-200/60 px-2.5 py-0.5 rounded-md inline-block mb-1">
                     Xác thực thành viên CLB
                   </span>
@@ -1566,7 +1566,8 @@ function CheckinContent() {
                 <button
                   type="button"
                   onClick={() => setTargetConfirmMember(null)}
-                  className="w-8 h-8 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition flex items-center justify-center cursor-pointer"
+                  aria-label="Đóng"
+                  className="w-10 h-10 -mr-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition flex items-center justify-center cursor-pointer shrink-0"
                 >
                   <X className="w-5 h-5" />
                 </button>
@@ -1603,7 +1604,7 @@ function CheckinContent() {
                   </div>
                 </div>
 
-                <div className="pt-2 border-t border-slate-200/60 grid grid-cols-2 gap-2 text-xs">
+                <div className="pt-2 border-t border-slate-200/60 grid grid-cols-1 min-[380px]:grid-cols-2 gap-2 text-xs">
                   <div>
                     <span className="text-[10.5px] text-slate-400 font-medium block">Mã sinh viên (MSSV):</span>
                     <span className="font-extrabold text-slate-800">
@@ -1624,18 +1625,18 @@ function CheckinContent() {
               </p>
 
               {/* Nút hành động */}
-              <div className="flex items-center gap-2.5 pt-1">
+              <div className="flex flex-col-reverse min-[400px]:flex-row items-stretch min-[400px]:items-center gap-2.5 pt-1">
                 <button
                   type="button"
                   onClick={() => setTargetConfirmMember(null)}
-                  className="flex-1 py-2.5 rounded-xl border border-slate-200 text-slate-700 font-bold text-xs hover:bg-slate-50 transition cursor-pointer"
+                  className="flex-1 min-h-[44px] py-2.5 rounded-xl border border-slate-200 text-slate-700 font-bold text-xs hover:bg-slate-50 transition cursor-pointer"
                 >
                   Không phải tôi
                 </button>
                 <button
                   type="button"
                   onClick={() => handleConfirmIdentity(targetConfirmMember)}
-                  className="flex-1 py-2.5 rounded-xl bg-[#061651] hover:bg-[#0284C7] text-white font-bold text-xs shadow-md transition active:scale-95 cursor-pointer text-center"
+                  className="flex-1 min-h-[44px] py-2.5 rounded-xl bg-[#061651] hover:bg-[#0284C7] text-white font-bold text-xs shadow-md transition active:scale-95 cursor-pointer text-center"
                 >
                   Xác nhận là tôi
                 </button>
@@ -1646,11 +1647,11 @@ function CheckinContent() {
 
         {/* Modal Mở Khóa Chế Độ Kiosk Công Cộng (Dành riêng cho Ban Nhân Sự) */}
         {showKioskUnlockModal && (
-          <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-200">
-            <div className="bg-white rounded-2xl max-w-md w-full max-h-[90vh] overflow-y-auto p-6 border border-slate-200 shadow-2xl space-y-4">
-              <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-                <div className="flex items-center gap-2 text-[#061651]">
-                  <Key className="w-5 h-5 text-amber-600" />
+          <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 animate-in fade-in duration-200">
+            <div className="bg-white rounded-2xl max-w-md w-full max-h-[92dvh] overflow-y-auto p-4 sm:p-6 border border-slate-200 shadow-2xl space-y-4">
+              <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-100">
+                <div className="flex items-center gap-2 text-[#061651] min-w-0">
+                  <Key className="w-5 h-5 text-amber-600 shrink-0" />
                   <h3 className="text-base font-black">Mở Khóa Kiosk Lễ Tân</h3>
                 </div>
                 <button
@@ -1660,7 +1661,8 @@ function CheckinContent() {
                     setKioskError('')
                     setKioskSupervisorPin('')
                   }}
-                  className="text-slate-400 hover:text-slate-600 text-lg leading-none cursor-pointer"
+                  aria-label="Đóng"
+                  className="w-10 h-10 -mr-2 rounded-xl text-slate-400 hover:text-slate-600 hover:bg-slate-100 text-lg leading-none flex items-center justify-center cursor-pointer shrink-0 transition"
                 >
                   ✕
                 </button>
@@ -1688,14 +1690,14 @@ function CheckinContent() {
                     placeholder="Nhập mã giám sát (Ví dụ: issac2025)"
                     value={kioskSupervisorPin}
                     onChange={(e) => setKioskSupervisorPin(e.target.value)}
-                    className="w-full bg-slate-50 border border-slate-200/90 rounded-xl px-4 py-2.5 text-xs font-mono font-bold text-slate-800 focus:bg-white focus:outline-none focus:border-[#0284C7]"
+                    className="w-full bg-slate-50 border border-slate-200/90 rounded-xl px-4 py-2.5 min-h-[42px] text-base sm:text-xs font-mono font-bold text-slate-800 focus:bg-white focus:outline-none focus:border-[#0284C7]"
                   />
                   <span className="block text-[11px] text-slate-400 mt-1">
                     Mã mặc định hệ thống: <code>issac2025</code> hoặc <code>8888</code>
                   </span>
                 </div>
 
-                <div className="flex justify-end gap-2 pt-2">
+                <div className="flex flex-col-reverse sm:flex-row justify-end gap-2 pt-2">
                   <button
                     type="button"
                     onClick={() => {
@@ -1703,13 +1705,13 @@ function CheckinContent() {
                       setKioskError('')
                       setKioskSupervisorPin('')
                     }}
-                    className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100 transition cursor-pointer"
+                    className="w-full sm:w-auto min-h-[42px] px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100 transition cursor-pointer"
                   >
                     Hủy bỏ
                   </button>
                   <button
                     type="submit"
-                    className="px-5 py-2 rounded-xl text-xs font-bold bg-[#0284C7] text-white hover:bg-[#0369A1] transition shadow-xs cursor-pointer flex items-center gap-1.5"
+                    className="w-full sm:w-auto min-h-[42px] px-5 py-2 rounded-xl text-xs font-bold bg-[#0284C7] text-white hover:bg-[#0369A1] transition shadow-xs cursor-pointer flex items-center justify-center gap-1.5"
                   >
                     <Unlock className="w-3.5 h-3.5" />
                     <span>Xác Nhận Mở Kiosk</span>
@@ -1726,7 +1728,7 @@ function CheckinContent() {
         {/* ========================================================= */}
         {activeTab === 'lookup' && (
           <div className="space-y-6">
-            <div className="bg-white rounded-2xl p-6 sm:p-7 border border-slate-200/90 shadow-2xs space-y-5">
+            <div className="bg-white rounded-2xl p-4 sm:p-7 border border-slate-200/90 shadow-2xs space-y-5">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3.5 border-b border-slate-100">
                 <div className="flex items-center gap-3">
                   <div className="w-10 h-10 rounded-xl bg-sky-50 text-[#0284C7] flex items-center justify-center border border-sky-200/80 font-bold shadow-2xs">
@@ -1750,7 +1752,7 @@ function CheckinContent() {
                     placeholder="Tìm tên, MSSV, ban..."
                     value={lookupQuery}
                     onChange={(e) => setLookupQuery(e.target.value)}
-                    className="w-full bg-slate-50/80 hover:bg-white focus:bg-white border border-slate-200/90 rounded-full pl-9 pr-4 py-2 text-xs text-slate-800 focus:outline-none focus:border-[#0284C7] shadow-2xs transition"
+                    className="w-full bg-slate-50/80 hover:bg-white focus:bg-white border border-slate-200/90 rounded-full pl-9 pr-4 py-2.5 min-h-[42px] text-base sm:text-xs text-slate-800 focus:outline-none focus:border-[#0284C7] shadow-2xs transition"
                   />
                 </div>
               </div>
@@ -1981,12 +1983,12 @@ function CheckinContent() {
                 </div>
               ) : (
                 /* Form nhập MSSV tra cứu điểm khi chưa xác thực */
-                <div className="p-5 sm:p-6 rounded-2xl bg-gradient-to-br from-blue-50/80 via-white to-slate-50 border border-sky-200/80 shadow-2xs space-y-4 animate-in fade-in duration-200">
+                <div className="p-4 sm:p-6 rounded-2xl bg-gradient-to-br from-blue-50/80 via-white to-slate-50 border border-sky-200/80 shadow-2xs space-y-4 animate-in fade-in duration-200">
                   <div>
                     <label className="block text-xs font-bold text-slate-800 mb-1.5">
                       Nhập Mã sinh viên (MSSV) của bạn để tra cứu điểm thi đua: <span className="text-rose-500">*</span>
                     </label>
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-col min-[420px]:flex-row items-stretch min-[420px]:items-center gap-2">
                       <input
                         id="lookup-mssv-input"
                         type="text"
@@ -2002,12 +2004,12 @@ function CheckinContent() {
                           }
                         }}
                         placeholder="Nhập MSSV (VD: 24310069)..."
-                        className="w-full bg-white border border-slate-200/90 focus:border-[#0284C7] focus:ring-2 focus:ring-sky-100 rounded-xl px-4 py-2.5 text-xs font-bold text-slate-900 placeholder:text-slate-400 placeholder:font-normal focus:outline-none transition shadow-2xs"
+                        className="w-full bg-white border border-slate-200/90 focus:border-[#0284C7] focus:ring-2 focus:ring-sky-100 rounded-xl px-4 py-2.5 min-h-[42px] text-base sm:text-xs font-bold text-slate-900 placeholder:text-slate-400 placeholder:font-normal focus:outline-none transition shadow-2xs"
                       />
                       <button
                         type="button"
                         onClick={handleVerifyMssv}
-                        className="px-5 py-2.5 rounded-xl text-xs font-bold text-white bg-[#061651] hover:bg-[#0284C7] transition shadow-2xs active:scale-95 cursor-pointer whitespace-nowrap shrink-0"
+                        className="px-5 py-2.5 min-h-[42px] rounded-xl text-xs font-bold text-white bg-[#061651] hover:bg-[#0284C7] transition shadow-2xs active:scale-95 cursor-pointer whitespace-nowrap shrink-0 flex items-center justify-center"
                       >
                         Tra cứu điểm
                       </button>

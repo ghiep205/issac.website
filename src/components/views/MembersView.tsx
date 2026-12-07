@@ -263,9 +263,9 @@ export function MembersView({ onSelectMember, searchQuery: initialSearch = '' }:
     <div className="space-y-6">
       {/* 1. Header trang chuẩn nhận diện dự án CLB (Khớp 100% typography & action buttons như ảnh mẫu) */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-1">
-        <div className="flex items-center gap-3.5 sm:gap-4">
-          <div>
-            <h1 className="text-2xl sm:text-[28px] font-extrabold text-[#061651] tracking-tight leading-tight">
+        <div className="flex items-center gap-3.5 sm:gap-4 min-w-0 flex-1">
+          <div className="min-w-0 flex-1">
+            <h1 className="text-xl sm:text-[28px] font-extrabold text-[#061651] dark:text-white tracking-tight leading-tight">
               {language === 'vi' ? 'Danh sách hồ sơ thành viên iSSAC' : 'iSSAC Member Roster & Profiles'}
             </h1>
             <p className="text-xs sm:text-[13px] text-[#64748B] mt-1 font-normal">
@@ -309,7 +309,7 @@ export function MembersView({ onSelectMember, searchQuery: initialSearch = '' }:
         </div>
 
         {/* Thanh công cụ hành động phía trên */}
-        <div className="flex items-center gap-2.5 flex-shrink-0 self-start md:self-center">
+        <div className="flex items-center flex-wrap gap-2 sm:gap-2.5 flex-shrink-0 self-start md:self-center">
           {/* Nút Xuất file CSV */}
           <button
             type="button"
@@ -336,8 +336,8 @@ export function MembersView({ onSelectMember, searchQuery: initialSearch = '' }:
         </div>
       </div>
 
-      {/* 2. Bốn Thẻ Chỉ Số KPI (Bo Góc Gọn Hài Hòa, Nền Pastel Nhạt, Khớp 100% Dashboard & Ảnh mẫu) */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+      {/* 2. Bốn Thẻ Chỉ Số KPI */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4">
         {/* Card 1: Tổng số thành viên */}
         <div
           onClick={() => {
@@ -345,18 +345,18 @@ export function MembersView({ onSelectMember, searchQuery: initialSearch = '' }:
             setFilterDiscipline('all')
             setCurrentPage(1)
           }}
-          className="p-4 sm:p-5 rounded-2xl bg-[#F0F9FF] flex items-center justify-between cursor-pointer transition-all duration-200 shadow-[0_2px_8px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.04)] hover:shadow-[0_4px_14px_rgba(0,0,0,0.1)] hover:-translate-y-0.5"
+          className="h-full p-3 sm:p-5 rounded-2xl bg-[#F0F9FF] dark:bg-sky-950/35 flex items-center justify-between gap-2 cursor-pointer transition-all duration-200 shadow-[0_2px_8px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.04)] hover:shadow-[0_4px_14px_rgba(0,0,0,0.1)] sm:hover:-translate-y-0.5"
         >
-          <div className="space-y-1">
-            <span className="text-xs sm:text-[13px] font-medium text-slate-600 block">
+          <div className="space-y-0.5 sm:space-y-1 min-w-0 flex-1">
+            <span className="text-[11px] sm:text-[13px] font-medium text-slate-600 dark:text-slate-300 block leading-snug">
               {language === 'vi' ? 'Tổng số thành viên' : 'Total Members'}
             </span>
-            <span className="text-2xl sm:text-[28px] font-black text-[#0284C7] block tracking-tight leading-none py-0.5">
+            <span className="text-xl sm:text-[28px] font-black text-[#0284C7] dark:text-sky-400 block tracking-tight leading-none py-0.5">
               {totalCount}
             </span>
           </div>
-          <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-full border border-sky-300/70 bg-white/70 flex items-center justify-center text-[#0284C7] shrink-0">
-            <Users className="w-4.5 h-4.5 stroke-[1.75]" />
+          <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-full border border-sky-300/70 bg-white/70 dark:bg-slate-800/80 flex items-center justify-center text-[#0284C7] shrink-0">
+            <Users className="w-4 h-4 sm:w-4.5 sm:h-4.5 stroke-[1.75]" />
           </div>
         </div>
 
@@ -366,18 +366,18 @@ export function MembersView({ onSelectMember, searchQuery: initialSearch = '' }:
             setFilterDiscipline(filterDiscipline === 'core_only' ? 'all' : 'core_only')
             setCurrentPage(1)
           }}
-          className="p-4 sm:p-5 rounded-2xl bg-[#FFFBEB] flex items-center justify-between cursor-pointer transition-all duration-200 shadow-[0_2px_8px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.04)] hover:shadow-[0_4px_14px_rgba(0,0,0,0.1)] hover:-translate-y-0.5"
+          className="h-full p-3 sm:p-5 rounded-2xl bg-[#FFFBEB] dark:bg-amber-950/35 flex items-center justify-between gap-2 cursor-pointer transition-all duration-200 shadow-[0_2px_8px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.04)] hover:shadow-[0_4px_14px_rgba(0,0,0,0.1)] sm:hover:-translate-y-0.5"
         >
-          <div className="space-y-1">
-            <span className="text-xs sm:text-[13px] font-medium text-slate-600 block">
+          <div className="space-y-0.5 sm:space-y-1 min-w-0 flex-1">
+            <span className="text-[11px] sm:text-[13px] font-medium text-slate-600 dark:text-slate-300 block leading-snug">
               {language === 'vi' ? 'Core Team nòng cốt' : 'Core Team Members'}
             </span>
-            <span className="text-2xl sm:text-[28px] font-black text-[#D97706] block tracking-tight leading-none py-0.5">
+            <span className="text-xl sm:text-[28px] font-black text-[#D97706] dark:text-amber-400 block tracking-tight leading-none py-0.5">
               {coreCount}
             </span>
           </div>
-          <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-full border border-amber-300/70 bg-white/70 flex items-center justify-center text-[#D97706] shrink-0">
-            <Crown className="w-4.5 h-4.5 stroke-[1.75]" />
+          <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-full border border-amber-300/70 bg-white/70 dark:bg-slate-800/80 flex items-center justify-center text-[#D97706] shrink-0">
+            <Crown className="w-4 h-4 sm:w-4.5 sm:h-4.5 stroke-[1.75]" />
           </div>
         </div>
 
@@ -387,18 +387,18 @@ export function MembersView({ onSelectMember, searchQuery: initialSearch = '' }:
             setFilterDiscipline(filterDiscipline === 'high_score' ? 'all' : 'high_score')
             setCurrentPage(1)
           }}
-          className="p-4 sm:p-5 rounded-2xl bg-[#F0FDF4] flex items-center justify-between cursor-pointer transition-all duration-200 shadow-[0_2px_8px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.04)] hover:shadow-[0_4px_14px_rgba(0,0,0,0.1)] hover:-translate-y-0.5"
+          className="h-full p-3 sm:p-5 rounded-2xl bg-[#F0FDF4] dark:bg-emerald-950/35 flex items-center justify-between gap-2 cursor-pointer transition-all duration-200 shadow-[0_2px_8px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.04)] hover:shadow-[0_4px_14px_rgba(0,0,0,0.1)] sm:hover:-translate-y-0.5"
         >
-          <div className="space-y-1">
-            <span className="text-xs sm:text-[13px] font-medium text-slate-600 block">
+          <div className="space-y-0.5 sm:space-y-1 min-w-0 flex-1">
+            <span className="text-[11px] sm:text-[13px] font-medium text-slate-600 dark:text-slate-300 block leading-snug">
               {language === 'vi' ? 'Điểm rèn luyện TB' : 'Avg Activity Score'}
             </span>
-            <span className="text-2xl sm:text-[28px] font-black text-[#16A34A] block tracking-tight leading-none py-0.5">
+            <span className="text-xl sm:text-[28px] font-black text-[#16A34A] dark:text-emerald-400 block tracking-tight leading-none py-0.5">
               {avgScore}{language === 'vi' ? 'đ' : ' pts'}
             </span>
           </div>
-          <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-full border border-emerald-300/70 bg-white/70 flex items-center justify-center text-[#16A34A] shrink-0">
-            <Award className="w-4.5 h-4.5 stroke-[1.75]" />
+          <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-full border border-emerald-300/70 bg-white/70 dark:bg-slate-800/80 flex items-center justify-center text-[#16A34A] shrink-0">
+            <Award className="w-4 h-4 sm:w-4.5 sm:h-4.5 stroke-[1.75]" />
           </div>
         </div>
 
@@ -408,27 +408,27 @@ export function MembersView({ onSelectMember, searchQuery: initialSearch = '' }:
             setFilterDiscipline(filterDiscipline === 'warning_t02' ? 'all' : 'warning_t02')
             setCurrentPage(1)
           }}
-          className="p-4 sm:p-5 rounded-2xl bg-[#FAF5FF] flex items-center justify-between cursor-pointer transition-all duration-200 shadow-[0_2px_8px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.04)] hover:shadow-[0_4px_14px_rgba(0,0,0,0.1)] hover:-translate-y-0.5"
+          className="h-full p-3 sm:p-5 rounded-2xl bg-[#FAF5FF] dark:bg-purple-950/35 flex items-center justify-between gap-2 cursor-pointer transition-all duration-200 shadow-[0_2px_8px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.04)] hover:shadow-[0_4px_14px_rgba(0,0,0,0.1)] sm:hover:-translate-y-0.5"
         >
-          <div className="space-y-1">
-            <span className="text-xs sm:text-[13px] font-medium text-slate-600 block">
+          <div className="space-y-0.5 sm:space-y-1 min-w-0 flex-1">
+            <span className="text-[11px] sm:text-[13px] font-medium text-slate-600 dark:text-slate-300 block leading-snug">
               {language === 'vi' ? 'Cảnh báo kỷ luật T02' : 'Disciplinary Warnings T02'}
             </span>
-            <span className="text-2xl sm:text-[28px] font-black text-[#9333EA] block tracking-tight leading-none py-0.5">
+            <span className="text-xl sm:text-[28px] font-black text-[#9333EA] dark:text-purple-400 block tracking-tight leading-none py-0.5">
               {warningT02Count}
             </span>
           </div>
-          <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-full border border-purple-300/70 bg-white/70 flex items-center justify-center text-[#9333EA] shrink-0">
-            <ShieldAlert className="w-4.5 h-4.5 stroke-[1.75]" />
+          <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-full border border-purple-300/70 bg-white/70 dark:bg-slate-800/80 flex items-center justify-center text-[#9333EA] shrink-0">
+            <ShieldAlert className="w-4 h-4 sm:w-4.5 sm:h-4.5 stroke-[1.75]" />
           </div>
         </div>
       </div>
 
-      {/* 3. KHỐI CONTAINER TRẮNG LIỀN MẠCH: Subtabs Ban + Thanh lọc + Bảng dữ liệu (Khớp 100% Ảnh 1) */}
-      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-[0_2px_12px_rgba(0,0,0,0.04)] p-4 sm:p-5 space-y-4">
-        {/* Hàng 1: Subtabs theo Ban (Dạng Pill bo tròn mềm mại) + Chỉ số Hiển thị */}
+      {/* 3. KHỐI CONTAINER TRẮNG LIỀN MẠCH */}
+      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-[0_2px_12px_rgba(0,0,0,0.04)] p-3.5 sm:p-5 space-y-4">
+        {/* Hàng 1: Subtabs theo Ban */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto max-w-full pb-1 sm:pb-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar max-w-full pb-1 sm:pb-0">
             {[
               { id: 'all', label: language === 'vi' ? 'Tất cả ban' : 'All Departments', count: totalCount },
               { id: 'bcn', label: language === 'vi' ? 'Ban Chủ nhiệm' : 'Exec Board', count: bcnCount },
@@ -445,7 +445,7 @@ export function MembersView({ onSelectMember, searchQuery: initialSearch = '' }:
                     setSelectedDept(tab.id)
                     setCurrentPage(1)
                   }}
-                  className={`px-3 sm:px-3.5 py-1.5 rounded-full text-xs transition-all whitespace-nowrap flex items-center gap-1.5 flex-shrink-0 cursor-pointer ${
+                  className={`px-3 sm:px-3.5 py-2 min-h-[38px] rounded-full text-xs transition-all whitespace-nowrap flex items-center gap-1.5 flex-shrink-0 cursor-pointer ${
                     isSelected
                       ? 'bg-[#0284C7] text-white font-bold shadow-xs'
                       : 'bg-slate-100 text-slate-700 hover:bg-slate-200/80 font-medium'
@@ -484,7 +484,7 @@ export function MembersView({ onSelectMember, searchQuery: initialSearch = '' }:
                 setSearchQuery(e.target.value)
                 setCurrentPage(1)
               }}
-              className="w-full pl-9 pr-8 py-2 bg-white border border-slate-200 rounded-full text-xs font-medium text-slate-900 placeholder-slate-400 focus:outline-none focus:border-[#0284C7] focus:ring-1 focus:ring-[#0284C7]/20 transition shadow-2xs"
+              className="w-full pl-9 pr-8 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-full text-base sm:text-xs font-medium text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:border-[#0284C7] focus:ring-1 focus:ring-[#0284C7]/20 transition shadow-2xs"
             />
             {searchQuery && (
               <button
@@ -497,8 +497,8 @@ export function MembersView({ onSelectMember, searchQuery: initialSearch = '' }:
           </div>
 
           {/* Chip filter */}
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 lg:pb-0 text-xs">
-            <span className="text-slate-500 font-bold text-[11px] whitespace-nowrap flex items-center gap-1 pr-1">
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1 lg:pb-0 text-xs max-w-full">
+            <span className="text-slate-500 font-bold text-[11px] whitespace-nowrap flex items-center gap-1 pr-1 shrink-0">
               <Filter className="w-3.5 h-3.5 text-slate-400" />
               <span>{language === 'vi' ? 'Tiêu chí:' : 'Criteria:'}</span>
             </span>
@@ -518,10 +518,10 @@ export function MembersView({ onSelectMember, searchQuery: initialSearch = '' }:
                     setFilterDiscipline(chip.id)
                     setCurrentPage(1)
                   }}
-                  className={`px-3 py-1.5 rounded-lg text-xs whitespace-nowrap transition-all inline-flex items-center gap-1.5 cursor-pointer shadow-2xs ${
+                  className={`px-3 py-2 min-h-[38px] rounded-lg text-xs whitespace-nowrap transition-all inline-flex items-center gap-1.5 cursor-pointer shadow-2xs shrink-0 ${
                     isSelected
                       ? 'bg-[#0284C7] text-white font-bold'
-                      : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-50 font-medium'
+                      : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 font-medium'
                   }`}
                 >
                   {ChipIcon && (
@@ -534,9 +534,155 @@ export function MembersView({ onSelectMember, searchQuery: initialSearch = '' }:
           </div>
         </div>
 
-        {/* Hàng 3: Bảng dữ liệu thành viên (Header màu xanh #0284C7 đồng bộ ảnh 1) */}
-        <div className="rounded-xl overflow-hidden border border-slate-200/90 shadow-2xs">
-          <div className="overflow-x-auto">
+        {/* Hàng 3: Mobile Card List (< md) & Bảng Desktop (>= md) */}
+        <div className="md:hidden space-y-2.5">
+          {paginatedMembers.length === 0 ? (
+            <div className="p-6 text-center rounded-xl border border-slate-200/90 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/50 space-y-2">
+              <Search className="w-8 h-8 text-slate-300 mx-auto" />
+              <p className="font-semibold text-xs text-slate-500">
+                {language === 'vi' ? 'Không tìm thấy thành viên phù hợp với bộ lọc' : 'No members found matching filter'}
+              </p>
+              <button
+                onClick={() => {
+                  setSearchQuery('')
+                  setSelectedDept('all')
+                  setFilterDiscipline('all')
+                }}
+                className="text-xs text-[#1351D8] font-semibold hover:underline cursor-pointer"
+              >
+                {language === 'vi' ? 'Xóa toàn bộ bộ lọc' : 'Reset filters'}
+              </button>
+            </div>
+          ) : (
+            paginatedMembers.map((member) => {
+              const avatar = getMemberAvatarUrl(member)
+              return (
+                <div
+                  key={member.member_code}
+                  onClick={() => onSelectMember(member)}
+                  className="p-3.5 rounded-xl border border-slate-200/90 dark:border-slate-700 bg-white dark:bg-slate-800/70 shadow-2xs space-y-2.5 cursor-pointer active:bg-slate-50 transition"
+                >
+                  <div className="flex items-start justify-between gap-2.5">
+                    <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                      <div className="w-10 h-10 rounded-full bg-[#F0F9FF] text-[#0284C7] border border-sky-200/80 font-bold flex items-center justify-center text-xs shrink-0 overflow-hidden">
+                        {avatar ? (
+                          <img src={avatar} alt={member.full_name} className="w-full h-full object-cover" />
+                        ) : (
+                          <span>{member.full_name.charAt(0)}</span>
+                        )}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="font-mono text-[10px] font-bold text-slate-400">#{member.source_stt}</span>
+                          <span className="font-bold text-[#061651] dark:text-white text-sm leading-tight truncate">
+                            {member.full_name}
+                          </span>
+                          {member.is_core && (
+                            <span className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded text-[9.5px] font-bold bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 border border-amber-200/80 shrink-0">
+                              <Crown className="w-2.5 h-2.5" />
+                              Core
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-[11px] text-slate-500 truncate mt-0.5">
+                          {member.student_id || member.member_code}
+                          {member.class_name ? ` - ${member.class_name}` : ''}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="text-right shrink-0">
+                      <span className="text-base font-black text-[#061651] dark:text-white block leading-none">
+                        {member.current_score}{language === 'vi' ? 'đ' : ' pts'}
+                      </span>
+                      <span
+                        className={`text-[10px] font-bold block mt-1 ${
+                          member.current_score >= 85
+                            ? 'text-emerald-600'
+                            : member.current_score >= 70
+                            ? 'text-blue-600'
+                            : member.current_score >= 60
+                            ? 'text-emerald-600'
+                            : 'text-rose-600'
+                        }`}
+                      >
+                        {member.current_score >= 85
+                          ? (language === 'vi' ? 'Rất tích cực' : 'Highly Active')
+                          : member.current_score >= 70
+                          ? (language === 'vi' ? 'Tích cực' : 'Active')
+                          : member.current_score >= 60
+                          ? (language === 'vi' ? 'Đạt chuẩn' : 'Qualified')
+                          : (language === 'vi' ? 'Cần cố gắng' : 'Needs Effort')}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center flex-wrap justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-700/70">
+                    <div className="flex items-center flex-wrap gap-1.5">
+                      <span
+                        className={`inline-block px-2.5 py-0.5 rounded-lg text-[11px] font-bold shadow-2xs ${getDeptBadgeStyle(
+                          member.department_slug
+                        )}`}
+                      >
+                        {getDeptDisplayName(member.department_slug, member.department_name)}
+                      </span>
+                      <span className="inline-block px-2 py-0.5 rounded-lg text-[11px] font-medium text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-700/60">
+                        {getPositionDisplayName(member.position)}
+                      </span>
+                    </div>
+                    {member.absent_count_t02 >= 3 ? (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10.5px] font-bold bg-rose-50 text-rose-700 border border-rose-200">
+                        {language === 'vi' ? 'Khai trừ (3/3)' : 'Expelled (3/3)'}
+                      </span>
+                    ) : member.absent_count_t02 === 2 ? (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10.5px] font-bold bg-amber-50 text-amber-700 border border-amber-200">
+                        {language === 'vi' ? 'Cảnh báo (2/3)' : 'Warning (2/3)'}
+                      </span>
+                    ) : member.absent_count_t02 === 1 ? (
+                      <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10.5px] font-bold bg-slate-100 text-slate-700">
+                        1/3 T02
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10.5px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200/80">
+                        {language === 'vi' ? '0 vi phạm' : '0 violations'}
+                      </span>
+                    )}
+                  </div>
+
+                  {isBCN && (
+                    <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-700/70">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          setEditingMember(member)
+                        }}
+                        className="px-3 py-1.5 min-h-[36px] rounded-lg text-xs font-bold text-amber-800 dark:text-amber-300 bg-amber-50/70 dark:bg-amber-950/40 hover:bg-amber-100 border border-amber-300/90 inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                        <span>{language === 'vi' ? 'Sửa' : 'Edit'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          handleDeleteMember(member)
+                        }}
+                        className="px-3 py-1.5 min-h-[36px] rounded-lg text-xs font-bold text-rose-700 dark:text-rose-300 bg-rose-50/70 dark:bg-rose-950/40 hover:bg-rose-100 border border-rose-300/90 inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>{language === 'vi' ? 'Xóa' : 'Delete'}</span>
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )
+            })
+          )}
+        </div>
+
+        <div className="rounded-xl overflow-hidden border border-slate-200/90 dark:border-slate-800 shadow-2xs">
+          <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-left text-xs sm:text-sm text-slate-700 border-collapse">
               {/* Header bảng màu xanh tươi #0284C7 đồng bộ ảnh 1 */}
               <thead className="bg-[#0284C7] text-xs font-bold text-white uppercase tracking-wider select-none shadow-xs">
@@ -784,8 +930,8 @@ export function MembersView({ onSelectMember, searchQuery: initialSearch = '' }:
           </div>
 
           {/* Thanh phân trang Pagination hiện đại */}
-          <div className="p-3.5 px-4 sm:px-6 bg-[#F8FAFC]/80 border-t border-slate-200/90 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
-            <div className="flex items-center gap-2 text-slate-600 flex-wrap justify-center sm:justify-start">
+          <div className="p-3.5 px-4 sm:px-6 bg-[#F8FAFC]/80 dark:bg-slate-900/90 border-t border-slate-200/90 dark:border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
+            <div className="flex items-center gap-2 text-slate-600 dark:text-slate-300 flex-wrap justify-center sm:justify-start">
               <span>{language === 'vi' ? 'Hiển thị' : 'Show'}</span>
               <select
                 value={pageSize}
@@ -793,7 +939,7 @@ export function MembersView({ onSelectMember, searchQuery: initialSearch = '' }:
                   setPageSize(Number(e.target.value))
                   setCurrentPage(1)
                 }}
-                className="py-1 px-2 bg-white border border-slate-200 rounded-md text-xs font-semibold text-slate-800 focus:outline-none focus:border-[#1351D8]"
+                className="py-1.5 px-2.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md text-base sm:text-xs font-semibold text-slate-800 dark:text-slate-100 focus:outline-none focus:border-[#1351D8]"
               >
                 <option value={10}>10</option>
                 <option value={20}>20</option>
@@ -809,13 +955,13 @@ export function MembersView({ onSelectMember, searchQuery: initialSearch = '' }:
                 type="button"
                 disabled={currentPage <= 1}
                 onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed font-medium shadow-2xs inline-flex items-center gap-1 transition"
+                className="px-3 py-2 min-h-[38px] rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed font-medium shadow-2xs inline-flex items-center gap-1 transition cursor-pointer"
               >
                 <ChevronLeft className="w-3.5 h-3.5" />
                 <span>{language === 'vi' ? 'Trước' : 'Prev'}</span>
               </button>
 
-              <span className="px-3 py-1 text-xs font-bold text-slate-800 bg-white border border-slate-200 rounded-lg shadow-2xs">
+              <span className="px-3 py-2 text-xs font-bold text-slate-800 dark:text-slate-100 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg shadow-2xs">
                 {language === 'vi' ? `Trang ${currentPage} / ${totalPages}` : `Page ${currentPage} / ${totalPages}`}
               </span>
 
@@ -823,7 +969,7 @@ export function MembersView({ onSelectMember, searchQuery: initialSearch = '' }:
                 type="button"
                 disabled={currentPage >= totalPages}
                 onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-                className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed font-medium shadow-2xs inline-flex items-center gap-1 transition"
+                className="px-3 py-2 min-h-[38px] rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed font-medium shadow-2xs inline-flex items-center gap-1 transition cursor-pointer"
               >
                 <span>{language === 'vi' ? 'Sau' : 'Next'}</span>
                 <ChevronRight className="w-3.5 h-3.5" />

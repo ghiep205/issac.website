@@ -655,7 +655,7 @@ export function BcnSurveyReportView({
 
                 {/* Dropdown menu sổ xuống */}
                 {isEventPickerOpen && (
-                  <div className="absolute right-0 top-full mt-2 w-[calc(100vw-32px)] sm:w-96 max-w-[384px] bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xl z-50 p-2 space-y-1 animate-in fade-in-50 zoom-in-95 duration-150">
+                  <div className="absolute left-0 xl:left-auto xl:right-0 top-full mt-2 w-full sm:w-96 max-w-[384px] bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xl z-50 p-2 space-y-1 animate-in fade-in-50 zoom-in-95 duration-150">
                     <div className="px-3 py-2 text-[11px] font-bold text-slate-400 uppercase tracking-wider border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
                       <span>Chọn đợt khảo sát</span>
                       <span>{surveyEvents.length} sự kiện</span>
@@ -795,78 +795,78 @@ export function BcnSurveyReportView({
         {/* KPI Card 1: Tổng lượt đánh giá (Style Thẻ Xanh Dương Nhạt #F0F9FF) */}
         <div
           onClick={() => setReportTab('feedbacks')}
-          className="p-3.5 sm:p-4 rounded-xl bg-[#F0F9FF] dark:bg-sky-950/30 flex items-center justify-between cursor-pointer transition-all duration-200 shadow-[0_2px_8px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.04)] hover:shadow-[0_4px_14px_rgba(0,0,0,0.1)] hover:-translate-y-0.5"
+          className="h-full p-3 sm:p-4 rounded-xl bg-[#F0F9FF] dark:bg-sky-950/30 flex items-center justify-between gap-2 cursor-pointer transition-all duration-200 shadow-[0_2px_8px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.04)] hover:shadow-[0_4px_14px_rgba(0,0,0,0.1)] hover:-translate-y-0.5"
         >
-          <div className="space-y-0.5">
-            <span className="text-xs sm:text-[13px] font-medium text-slate-600 dark:text-slate-300 block">
+          <div className="space-y-0.5 min-w-0 flex-1">
+            <span className="text-[11px] sm:text-[13px] font-medium text-slate-600 dark:text-slate-300 block leading-tight">
               Tổng lượt đánh giá
             </span>
-            <div className="flex items-baseline gap-1.5 py-0.5">
-              <span className="text-2xl sm:text-[28px] font-black text-[#0284C7] dark:text-sky-400 tracking-tight leading-none">
+            <div className="flex items-baseline gap-1.5 py-0.5 flex-wrap">
+              <span className="text-xl sm:text-[28px] font-black text-[#0284C7] dark:text-sky-400 tracking-tight leading-none">
                 {overallKpis.totalReviews}
               </span>
-              <span className="text-[11.5px] font-bold text-[#0284C7] dark:text-sky-300">
+              <span className="text-[11px] font-bold text-[#0284C7] dark:text-sky-300">
                 phiếu gửi
               </span>
             </div>
-            <span className="text-[11.5px] font-semibold text-[#0284C7] dark:text-sky-400 block hover:underline">
+            <span className="text-[11px] font-semibold text-[#0284C7] dark:text-sky-400 block hover:underline">
               Xem chi tiết
             </span>
           </div>
-          <div className="w-8.5 h-8.5 sm:w-9 sm:h-9 rounded-full border border-sky-300/70 bg-white/60 dark:bg-slate-800/80 flex items-center justify-center text-[#0284C7] shrink-0">
-            <Users className="w-4.5 h-4.5 stroke-[1.75]" />
+          <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full border border-sky-300/70 bg-white/60 dark:bg-slate-800/80 flex items-center justify-center text-[#0284C7] shrink-0">
+            <Users className="w-4 h-4 sm:w-4.5 sm:h-4.5 stroke-[1.75]" />
           </div>
         </div>
 
         {/* KPI Card 2: Điểm TB Core Team (Style Thẻ Vàng Pastel #FFFBEB) */}
         <div
           onClick={() => setReportTab('charts')}
-          className="p-3.5 sm:p-4 rounded-xl bg-[#FFFBEB] dark:bg-amber-950/30 flex items-center justify-between cursor-pointer transition-all duration-200 shadow-[0_2px_8px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.04)] hover:shadow-[0_4px_14px_rgba(0,0,0,0.1)] hover:-translate-y-0.5"
+          className="h-full p-3 sm:p-4 rounded-xl bg-[#FFFBEB] dark:bg-amber-950/30 flex items-center justify-between gap-2 cursor-pointer transition-all duration-200 shadow-[0_2px_8px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.04)] hover:shadow-[0_4px_14px_rgba(0,0,0,0.1)] hover:-translate-y-0.5"
         >
-          <div className="space-y-0.5">
-            <span className="text-xs sm:text-[13px] font-medium text-slate-600 dark:text-slate-300 block">
+          <div className="space-y-0.5 min-w-0 flex-1">
+            <span className="text-[11px] sm:text-[13px] font-medium text-slate-600 dark:text-slate-300 block leading-tight">
               Điểm TB Core Team
             </span>
-            <div className="flex items-baseline gap-1 py-0.5">
-              <span className="text-2xl sm:text-[28px] font-black text-[#D97706] dark:text-amber-400 tracking-tight leading-none">
+            <div className="flex items-baseline gap-1 py-0.5 flex-wrap">
+              <span className="text-xl sm:text-[28px] font-black text-[#D97706] dark:text-amber-400 tracking-tight leading-none">
                 {overallKpis.avgScore}
               </span>
               <span className="text-xs font-bold text-[#D97706]/70 dark:text-amber-300/70">
                 / 10.0
               </span>
             </div>
-            <span className="text-[11.5px] font-semibold text-[#D97706] dark:text-amber-400 block hover:underline">
+            <span className="text-[11px] font-semibold text-[#D97706] dark:text-amber-400 block hover:underline">
               {overallKpis.totalReviews > 0 ? 'Đạt mức Xuất sắc toàn diện' : 'Chưa có dữ liệu khảo sát'}
             </span>
           </div>
-          <div className="w-8.5 h-8.5 sm:w-9 sm:h-9 rounded-full border border-amber-300/70 bg-white/60 dark:bg-slate-800/80 flex items-center justify-center text-[#D97706] shrink-0">
-            <Star className="w-4.5 h-4.5 fill-amber-500/20 stroke-[1.75]" />
+          <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full border border-amber-300/70 bg-white/60 dark:bg-slate-800/80 flex items-center justify-center text-[#D97706] shrink-0">
+            <Star className="w-4 h-4 sm:w-4.5 sm:h-4.5 fill-amber-500/20 stroke-[1.75]" />
           </div>
         </div>
 
         {/* KPI Card 3: Đánh giá tích cực (Style Thẻ Xanh Lá Pastel #F0FDF4) */}
         <div
           onClick={() => setReportTab('feedbacks')}
-          className="p-3.5 sm:p-4 rounded-xl bg-[#F0FDF4] dark:bg-emerald-950/30 flex items-center justify-between cursor-pointer transition-all duration-200 shadow-[0_2px_8px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.04)] hover:shadow-[0_4px_14px_rgba(0,0,0,0.1)] hover:-translate-y-0.5"
+          className="h-full p-3 sm:p-4 rounded-xl bg-[#F0FDF4] dark:bg-emerald-950/30 flex items-center justify-between gap-2 cursor-pointer transition-all duration-200 shadow-[0_2px_8px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.04)] hover:shadow-[0_4px_14px_rgba(0,0,0,0.1)] hover:-translate-y-0.5"
         >
-          <div className="space-y-0.5">
-            <span className="text-xs sm:text-[13px] font-medium text-slate-600 dark:text-slate-300 block">
+          <div className="space-y-0.5 min-w-0 flex-1">
+            <span className="text-[11px] sm:text-[13px] font-medium text-slate-600 dark:text-slate-300 block leading-tight">
               Đánh giá tích cực
             </span>
-            <div className="flex items-baseline gap-1.5 py-0.5">
-              <span className="text-2xl sm:text-[28px] font-black text-[#16A34A] dark:text-emerald-400 tracking-tight leading-none">
+            <div className="flex items-baseline gap-1.5 py-0.5 flex-wrap">
+              <span className="text-xl sm:text-[28px] font-black text-[#16A34A] dark:text-emerald-400 tracking-tight leading-none">
                 {overallKpis.positiveRate}%
               </span>
-              <span className="text-[11.5px] font-bold text-[#16A34A]/80 dark:text-emerald-300">
+              <span className="text-[11px] font-bold text-[#16A34A]/80 dark:text-emerald-300">
                 ≥ 8.0 điểm
               </span>
             </div>
-            <span className="text-[11.5px] font-semibold text-[#16A34A] dark:text-emerald-400 block hover:underline">
+            <span className="text-[11px] font-semibold text-[#16A34A] dark:text-emerald-400 block hover:underline">
               {overallKpis.totalReviews > 0 ? 'Đóng góp tinh thần đoàn kết cao' : 'Chưa có phiếu gửi'}
             </span>
           </div>
-          <div className="w-8.5 h-8.5 sm:w-9 sm:h-9 rounded-full border border-emerald-300/70 bg-white/60 dark:bg-slate-800/80 flex items-center justify-center text-[#16A34A] shrink-0">
-            <CheckCircle2 className="w-4.5 h-4.5 stroke-[1.75]" />
+          <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full border border-emerald-300/70 bg-white/60 dark:bg-slate-800/80 flex items-center justify-center text-[#16A34A] shrink-0">
+            <CheckCircle2 className="w-4 h-4 sm:w-4.5 sm:h-4.5 stroke-[1.75]" />
           </div>
         </div>
 
@@ -878,24 +878,24 @@ export function BcnSurveyReportView({
               setReportTab('feedbacks')
             }
           }}
-          className="p-3.5 sm:p-4 rounded-xl bg-[#FAF5FF] dark:bg-purple-950/30 flex items-center justify-between gap-2 cursor-pointer transition-all duration-200 shadow-[0_2px_8px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.04)] hover:shadow-[0_4px_14px_rgba(0,0,0,0.1)] hover:-translate-y-0.5"
+          className="h-full p-3 sm:p-4 rounded-xl bg-[#FAF5FF] dark:bg-purple-950/30 flex items-center justify-between gap-2 cursor-pointer transition-all duration-200 shadow-[0_2px_8px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.04)] hover:shadow-[0_4px_14px_rgba(0,0,0,0.1)] hover:-translate-y-0.5"
         >
           <div className="space-y-0.5 min-w-0 flex-1">
-            <span className="text-xs sm:text-[13px] font-medium text-slate-600 dark:text-slate-300 block">
+            <span className="text-[11px] sm:text-[13px] font-medium text-slate-600 dark:text-slate-300 block leading-tight">
               Điểm cao nhất sự kiện
             </span>
             <div className="py-0.5">
               <span
-                className="text-base sm:text-[17px] font-black text-[#9333EA] dark:text-purple-400 tracking-tight leading-snug line-clamp-2 break-words block"
+                className="text-sm sm:text-[17px] font-black text-[#9333EA] dark:text-purple-400 tracking-tight leading-snug line-clamp-2 break-words block"
                 title={overallKpis.totalReviews > 0 ? overallKpis.topMember?.member.full_name : 'Chưa có dữ liệu'}
               >
                 {overallKpis.totalReviews > 0 ? (overallKpis.topMember?.member.full_name || 'Chưa có') : 'Chưa có dữ liệu'}
               </span>
             </div>
-            <div className="flex items-center gap-1.5 text-[11.5px] font-semibold text-[#9333EA] dark:text-purple-400 flex-wrap">
+            <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[#9333EA] dark:text-purple-400 flex-wrap">
               {overallKpis.totalReviews > 0 && overallKpis.topMember ? (
                 <>
-                  <span className="hover:underline truncate max-w-[120px]">
+                  <span className="hover:underline truncate max-w-[90px] sm:max-w-[120px] min-w-0">
                     {overallKpis.topMember.member.department_name || 'Ban Tư vấn'}
                   </span>
                   <span className="text-purple-300 dark:text-purple-700 font-light select-none">|</span>
@@ -908,8 +908,8 @@ export function BcnSurveyReportView({
               )}
             </div>
           </div>
-          <div className="w-8.5 h-8.5 sm:w-9 sm:h-9 rounded-full border border-purple-300/70 bg-white/60 dark:bg-slate-800/80 flex items-center justify-center text-[#9333EA] shrink-0">
-            <Award className="w-4.5 h-4.5 stroke-[1.75]" />
+          <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full border border-purple-300/70 bg-white/60 dark:bg-slate-800/80 flex items-center justify-center text-[#9333EA] shrink-0">
+            <Award className="w-4 h-4 sm:w-4.5 sm:h-4.5 stroke-[1.75]" />
           </div>
         </div>
       </div>
@@ -1287,7 +1287,7 @@ export function BcnSurveyReportView({
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Tìm theo tên thành viên..."
-                className="w-full pl-9 pr-3 py-2 rounded-xl text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="w-full pl-9 pr-3 py-2.5 sm:py-2 rounded-xl text-base sm:text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 min-h-[42px]"
               />
             </div>
 
@@ -1314,7 +1314,7 @@ export function BcnSurveyReportView({
             </div>
 
             {/* Members Scroll List */}
-            <div className="space-y-2 max-h-[560px] overflow-y-auto pr-1">
+            <div className="space-y-2 max-h-[260px] lg:max-h-[560px] overflow-y-auto pr-1">
               {filteredRankings.map(({ member, stats }) => {
                 const isSelected = member.member_code === selectedMemberCode
 
@@ -1498,7 +1498,7 @@ export function BcnSurveyReportView({
                     }
                     onBlur={(e) => handleSaveBcnNote(activeMemberObj.member.member_code, e.target.value)}
                     placeholder="Nhập ghi chú riêng của BCN (định hướng bồi dưỡng, phân công sự kiện tới, lưu ý khen thưởng...)"
-                    className="w-full px-3.5 py-2.5 rounded-xl border-0 shadow-[0_2px_8px_rgba(0,0,0,0.05),0_1px_2px_rgba(0,0,0,0.03)] bg-white dark:bg-slate-900 text-xs text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-amber-400/60 focus:shadow-[0_4px_12px_rgba(217,119,6,0.12)] transition-all min-h-[60px] resize-y"
+                    className="w-full px-3.5 py-2.5 rounded-xl border-0 shadow-[0_2px_8px_rgba(0,0,0,0.05),0_1px_2px_rgba(0,0,0,0.03)] bg-white dark:bg-slate-900 text-base sm:text-xs text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-amber-400/60 focus:shadow-[0_4px_12px_rgba(217,119,6,0.12)] transition-all min-h-[60px] resize-y"
                   />
                   <span className="text-[10px] text-[#B45309] dark:text-amber-400/80 mt-1.5 block">
                     Ghi chú tự động lưu khi bạn bấm ra ngoài ô nhập. Chỉ BCN mới thấy được phần này.
@@ -1512,7 +1512,7 @@ export function BcnSurveyReportView({
                   </h4>
 
                   {/* Rating Filter Thang 10 */}
-                  <div className="flex items-center gap-1.5 text-xs">
+                  <div className="flex flex-wrap items-center gap-1.5 text-xs">
                     <span className="text-slate-400 text-xs hidden sm:inline">Lọc điểm:</span>
                     {[
                       { key: 'all', label: 'Tất cả' },

@@ -567,15 +567,15 @@ export default function MemberPaymentPortalClient({
                   }`}
                 />
 
-                {/* Speech bubble stays strictly inside the blue banner (shifted left of mascot on desktop/tablet) */}
+                {/* Speech bubble stays strictly inside viewport on mobile (top-centered) and shifted left on desktop */}
                 <div
-                  className={`absolute top-1/2 -translate-y-1/2 left-full ml-3 md:left-auto md:ml-0 md:right-full md:mr-3.5 w-[205px] sm:w-[235px] px-3.5 py-2 rounded-2xl bg-white text-[#061651] text-xs font-bold shadow-lg z-40 transition-all duration-200 border border-slate-100 ${
+                  className={`absolute bottom-full mb-2.5 left-1/2 -translate-x-1/2 md:bottom-auto md:mb-0 md:top-1/2 md:-translate-y-1/2 md:left-auto md:translate-x-0 md:right-full md:mr-3.5 w-[200px] sm:w-[235px] px-3.5 py-2 rounded-2xl bg-white text-[#061651] text-xs font-bold shadow-lg z-40 transition-all duration-200 border border-slate-100 ${
                     isMascotCheering || showMascotBubble
                       ? 'opacity-100 scale-100 pointer-events-auto'
                       : 'opacity-0 scale-95 pointer-events-none group-hover:opacity-100 group-hover:scale-100'
                   }`}
                 >
-                  <div className="md:hidden absolute -left-1.5 top-1/2 -translate-y-1/2 w-3 h-3 bg-white rotate-45 border-l border-b border-slate-100" />
+                  <div className="md:hidden absolute -bottom-1.5 left-1/2 -translate-x-1/2 w-3 h-3 bg-white rotate-45 border-r border-b border-slate-100" />
                   <div className="hidden md:block absolute -right-1.5 top-1/2 -translate-y-1/2 w-3 h-3 bg-white rotate-45 border-r border-t border-slate-100" />
                   <span className="block leading-snug text-center">
                     {paymentMascotQuotes[mascotQuoteIdx]}
@@ -584,8 +584,8 @@ export default function MemberPaymentPortalClient({
               </div>
 
               {/* Campaign Required Amount Box replacing Members Count */}
-              <div className="px-5 py-3.5 rounded-2xl bg-white/10 border border-white/20 backdrop-blur-md text-center shadow-inner min-w-[155px]">
-                <div className="text-2xl font-black text-[#FFCD38] whitespace-nowrap">
+              <div className="px-4 sm:px-5 py-3.5 rounded-2xl bg-white/10 border border-white/20 backdrop-blur-md text-center shadow-inner min-w-[140px] sm:min-w-[155px]">
+                <div className="text-xl sm:text-2xl font-black text-[#FFCD38] whitespace-nowrap">
                   {campaignInfo
                     ? `${campaignInfo.defaultAmount.toLocaleString('vi-VN')}đ`
                     : '...'}
@@ -604,61 +604,61 @@ export default function MemberPaymentPortalClient({
         {/* 4 Pastel KPI Cards matching MembersView */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
           {/* Card 1: Sky */}
-          <div className="p-4 sm:p-5 rounded-2xl bg-[#F0F9FF] flex items-center justify-between border border-slate-200/70 shadow-[0_2px_8px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.04)] transition">
-            <div className="space-y-0.5 min-w-0 pr-2">
-              <span className="text-xs font-medium text-slate-600 block">
+          <div className="h-full p-3 sm:p-5 rounded-2xl bg-[#F0F9FF] flex items-center justify-between gap-2 border border-slate-200/70 shadow-[0_2px_8px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.04)] transition">
+            <div className="space-y-0.5 min-w-0 flex-1">
+              <span className="text-[11px] sm:text-xs font-medium text-slate-600 block leading-tight">
                 {campaignInfo?.campaignType === 'event' ? 'Phí tham dự sự kiện' : 'Mức thu chiến dịch'}
               </span>
-              <span className="text-xl sm:text-[26px] font-black text-[#0284C7] block tracking-tight leading-none py-0.5 truncate">
+              <span className="text-[15px] min-[380px]:text-lg sm:text-[26px] font-black text-[#0284C7] block tracking-tight leading-tight py-0.5 break-words">
                 {campaignInfo ? `${campaignInfo.defaultAmount.toLocaleString('vi-VN')}đ` : '...'}
               </span>
             </div>
-            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-full border border-sky-300/70 bg-white/70 flex items-center justify-center text-[#0284C7] shrink-0">
+            <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-full border border-sky-300/70 bg-white/70 flex items-center justify-center text-[#0284C7] shrink-0">
               <CreditCard className="w-4 h-4 sm:w-5 sm:h-5" />
             </div>
           </div>
 
           {/* Card 2: Amber */}
-          <div className="p-4 sm:p-5 rounded-2xl bg-[#FFFBEB] flex items-center justify-between border border-slate-200/70 shadow-[0_2px_8px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.04)] transition">
-            <div className="space-y-0.5 min-w-0 pr-2">
-              <span className="text-xs font-medium text-slate-600 block">
+          <div className="h-full p-3 sm:p-5 rounded-2xl bg-[#FFFBEB] flex items-center justify-between gap-2 border border-slate-200/70 shadow-[0_2px_8px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.04)] transition">
+            <div className="space-y-0.5 min-w-0 flex-1">
+              <span className="text-[11px] sm:text-xs font-medium text-slate-600 block leading-tight">
                 Xác minh thông tin
               </span>
-              <span className="text-xl sm:text-[26px] font-black text-[#D97706] block tracking-tight leading-none py-0.5">
+              <span className="text-lg sm:text-[26px] font-black text-[#D97706] block tracking-tight leading-none py-0.5">
                 4 bước
               </span>
             </div>
-            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-full border border-amber-300/70 bg-white/70 flex items-center justify-center text-[#D97706] shrink-0">
+            <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-full border border-amber-300/70 bg-white/70 flex items-center justify-center text-[#D97706] shrink-0">
               <User className="w-4 h-4 sm:w-5 sm:h-5" />
             </div>
           </div>
 
           {/* Card 3: Green */}
-          <div className="p-4 sm:p-5 rounded-2xl bg-[#F0FDF4] flex items-center justify-between border border-slate-200/70 shadow-[0_2px_8px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.04)] transition">
-            <div className="space-y-0.5 min-w-0 pr-2">
-              <span className="text-xs font-medium text-slate-600 block">
+          <div className="h-full p-3 sm:p-5 rounded-2xl bg-[#F0FDF4] flex items-center justify-between gap-2 border border-slate-200/70 shadow-[0_2px_8px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.04)] transition">
+            <div className="space-y-0.5 min-w-0 flex-1">
+              <span className="text-[11px] sm:text-xs font-medium text-slate-600 block leading-tight">
                 Cổng đối soát
               </span>
-              <span className="text-xl sm:text-[26px] font-black text-[#16A34A] block tracking-tight leading-none py-0.5">
+              <span className="text-lg sm:text-[26px] font-black text-[#16A34A] block tracking-tight leading-none py-0.5">
                 Tự động
               </span>
             </div>
-            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-full border border-emerald-300/70 bg-white/70 flex items-center justify-center text-[#16A34A] shrink-0">
+            <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-full border border-emerald-300/70 bg-white/70 flex items-center justify-center text-[#16A34A] shrink-0">
               <ShieldCheck className="w-4 h-4 sm:w-5 sm:h-5" />
             </div>
           </div>
 
           {/* Card 4: Purple */}
-          <div className="p-4 sm:p-5 rounded-2xl bg-[#FAF5FF] flex items-center justify-between border border-slate-200/70 shadow-[0_2px_8px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.04)] transition">
-            <div className="space-y-0.5 min-w-0 pr-2">
-              <span className="text-xs font-medium text-slate-600 block">
+          <div className="h-full p-3 sm:p-5 rounded-2xl bg-[#FAF5FF] flex items-center justify-between gap-2 border border-slate-200/70 shadow-[0_2px_8px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.04)] transition">
+            <div className="space-y-0.5 min-w-0 flex-1">
+              <span className="text-[11px] sm:text-xs font-medium text-slate-600 block leading-tight">
                 Chuẩn mã QR
               </span>
-              <span className="text-xl sm:text-[26px] font-black text-[#9333EA] block tracking-tight leading-none py-0.5">
+              <span className="text-lg sm:text-[26px] font-black text-[#9333EA] block tracking-tight leading-none py-0.5">
                 VietQR
               </span>
             </div>
-            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-full border border-purple-300/70 bg-white/70 flex items-center justify-center text-[#9333EA] shrink-0">
+            <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-full border border-purple-300/70 bg-white/70 flex items-center justify-center text-[#9333EA] shrink-0">
               <QrCode className="w-4 h-4 sm:w-5 sm:h-5" />
             </div>
           </div>
@@ -699,7 +699,7 @@ export default function MemberPaymentPortalClient({
             </span>
           </div>
 
-          <div className="p-5 sm:p-8">
+          <div className="p-4 sm:p-8">
             {/* ======================================================== */}
             {/* STEP 1: VERIFY IDENTITY                                  */}
             {/* ======================================================== */}
@@ -772,7 +772,7 @@ export default function MemberPaymentPortalClient({
                         value={fullName}
                         onChange={(e) => setFullName(e.target.value)}
                         placeholder="Ví dụ: Giang Lê Hiệp"
-                        className="w-full px-4 py-2.5 rounded-xl bg-slate-50/70 border border-slate-200/90 focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-[#0284C7] text-sm text-slate-800 transition"
+                        className="w-full px-4 py-2.5 rounded-xl bg-slate-50/70 border border-slate-200/90 focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-[#0284C7] text-base sm:text-sm text-slate-800 transition"
                       />
                     </div>
 
@@ -786,7 +786,7 @@ export default function MemberPaymentPortalClient({
                         value={studentId}
                         onChange={(e) => setStudentId(e.target.value)}
                         placeholder="Ví dụ: 23070691"
-                        className="w-full px-4 py-2.5 rounded-xl bg-slate-50/70 border border-slate-200/90 focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-[#0284C7] text-sm text-slate-800 uppercase transition"
+                        className="w-full px-4 py-2.5 rounded-xl bg-slate-50/70 border border-slate-200/90 focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-[#0284C7] text-base sm:text-sm text-slate-800 uppercase transition"
                       />
                     </div>
                   </div>
@@ -802,7 +802,7 @@ export default function MemberPaymentPortalClient({
                         value={email}
                         onChange={(e) => setEmail(e.target.value)}
                         placeholder="email@vnuis.edu.vn"
-                        className="w-full px-4 py-2.5 rounded-xl bg-slate-50/70 border border-slate-200/90 focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-[#0284C7] text-sm text-slate-800 transition"
+                        className="w-full px-4 py-2.5 rounded-xl bg-slate-50/70 border border-slate-200/90 focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-[#0284C7] text-base sm:text-sm text-slate-800 transition"
                       />
                     </div>
 
@@ -816,7 +816,7 @@ export default function MemberPaymentPortalClient({
                         value={phone}
                         onChange={(e) => setPhone(e.target.value)}
                         placeholder="0374140705"
-                        className="w-full px-4 py-2.5 rounded-xl bg-slate-50/70 border border-slate-200/90 focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-[#0284C7] text-sm text-slate-800 transition"
+                        className="w-full px-4 py-2.5 rounded-xl bg-slate-50/70 border border-slate-200/90 focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-[#0284C7] text-base sm:text-sm text-slate-800 transition"
                       />
                     </div>
                   </div>
@@ -869,9 +869,9 @@ export default function MemberPaymentPortalClient({
                     </p>
                   </div>
 
-                  <div className="bg-[#FFFBEB] px-4 py-2.5 rounded-2xl border border-amber-200/80 text-right shrink-0">
+                  <div className="bg-[#FFFBEB] px-4 py-2.5 rounded-2xl border border-amber-200/80 flex sm:block items-center justify-between gap-3 w-full sm:w-auto sm:text-right shrink-0">
                     <div className="text-[11px] font-semibold text-slate-500">Thời gian giữ mã:</div>
-                    <div className="text-2xl font-mono font-black text-rose-600 leading-tight">
+                    <div className="text-xl sm:text-2xl font-mono font-black text-rose-600 leading-tight">
                       {formatCountdown(secondsRemaining)}
                     </div>
                   </div>
@@ -880,12 +880,12 @@ export default function MemberPaymentPortalClient({
                 {/* QR & Bank Details Grid */}
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
                   {/* VietQR Dynamic Image */}
-                  <div className="lg:col-span-5 flex flex-col items-center justify-center p-6 bg-[#F0F9FF]/60 rounded-2xl border border-sky-200/70">
+                  <div className="lg:col-span-5 flex flex-col items-center justify-center p-4 sm:p-6 bg-[#F0F9FF]/60 rounded-2xl border border-sky-200/70">
                     <div className="bg-white p-3.5 rounded-2xl shadow-sm border border-slate-200/90 relative">
                       <img
                         src={qrUrl}
                         alt="VietQR SePay"
-                        className="w-60 h-60 sm:w-64 sm:h-64 object-contain rounded-lg"
+                        className="w-48 h-48 sm:w-64 sm:h-64 object-contain rounded-lg"
                       />
                       <div className="absolute top-3 left-3 bg-[#0284C7] px-2.5 py-0.5 rounded-full text-[10px] font-bold text-white shadow-xs">
                         VietQR • SePay Auto

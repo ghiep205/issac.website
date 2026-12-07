@@ -1174,65 +1174,65 @@ export default function FinanceView() {
       {/* ======================================================== */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         {/* Card 1: Tổng thu */}
-        <div className="p-4 sm:p-5 rounded-2xl bg-[#F0F9FF] flex items-center justify-between border border-slate-200/70 shadow-[0_2px_8px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.04)] hover:shadow-[0_4px_14px_rgba(0,0,0,0.1)] hover:-translate-y-0.5 transition-all duration-200">
-          <div className="space-y-1 min-w-0 pr-2">
-            <span className="text-xs sm:text-[13px] font-medium text-slate-600 block">
+        <div className="h-full p-3 sm:p-5 rounded-2xl bg-[#F0F9FF] dark:bg-sky-950/35 flex items-center justify-between gap-2 border border-slate-200/70 dark:border-slate-800 shadow-[0_2px_8px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.04)] hover:shadow-[0_4px_14px_rgba(0,0,0,0.1)] hover:-translate-y-0.5 transition-all duration-200">
+          <div className="space-y-1 min-w-0 flex-1">
+            <span className="text-[11px] sm:text-[13px] font-medium text-slate-600 dark:text-slate-300 block leading-tight">
               Tổng thu
             </span>
-            <div className="text-lg sm:text-2xl lg:text-[26px] font-black text-[#0284C7] tracking-tight leading-none py-0.5 whitespace-nowrap truncate">
+            <div className="text-[15px] min-[380px]:text-base sm:text-2xl lg:text-[26px] font-black text-[#0284C7] dark:text-sky-400 tracking-tight leading-tight py-0.5 break-words">
               {stats.totalIncome.toLocaleString('vi-VN')}đ
             </div>
           </div>
-          <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-full border border-sky-300/70 bg-white/70 flex items-center justify-center text-[#0284C7] shrink-0">
-            <ArrowUpRight className="w-4.5 h-4.5 stroke-[1.75]" />
+          <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-full border border-sky-300/70 dark:border-sky-700/70 bg-white/70 dark:bg-slate-800 flex items-center justify-center text-[#0284C7] dark:text-sky-400 shrink-0">
+            <ArrowUpRight className="w-4 h-4 sm:w-4.5 sm:h-4.5 stroke-[1.75]" />
           </div>
         </div>
 
         {/* Card 2: Tổng chi */}
-        <div className="p-4 sm:p-5 rounded-2xl bg-[#FFFBEB] flex items-center justify-between border border-slate-200/70 shadow-[0_2px_8px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.04)] hover:shadow-[0_4px_14px_rgba(0,0,0,0.1)] hover:-translate-y-0.5 transition-all duration-200">
-          <div className="space-y-1 min-w-0 pr-2">
-            <span className="text-xs sm:text-[13px] font-medium text-slate-600 block">
+        <div className="h-full p-3 sm:p-5 rounded-2xl bg-[#FFFBEB] dark:bg-amber-950/35 flex items-center justify-between gap-2 border border-slate-200/70 dark:border-slate-800 shadow-[0_2px_8px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.04)] hover:shadow-[0_4px_14px_rgba(0,0,0,0.1)] hover:-translate-y-0.5 transition-all duration-200">
+          <div className="space-y-1 min-w-0 flex-1">
+            <span className="text-[11px] sm:text-[13px] font-medium text-slate-600 dark:text-slate-300 block leading-tight">
               Tổng chi
             </span>
-            <div className="text-lg sm:text-2xl lg:text-[26px] font-black text-[#D97706] tracking-tight leading-none py-0.5 whitespace-nowrap truncate">
+            <div className="text-[15px] min-[380px]:text-base sm:text-2xl lg:text-[26px] font-black text-[#D97706] dark:text-amber-400 tracking-tight leading-tight py-0.5 break-words">
               {stats.totalExpense.toLocaleString('vi-VN')}đ
             </div>
           </div>
-          <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-full border border-amber-300/70 bg-white/70 flex items-center justify-center text-[#D97706] shrink-0">
-            <ArrowDownRight className="w-4.5 h-4.5 stroke-[1.75]" />
+          <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-full border border-amber-300/70 dark:border-amber-700/70 bg-white/70 dark:bg-slate-800 flex items-center justify-center text-[#D97706] dark:text-amber-400 shrink-0">
+            <ArrowDownRight className="w-4 h-4 sm:w-4.5 sm:h-4.5 stroke-[1.75]" />
           </div>
         </div>
 
         {/* Card 3: Số dư ghi sổ */}
-        <div className="p-4 sm:p-5 rounded-2xl bg-[#F0FDF4] flex items-center justify-between border border-slate-200/70 shadow-[0_2px_8px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.04)] hover:shadow-[0_4px_14px_rgba(0,0,0,0.1)] hover:-translate-y-0.5 transition-all duration-200">
-          <div className="space-y-1 min-w-0 pr-2">
-            <span className="text-xs sm:text-[13px] font-medium text-slate-600 block">
+        <div className="h-full p-3 sm:p-5 rounded-2xl bg-[#F0FDF4] dark:bg-emerald-950/35 flex items-center justify-between gap-2 border border-slate-200/70 dark:border-slate-800 shadow-[0_2px_8px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.04)] hover:shadow-[0_4px_14px_rgba(0,0,0,0.1)] hover:-translate-y-0.5 transition-all duration-200">
+          <div className="space-y-1 min-w-0 flex-1">
+            <span className="text-[11px] sm:text-[13px] font-medium text-slate-600 dark:text-slate-300 block leading-tight">
               Số dư ghi sổ
             </span>
-            <div className="text-lg sm:text-2xl lg:text-[26px] font-black text-[#16A34A] tracking-tight leading-none py-0.5 whitespace-nowrap truncate">
+            <div className="text-[15px] min-[380px]:text-base sm:text-2xl lg:text-[26px] font-black text-[#16A34A] dark:text-emerald-400 tracking-tight leading-tight py-0.5 break-words">
               {stats.balance.toLocaleString('vi-VN')}đ
             </div>
           </div>
-          <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-full border border-emerald-300/70 bg-white/70 flex items-center justify-center text-[#16A34A] shrink-0">
-            <Wallet className="w-4.5 h-4.5 stroke-[1.75]" />
+          <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-full border border-emerald-300/70 dark:border-emerald-700/70 bg-white/70 dark:bg-slate-800 flex items-center justify-center text-[#16A34A] dark:text-emerald-400 shrink-0">
+            <Wallet className="w-4 h-4 sm:w-4.5 sm:h-4.5 stroke-[1.75]" />
           </div>
         </div>
 
         {/* Card 4: Chờ đối soát */}
         <a
           href="#finance-reconcile-section"
-          className="p-4 sm:p-5 rounded-2xl bg-[#FAF5FF] flex items-center justify-between border border-slate-200/70 hover:border-purple-300 shadow-[0_2px_8px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.04)] hover:shadow-[0_4px_14px_rgba(0,0,0,0.1)] hover:-translate-y-0.5 transition-all duration-200"
+          className="h-full p-3 sm:p-5 rounded-2xl bg-[#FAF5FF] dark:bg-purple-950/35 flex items-center justify-between gap-2 border border-slate-200/70 dark:border-slate-800 hover:border-purple-300 shadow-[0_2px_8px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.04)] hover:shadow-[0_4px_14px_rgba(0,0,0,0.1)] hover:-translate-y-0.5 transition-all duration-200"
         >
-          <div className="space-y-1 min-w-0 pr-2">
-            <span className="text-xs sm:text-[13px] font-medium text-slate-600 block">
+          <div className="space-y-1 min-w-0 flex-1">
+            <span className="text-[11px] sm:text-[13px] font-medium text-slate-600 dark:text-slate-300 block leading-tight">
               Chờ đối soát
             </span>
-            <div className="text-lg sm:text-2xl lg:text-[26px] font-black text-[#9333EA] tracking-tight leading-none py-0.5 whitespace-nowrap">
+            <div className="text-lg sm:text-2xl lg:text-[26px] font-black text-[#9333EA] dark:text-purple-400 tracking-tight leading-none py-0.5">
               {stats.pendingReconciliationCount}
             </div>
           </div>
-          <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-full border border-purple-300/70 bg-white/70 flex items-center justify-center text-[#9333EA] shrink-0">
-            <Hourglass className="w-4.5 h-4.5 stroke-[1.75]" />
+          <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-full border border-purple-300/70 dark:border-purple-700/70 bg-white/70 dark:bg-slate-800 flex items-center justify-center text-[#9333EA] dark:text-purple-400 shrink-0">
+            <Hourglass className="w-4 h-4 sm:w-4.5 sm:h-4.5 stroke-[1.75]" />
           </div>
         </a>
       </div>
@@ -1240,8 +1240,8 @@ export default function FinanceView() {
       {/* ======================================================== */}
       {/* 3. SUBTABS BAR (MembersView Pill Bar Aesthetic)          */}
       {/* ======================================================== */}
-      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-[0_2px_12px_rgba(0,0,0,0.04)] px-4 sm:px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto max-w-full pb-1 sm:pb-0">
+      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-[0_2px_12px_rgba(0,0,0,0.04)] px-4 sm:px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar max-w-full pb-1 sm:pb-0">
           {[
             { id: 'fund' as const, label: 'Quỹ CLB', icon: Coins, count: paidMemberRecords.length },
             {
@@ -1304,15 +1304,15 @@ export default function FinanceView() {
           })}
         </div>
 
-        <div className="text-xs text-slate-500 font-medium whitespace-nowrap flex items-center gap-1.5 self-end sm:self-auto px-1">
+        <div className="text-xs text-slate-500 font-medium flex flex-wrap items-center gap-1.5 self-start sm:self-auto px-1">
           <span>Hiển thị:</span>
-          <strong className="text-[#061651] font-bold">{filteredPaidRows.length}</strong>
+          <strong className="text-[#061651] dark:text-white font-bold">{filteredPaidRows.length}</strong>
           <span>đã đóng</span>
           <span className="text-slate-300 select-none">|</span>
           <strong className="text-[#D97706] font-bold">{filteredUnpaidRows.length}</strong>
           <span>chưa đóng</span>
           <span className="text-slate-300 select-none">|</span>
-          <strong className="text-[#061651] font-bold">{filteredEntries.length}</strong>
+          <strong className="text-[#061651] dark:text-white font-bold">{filteredEntries.length}</strong>
           <span>bút toán</span>
         </div>
       </div>
@@ -1372,7 +1372,7 @@ export default function FinanceView() {
                 >
                   <div className="space-y-1 min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-bold text-[#061651] whitespace-nowrap">
+                      <span className="font-bold text-[#061651] break-words">
                         {intent.fullName} ({intent.studentId})
                       </span>
                       <span className="font-mono text-[11px] px-2 py-0.5 rounded bg-white border border-slate-200 text-[#061651] font-bold whitespace-nowrap">
@@ -1415,13 +1415,13 @@ export default function FinanceView() {
                   </div>
 
                   {canManageFinance && (
-                    <div className="flex items-center gap-2 flex-shrink-0">
+                    <div className="flex flex-wrap items-center gap-2 flex-shrink-0 w-full sm:w-auto">
                       <button
                         type="button"
                         onClick={() => handleOpenReconcile(intent)}
-                        className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-2xs whitespace-nowrap cursor-pointer"
+                        className="flex-1 sm:flex-initial px-3.5 py-2.5 sm:py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-2xs cursor-pointer"
                       >
-                        <Check className="w-3.5 h-3.5" />
+                        <Check className="w-3.5 h-3.5 shrink-0" />
                         <span>Điều chỉnh &amp; Cộng vào sổ cái</span>
                       </button>
                       <button
@@ -1429,7 +1429,7 @@ export default function FinanceView() {
                         onClick={() => handleDeletePendingIntent(intent)}
                         disabled={deletingIntentId === intent.id}
                         title="Hủy và xóa mã giao dịch chưa thanh toán này"
-                        className="px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 font-bold text-xs flex items-center justify-center gap-1.5 transition disabled:opacity-50 whitespace-nowrap cursor-pointer"
+                        className="px-3 py-2.5 sm:py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 font-bold text-xs flex items-center justify-center gap-1.5 transition disabled:opacity-50 whitespace-nowrap cursor-pointer shrink-0"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                         <span>{deletingIntentId === intent.id ? 'Đang xóa...' : 'Xóa'}</span>
@@ -1468,7 +1468,7 @@ export default function FinanceView() {
                   setPaidCampaignFilter(e.target.value)
                   setTrackingPage(1)
                 }}
-                className="appearance-none w-full pl-4 pr-9 py-2 rounded-full border border-slate-200 hover:border-slate-300 text-xs font-bold text-[#061651] bg-white focus:border-[#0284C7] focus:ring-2 focus:ring-[#0284C7]/15 focus:outline-none whitespace-nowrap shadow-2xs transition cursor-pointer"
+                className="appearance-none w-full pl-4 pr-9 py-2.5 sm:py-2 rounded-full border border-slate-200 hover:border-slate-300 text-base sm:text-xs font-bold text-[#061651] bg-white focus:border-[#0284C7] focus:ring-2 focus:ring-[#0284C7]/15 focus:outline-none truncate shadow-2xs transition cursor-pointer min-h-[42px]"
               >
                 <option value="all">Tất cả chiến dịch</option>
                 {campaigns.map((c) => (
@@ -1487,7 +1487,7 @@ export default function FinanceView() {
                   setPaidDeptFilter(e.target.value)
                   setTrackingPage(1)
                 }}
-                className="appearance-none w-full pl-4 pr-9 py-2 rounded-full border border-slate-200 hover:border-slate-300 text-xs font-bold text-[#061651] bg-white focus:border-[#0284C7] focus:ring-2 focus:ring-[#0284C7]/15 focus:outline-none whitespace-nowrap shadow-2xs transition cursor-pointer"
+                className="appearance-none w-full pl-4 pr-9 py-2.5 sm:py-2 rounded-full border border-slate-200 hover:border-slate-300 text-base sm:text-xs font-bold text-[#061651] bg-white focus:border-[#0284C7] focus:ring-2 focus:ring-[#0284C7]/15 focus:outline-none whitespace-nowrap shadow-2xs transition cursor-pointer min-h-[42px]"
               >
                 <option value="all">Tất cả ban</option>
                 <option value="bcn">Ban Chủ nhiệm</option>
@@ -1508,7 +1508,7 @@ export default function FinanceView() {
                   setTrackingPage(1)
                 }}
                 placeholder="Tìm tên, MSSV, mã..."
-                className="w-full pl-9 pr-8 py-2 bg-white border border-slate-200 rounded-full text-xs font-medium text-slate-900 placeholder-slate-400 focus:outline-none focus:border-[#0284C7] focus:ring-1 focus:ring-[#0284C7]/20 transition shadow-2xs"
+                className="w-full pl-9 pr-8 py-2.5 sm:py-2 bg-white border border-slate-200 rounded-full text-base sm:text-xs font-medium text-slate-900 placeholder-slate-400 focus:outline-none focus:border-[#0284C7] focus:ring-1 focus:ring-[#0284C7]/20 transition shadow-2xs min-h-[42px]"
               />
               {paidSearchTerm && (
                 <button
@@ -1551,7 +1551,7 @@ export default function FinanceView() {
 
         {/* Status Subtabs Strip & Quick Copy Action (MembersView Style 3) */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pt-0.5">
-          <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto max-w-full pb-1 sm:pb-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar max-w-full pb-1 sm:pb-0">
             {[
               {
                 id: 'all' as const,
@@ -1620,7 +1620,131 @@ export default function FinanceView() {
           </div>
         ) : (
           <div className="rounded-xl overflow-hidden border border-slate-200/90 shadow-2xs">
-            <div className="overflow-x-auto">
+            {/* Mobile Card List (< md) */}
+            <div className="md:hidden divide-y divide-slate-100 bg-white">
+              {paginatedTrackingRows.map((row, index) => {
+                const rowNumber = trackingStartIdx + index + 1
+                if (row.kind === 'paid') {
+                  const item = row.item
+                  const hasStudent = Boolean(item.studentId && item.studentId !== '-')
+                  const hasMember = Boolean(item.memberCode && item.memberCode !== '-')
+                  const idPart =
+                    hasStudent && hasMember && item.studentId !== item.memberCode
+                      ? `MSSV: ${item.studentId} - ${item.memberCode}`
+                      : hasStudent
+                      ? `MSSV: ${item.studentId}`
+                      : item.memberCode
+                  const subLine = item.departmentName ? `${idPart} - ${item.departmentName}` : idPart
+
+                  return (
+                    <div key={item.key} className="p-3.5 space-y-2 text-xs">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                          <div className="w-9 h-9 rounded-full bg-[#F0F9FF] text-[#0284C7] border border-sky-200/80 font-bold flex items-center justify-center text-xs shrink-0 overflow-hidden">
+                            {item.avatarUrl ? (
+                              <img src={item.avatarUrl} alt={item.fullName} className="w-full h-full object-cover" />
+                            ) : (
+                              <span>{item.fullName.charAt(0).toUpperCase()}</span>
+                            )}
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <div className="font-bold text-[#061651] text-sm truncate">
+                              <span className="text-slate-400 font-mono text-xs mr-1">#{rowNumber}</span>
+                              {item.fullName}
+                            </div>
+                            <div className="text-[11px] text-slate-500 font-mono truncate">{subLine}</div>
+                          </div>
+                        </div>
+
+                        <div className="text-right shrink-0">
+                          <div className="text-sm font-black text-[#16A34A]">
+                            +{item.amount.toLocaleString('vi-VN')}đ
+                          </div>
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#F0FDF4] text-[#16A34A] border border-emerald-200 mt-0.5">
+                            <CheckCircle2 className="w-3 h-3 shrink-0" />
+                            <span>{item.sourceLabel}</span>
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600 pt-1 border-t border-slate-100">
+                        <span className="font-medium text-slate-700">{item.campaignTitle}</span>
+                        <span className="font-mono text-slate-400">
+                          {item.paymentCode} • {item.paidAt}
+                        </span>
+                      </div>
+                    </div>
+                  )
+                }
+
+                const unpaid = row.item
+                const hasStudent = Boolean(unpaid.studentId && unpaid.studentId !== '-')
+                const idPart = hasStudent ? `MSSV: ${unpaid.studentId}` : unpaid.memberCode
+                const subLine = `${idPart} - ${unpaid.departmentName}`
+                const remainingSecs = unpaid.pendingExpiresAt
+                  ? Math.max(0, Math.floor((new Date(unpaid.pendingExpiresAt).getTime() - nowMs) / 1000))
+                  : 0
+                const remMin = String(Math.floor(remainingSecs / 60)).padStart(2, '0')
+                const remSec = String(remainingSecs % 60).padStart(2, '0')
+
+                return (
+                  <div key={unpaid.key} className="p-3.5 space-y-2 text-xs bg-slate-50/40">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                        <div className="w-9 h-9 rounded-full bg-slate-100 text-slate-600 border border-slate-200 font-bold flex items-center justify-center text-xs shrink-0 overflow-hidden">
+                          {unpaid.avatarUrl ? (
+                            <img src={unpaid.avatarUrl} alt={unpaid.fullName} className="w-full h-full object-cover" />
+                          ) : (
+                            <span>{unpaid.fullName.charAt(0).toUpperCase()}</span>
+                          )}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="font-bold text-[#061651] text-sm truncate">
+                            <span className="text-slate-400 font-mono text-xs mr-1">#{rowNumber}</span>
+                            {unpaid.fullName}
+                          </div>
+                          <div className="text-[11px] text-slate-500 font-mono truncate">{subLine}</div>
+                        </div>
+                      </div>
+
+                      <div className="text-right shrink-0">
+                        <div className="text-sm font-black text-[#D97706]">
+                          {unpaid.amountDue > 0 ? `${unpaid.amountDue.toLocaleString('vi-VN')}đ` : '—'}
+                        </div>
+                        {unpaid.statusType === 'disputed' ? (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-50 text-purple-700 border border-purple-200 mt-0.5">
+                            Lệch số tiền
+                          </span>
+                        ) : unpaid.statusType === 'pending' ? (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#FFFBEB] text-[#D97706] border border-amber-200 mt-0.5">
+                            Đang chờ CK
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-600 border border-rose-200 mt-0.5">
+                            Chưa đóng
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600 pt-1 border-t border-slate-100">
+                      <span className="font-medium text-slate-700">{unpaid.campaignTitle}</span>
+                      {unpaid.pendingExpiresAt ? (
+                        <span className="inline-flex items-center gap-1 font-mono font-bold text-rose-600">
+                          <Clock className="w-3 h-3" />
+                          <span>Còn {remMin}:{remSec}</span>
+                        </span>
+                      ) : unpaid.phone ? (
+                        <span className="font-mono text-slate-500">SĐT: {unpaid.phone}</span>
+                      ) : null}
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+
+            {/* Desktop Table (md+) */}
+            <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-left text-xs sm:text-[13px] text-slate-700 border-collapse">
                 <thead className="bg-[#0284C7] text-xs font-bold text-white uppercase tracking-wider select-none shadow-xs">
                   <tr className="divide-x divide-white/15">
@@ -1839,7 +1963,7 @@ export default function FinanceView() {
                     setTrackingPageSize(Number(e.target.value))
                     setTrackingPage(1)
                   }}
-                  className="py-1 px-2 bg-white border border-slate-200 rounded-md text-xs font-semibold text-slate-800 focus:outline-none focus:border-[#0284C7]"
+                  className="py-1.5 sm:py-1 px-2 bg-white border border-slate-200 rounded-md text-base sm:text-xs font-semibold text-slate-800 focus:outline-none focus:border-[#0284C7]"
                 >
                   <option value={10}>10</option>
                   <option value={20}>20</option>
@@ -1902,7 +2026,7 @@ export default function FinanceView() {
             </p>
           </div>
 
-          <div className="flex flex-wrap lg:flex-nowrap items-center gap-2 shrink-0 max-w-full">
+          <div className="flex flex-wrap items-center gap-2 shrink-0 max-w-full w-full xl:w-auto">
             <div className="relative w-full sm:w-52">
               <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
@@ -1910,7 +2034,7 @@ export default function FinanceView() {
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 placeholder="Tìm mã, nội dung..."
-                className="w-full pl-8 pr-7 py-2 rounded-full border border-slate-200 text-xs font-medium text-slate-900 placeholder-slate-400 bg-white focus:border-[#0284C7] focus:ring-1 focus:ring-[#0284C7]/20 focus:outline-none shadow-2xs"
+                className="w-full pl-8 pr-7 py-2.5 sm:py-2 rounded-full border border-slate-200 text-base sm:text-xs font-medium text-slate-900 placeholder-slate-400 bg-white focus:border-[#0284C7] focus:ring-1 focus:ring-[#0284C7]/20 focus:outline-none shadow-2xs min-h-[42px]"
               />
               {searchTerm && (
                 <button
@@ -1923,11 +2047,11 @@ export default function FinanceView() {
               )}
             </div>
 
-            <div className="relative">
+            <div className="relative flex-1 sm:flex-initial">
               <select
                 value={filterType}
                 onChange={(e) => setFilterType(e.target.value)}
-                className="appearance-none w-full pl-4 pr-9 py-2 rounded-full border border-slate-200 hover:border-slate-300 text-xs font-bold text-[#061651] bg-white focus:border-[#0284C7] focus:ring-2 focus:ring-[#0284C7]/15 focus:outline-none whitespace-nowrap shadow-2xs transition cursor-pointer"
+                className="appearance-none w-full pl-4 pr-9 py-2.5 sm:py-2 rounded-full border border-slate-200 hover:border-slate-300 text-base sm:text-xs font-bold text-[#061651] bg-white focus:border-[#0284C7] focus:ring-2 focus:ring-[#0284C7]/15 focus:outline-none whitespace-nowrap shadow-2xs transition cursor-pointer min-h-[42px]"
               >
                 <option value="all">Tất cả (Thu &amp; Chi)</option>
                 <option value="income">Chỉ ghi Thu (+)</option>
@@ -1950,7 +2074,7 @@ export default function FinanceView() {
                 })
                 setShowAdjustModal(true)
               }}
-              className="px-3.5 py-2 rounded-xl bg-white hover:bg-slate-50 text-[#061651] border border-slate-200/90 hover:border-slate-300 text-xs font-bold flex items-center gap-1.5 transition shadow-2xs whitespace-nowrap cursor-pointer"
+              className="px-3.5 py-2.5 sm:py-2 min-h-[40px] rounded-xl bg-white hover:bg-slate-50 text-[#061651] border border-slate-200/90 hover:border-slate-300 text-xs font-bold flex items-center gap-1.5 transition shadow-2xs whitespace-nowrap cursor-pointer"
             >
               <SlidersHorizontal className="w-3.5 h-3.5 text-[#16A34A] shrink-0" />
               <span>Ghi điều chỉnh</span>
@@ -1959,7 +2083,7 @@ export default function FinanceView() {
             <button
               type="button"
               onClick={() => alert('Đã xuất báo cáo sổ quỹ định dạng Excel/PDF.')}
-              className="px-3.5 py-2 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] text-white text-xs font-bold flex items-center gap-1.5 shadow-xs transition whitespace-nowrap cursor-pointer"
+              className="px-3.5 py-2.5 sm:py-2 min-h-[40px] rounded-xl bg-[#0284C7] hover:bg-[#0369A1] text-white text-xs font-bold flex items-center gap-1.5 shadow-xs transition whitespace-nowrap cursor-pointer"
             >
               <Download className="w-3.5 h-3.5 shrink-0" />
               <span>Xuất báo cáo</span>
@@ -1968,7 +2092,116 @@ export default function FinanceView() {
         </div>
 
         <div className="rounded-xl overflow-hidden border border-slate-200/90 shadow-2xs">
-          <div className="overflow-x-auto">
+          {/* Mobile View: Ledger Cards (< md) */}
+          <div className="md:hidden divide-y divide-slate-100 bg-white">
+            {filteredEntries.length === 0 ? (
+              <div className="py-10 px-4 text-center">
+                {ledgerEntries.length === 0 ? (
+                  <div className="flex flex-col items-center justify-center gap-3">
+                    <p className="text-xs sm:text-[13px] font-medium text-slate-500">
+                      Chưa có bút toán nào trong Sổ quỹ CLB (đang khởi tạo ở 0đ).
+                    </p>
+                    {canManageFinance && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAdjustForm({
+                            direction: 'increase',
+                            amount: 1000000,
+                            reason: 'Số dư quỹ CLB đầu kỳ',
+                            referenceEntryId: '',
+                            memberCode: '',
+                            memberName: '',
+                          })
+                          setShowAdjustModal(true)
+                        }}
+                        className="px-3.5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-xs transition cursor-pointer"
+                      >
+                        <SlidersHorizontal className="w-3.5 h-3.5" />
+                        <span>Nhập số dư quỹ CLB hiện tại</span>
+                      </button>
+                    )}
+                  </div>
+                ) : (
+                  <span className="text-xs text-slate-400">
+                    Không có bút toán nào khớp với bộ lọc hiện tại.
+                  </span>
+                )}
+              </div>
+            ) : (
+              filteredEntries.map((entry, idx) => {
+                const isIncome =
+                  entry.type === 'INCOME' ||
+                  (entry.type === 'ADJUSTMENT' && entry.adjustmentDirection === 'increase')
+
+                return (
+                  <div key={entry.id} className="p-3.5 space-y-2 text-xs">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+                        <span className="font-mono text-slate-400">#{idx + 1}</span>
+                        <span
+                          className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                            isIncome
+                              ? 'bg-emerald-50 text-emerald-700 border border-emerald-200/70'
+                              : 'bg-rose-50 text-rose-700 border border-rose-200/70'
+                          }`}
+                        >
+                          {isIncome ? '↑ Thu' : '↓ Chi'}
+                        </span>
+                        <span className="font-mono font-bold text-[#061651]">{entry.id}</span>
+                        <span className="font-semibold text-slate-500">{entry.memberCode || 'TV-0**'}</span>
+                      </div>
+                      <span
+                        className={`text-sm font-black shrink-0 ${
+                          isIncome ? 'text-[#16A34A]' : 'text-rose-600'
+                        }`}
+                      >
+                        {isIncome ? '+' : '-'}
+                        {entry.amount.toLocaleString('vi-VN')}đ
+                      </span>
+                    </div>
+
+                    <p className="text-xs font-medium text-slate-800 leading-relaxed">{entry.description}</p>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[10.5px] text-slate-500 pt-1 border-t border-slate-100">
+                      <div className="flex flex-wrap items-center gap-2 font-mono">
+                        <span>{formatVietnamDateTimeWithSeconds(entry.timestamp)}</span>
+                        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 font-semibold">
+                          <Lock className="w-2.5 h-2.5 text-emerald-600" />
+                          #{entry.entryNumber} • {entry.currentHash.slice(0, 8)}…
+                        </span>
+                      </div>
+                      <div className="shrink-0">
+                        {entry.status === 'confirmed' && (
+                          <span className="px-2 py-0.5 rounded-full font-bold bg-[#F0FDF4] text-[#16A34A] border border-emerald-200">
+                            ✓ Xác nhận
+                          </span>
+                        )}
+                        {entry.status === 'approved' && (
+                          <span className="px-2 py-0.5 rounded-full font-bold bg-[#F0F9FF] text-[#0284C7] border border-sky-200">
+                            ✓ Đã duyệt
+                          </span>
+                        )}
+                        {entry.status === 'adjusted' && (
+                          <span className="px-2 py-0.5 rounded-full font-bold bg-sky-100 text-sky-700 border border-sky-200">
+                            ✓ Đã điều chỉnh
+                          </span>
+                        )}
+                        {entry.status === 'reconciled' && (
+                          <span className="px-2 py-0.5 rounded-full font-bold bg-amber-100 text-amber-700 border border-amber-200">
+                            Đối soát
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                )
+              })
+            )}
+          </div>
+
+          {/* Desktop View: Ledger Table (md+) */}
+          <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-left text-xs sm:text-[13px] text-slate-700 border-collapse">
               <thead className="bg-[#0284C7] text-xs font-bold text-white uppercase tracking-wider select-none shadow-xs">
                 <tr className="divide-x divide-white/15">
@@ -2375,12 +2608,12 @@ export default function FinanceView() {
         {/* Card 1: Xác thực SePay */}
         <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-[0_2px_12px_rgba(0,0,0,0.04)] flex flex-col justify-between gap-4">
           <div>
-            <div className="flex items-center justify-between gap-2 mb-4 pb-3 border-b border-slate-100">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-4 pb-3 border-b border-slate-100">
               <div className="flex items-center gap-2 min-w-0">
                 <div className="w-8 h-8 rounded-full border border-sky-200 bg-[#F0F9FF] text-[#0284C7] flex items-center justify-center shrink-0">
                   <Zap className="w-4 h-4" />
                 </div>
-                <h4 className="text-sm font-extrabold text-[#061651] whitespace-nowrap">
+                <h4 className="text-sm font-extrabold text-[#061651]">
                   Xác thực SePay
                 </h4>
               </div>
@@ -2426,10 +2659,10 @@ export default function FinanceView() {
                     {sepayStatus.storageMode === 'supabase' ? 'Supabase Real-time' : 'Memory'}
                   </span>
                 </div>
-                <div className="flex items-center justify-between gap-2 text-slate-600">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-slate-600">
                   <span className="whitespace-nowrap">SePay API Sync:</span>
                   <span
-                    className={`font-semibold whitespace-nowrap ${
+                    className={`font-semibold break-words text-right ${
                       sepayStatus.apiSyncStatus?.error
                         ? 'text-rose-600'
                         : sepayStatus.apiSyncStatus?.httpStatus === 200
@@ -2573,12 +2806,12 @@ export default function FinanceView() {
 
         {/* Card 3: Đề xuất chi chờ duyệt */}
         <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-[0_2px_12px_rgba(0,0,0,0.04)] flex flex-col gap-4">
-          <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-100">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
             <div className="flex items-center gap-2 min-w-0">
               <div className="w-8 h-8 rounded-full border border-amber-200 bg-[#FFFBEB] text-[#D97706] flex items-center justify-center shrink-0">
                 <FileCheck className="w-4 h-4" />
               </div>
-              <h4 className="text-sm font-extrabold text-[#061651] whitespace-nowrap">
+              <h4 className="text-sm font-extrabold text-[#061651]">
                 Đề xuất chi chờ duyệt
               </h4>
             </div>
@@ -2637,8 +2870,8 @@ export default function FinanceView() {
       {/* MODAL: CREATE CAMPAIGN                                   */}
       {/* ======================================================== */}
       {showCreateCampaignModal && canCreateCampaign && (
-        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full max-h-[90vh] overflow-y-auto p-5 sm:p-6 shadow-xl border border-slate-200">
+        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-2.5 sm:p-4">
+          <div className="bg-white rounded-2xl max-w-md w-full max-h-[92dvh] overflow-y-auto overscroll-contain p-4 sm:p-6 shadow-xl border border-slate-200">
             <h3 className="text-lg font-bold text-[#0B1B55] mb-1">
               Tạo chiến dịch đóng quỹ / thu phí sự kiện
             </h3>
@@ -2719,7 +2952,7 @@ export default function FinanceView() {
                         setCampaignForm((prev) => ({ ...prev, eventId: '' }))
                       }
                     }}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white font-medium"
+                    className="w-full px-3 py-2.5 sm:py-2 rounded-xl border border-slate-200 text-base sm:text-xs bg-white font-medium"
                   >
                     <option value="">-- Nhập thủ công hoặc chọn từ Lịch sự kiện --</option>
                     {clubEvents.map((ev) => (
@@ -2759,7 +2992,7 @@ export default function FinanceView() {
                       ? 'Phí sự kiện: Workshop AI 2026'
                       : 'Quỹ sinh hoạt tháng 12/2026'
                   }
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs"
+                  className="w-full px-3 py-2.5 sm:py-2 rounded-xl border border-slate-200 text-base sm:text-xs"
                 />
               </div>
 
@@ -2777,9 +3010,9 @@ export default function FinanceView() {
                     }))
                   }
                   placeholder="quy-thang-12-2026"
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-mono"
+                  className="w-full px-3 py-2.5 sm:py-2 rounded-xl border border-slate-200 text-base sm:text-xs font-mono"
                 />
-                <div className="text-[11px] text-slate-400 mt-1 font-mono">
+                <div className="text-[11px] text-slate-400 mt-1 font-mono break-all">
                   Cổng mở: /dong-quy/{toCampaignSlug(campaignForm.slug || campaignForm.title) || '...'}
                 </div>
               </div>
@@ -2797,7 +3030,7 @@ export default function FinanceView() {
                       defaultAmount: Number(e.target.value),
                     }))
                   }
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold"
+                  className="w-full px-3 py-2.5 sm:py-2 rounded-xl border border-slate-200 text-base sm:text-xs font-bold"
                 />
               </div>
 
@@ -2809,23 +3042,23 @@ export default function FinanceView() {
                   onChange={(e) =>
                     setCampaignForm((prev) => ({ ...prev, description: e.target.value }))
                   }
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs"
+                  className="w-full px-3 py-2.5 sm:py-2 rounded-xl border border-slate-200 text-base sm:text-xs"
                   placeholder="Chi phí duy trì hoạt động CLB..."
                 />
               </div>
 
-              <div className="pt-3 flex items-center justify-end space-x-2">
+              <div className="pt-3 flex flex-col-reverse sm:flex-row items-stretch sm:items-center sm:justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => setShowCreateCampaignModal(false)}
-                  className="px-4 py-2 rounded-xl border border-slate-200 text-slate-600 font-bold"
+                  className="w-full sm:w-auto px-4 py-2.5 min-h-[44px] rounded-xl border border-slate-200 text-slate-600 font-bold"
                 >
                   Hủy
                 </button>
                 <button
                   type="submit"
                   disabled={isSubmittingAction}
-                  className="px-4 py-2 rounded-xl bg-[#078FE0] hover:bg-blue-600 text-white font-bold disabled:opacity-50"
+                  className="w-full sm:w-auto px-4 py-2.5 min-h-[44px] rounded-xl bg-[#078FE0] hover:bg-blue-600 text-white font-bold disabled:opacity-50"
                 >
                   {isSubmittingAction
                     ? 'Đang tạo...'
@@ -2843,8 +3076,8 @@ export default function FinanceView() {
       {/* MODAL: CREATE EXPENSE REQUEST                            */}
       {/* ======================================================== */}
       {showExpenseModal && (
-        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full max-h-[90vh] overflow-y-auto p-5 sm:p-6 shadow-xl border border-slate-200">
+        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-2.5 sm:p-4">
+          <div className="bg-white rounded-2xl max-w-md w-full max-h-[92dvh] overflow-y-auto overscroll-contain p-4 sm:p-6 shadow-xl border border-slate-200">
             <h3 className="text-lg font-bold text-[#0B1B55] mb-2">Đề xuất chi quỹ CLB</h3>
             <p className="text-xs text-slate-500 mb-4">
               Khoản chi sau khi được phê duyệt sẽ tự động ghi một bút toán EXPENSE vào Sổ cái bất biến.
@@ -2860,7 +3093,7 @@ export default function FinanceView() {
                     setExpenseForm({ ...expenseForm, reason: e.target.value })
                   }
                   placeholder="In ấn backdrop và thẻ đeo thành viên"
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs"
+                  className="w-full px-3 py-2.5 sm:py-2 rounded-xl border border-slate-200 text-base sm:text-xs"
                 />
               </div>
 
@@ -2873,7 +3106,7 @@ export default function FinanceView() {
                   onChange={(e) =>
                     setExpenseForm({ ...expenseForm, amount: Number(e.target.value) })
                   }
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold"
+                  className="w-full px-3 py-2.5 sm:py-2 rounded-xl border border-slate-200 text-base sm:text-xs font-bold"
                 />
               </div>
 
@@ -2887,21 +3120,21 @@ export default function FinanceView() {
                     setExpenseForm({ ...expenseForm, recipient: e.target.value })
                   }
                   placeholder="Công ty In Nhanh Hà Nội"
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs"
+                  className="w-full px-3 py-2.5 sm:py-2 rounded-xl border border-slate-200 text-base sm:text-xs"
                 />
               </div>
 
-              <div className="pt-3 flex items-center justify-end space-x-2">
+              <div className="pt-3 flex flex-col-reverse sm:flex-row items-stretch sm:items-center sm:justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => setShowExpenseModal(false)}
-                  className="px-4 py-2 rounded-xl border border-slate-200 text-slate-600 font-bold"
+                  className="w-full sm:w-auto px-4 py-2.5 min-h-[44px] rounded-xl border border-slate-200 text-slate-600 font-bold"
                 >
                   Hủy
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 rounded-xl bg-orange-600 hover:bg-orange-700 text-white font-bold"
+                  className="w-full sm:w-auto px-4 py-2.5 min-h-[44px] rounded-xl bg-orange-600 hover:bg-orange-700 text-white font-bold"
                 >
                   Gửi đề xuất
                 </button>
@@ -2973,8 +3206,8 @@ export default function FinanceView() {
       {/* MODAL: ADJUST LEDGER ENTRY (+ / -)                       */}
       {/* ======================================================== */}
       {showAdjustModal && (
-        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full max-h-[90vh] overflow-y-auto p-5 sm:p-6 shadow-xl border border-slate-200">
+        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-2.5 sm:p-4">
+          <div className="bg-white rounded-2xl max-w-md w-full max-h-[92dvh] overflow-y-auto overscroll-contain p-4 sm:p-6 shadow-xl border border-slate-200">
             <h3 className="text-lg font-bold text-[#0B1B55] mb-1">
               Ghi bút toán điều chỉnh Sổ cái
             </h3>
@@ -3020,7 +3253,7 @@ export default function FinanceView() {
                   onChange={(e) =>
                     setAdjustForm({ ...adjustForm, amount: Number(e.target.value) })
                   }
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 font-bold text-xs"
+                  className="w-full px-3 py-2.5 sm:py-2 rounded-xl border border-slate-200 font-bold text-base sm:text-xs"
                 />
               </div>
 
@@ -3032,11 +3265,11 @@ export default function FinanceView() {
                   value={adjustForm.reason}
                   onChange={(e) => setAdjustForm({ ...adjustForm, reason: e.target.value })}
                   placeholder="VD: Bổ sung khoản thu quỹ thành viên / Chênh lệch SePay"
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs"
+                  className="w-full px-3 py-2.5 sm:py-2 rounded-xl border border-slate-200 text-base sm:text-xs"
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-2">
                 <div>
                   <label className="block font-bold text-slate-700 mb-1">
                     Mã thành viên (tùy chọn)
@@ -3046,7 +3279,7 @@ export default function FinanceView() {
                     value={adjustForm.memberCode}
                     onChange={(e) => setAdjustForm({ ...adjustForm, memberCode: e.target.value })}
                     placeholder="TV-002"
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 font-mono text-xs"
+                    className="w-full px-3 py-2.5 sm:py-2 rounded-xl border border-slate-200 font-mono text-base sm:text-xs"
                   />
                 </div>
                 <div>
@@ -3060,23 +3293,23 @@ export default function FinanceView() {
                       setAdjustForm({ ...adjustForm, referenceEntryId: e.target.value })
                     }
                     placeholder="BT-00001"
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 font-mono text-xs"
+                    className="w-full px-3 py-2.5 sm:py-2 rounded-xl border border-slate-200 font-mono text-base sm:text-xs"
                   />
                 </div>
               </div>
 
-              <div className="pt-3 flex items-center justify-end space-x-2">
+              <div className="pt-3 flex flex-col-reverse sm:flex-row items-stretch sm:items-center sm:justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => setShowAdjustModal(false)}
-                  className="px-4 py-2 rounded-xl border border-slate-200 text-slate-600 font-bold"
+                  className="w-full sm:w-auto px-4 py-2.5 min-h-[44px] rounded-xl border border-slate-200 text-slate-600 font-bold"
                 >
                   Hủy
                 </button>
                 <button
                   type="submit"
                   disabled={isSubmittingAction}
-                  className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold disabled:opacity-50"
+                  className="w-full sm:w-auto px-4 py-2.5 min-h-[44px] rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold disabled:opacity-50"
                 >
                   {isSubmittingAction ? 'Đang lưu...' : 'Xác nhận & Cộng vào sổ cái'}
                 </button>
@@ -3090,8 +3323,8 @@ export default function FinanceView() {
       {/* MODAL: RECONCILE & ADJUST PAYMENT INTENT                 */}
       {/* ======================================================== */}
       {reconcilingIntent && (
-        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full max-h-[90vh] overflow-y-auto p-5 sm:p-6 shadow-xl border border-slate-200">
+        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-2.5 sm:p-4">
+          <div className="bg-white rounded-2xl max-w-md w-full max-h-[92dvh] overflow-y-auto overscroll-contain p-4 sm:p-6 shadow-xl border border-slate-200">
             <h3 className="text-lg font-bold text-[#0B1B55] mb-1">
               Đối soát &amp; Điều chỉnh vào Sổ cái
             </h3>
@@ -3114,7 +3347,7 @@ export default function FinanceView() {
                   onChange={(e) =>
                     setReconcileForm({ ...reconcileForm, adjustedAmount: Number(e.target.value) })
                   }
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 font-bold text-xs"
+                  className="w-full px-3 py-2.5 sm:py-2 rounded-xl border border-slate-200 font-bold text-base sm:text-xs"
                 />
                 <p className="text-[11px] text-slate-400 mt-1">
                   Mức thu chiến dịch: {reconcilingIntent.amount.toLocaleString('vi-VN')}đ
@@ -3131,22 +3364,22 @@ export default function FinanceView() {
                   required
                   value={reconcileForm.reason}
                   onChange={(e) => setReconcileForm({ ...reconcileForm, reason: e.target.value })}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs"
+                  className="w-full px-3 py-2.5 sm:py-2 rounded-xl border border-slate-200 text-base sm:text-xs"
                 />
               </div>
 
-              <div className="pt-3 flex items-center justify-end space-x-2">
+              <div className="pt-3 flex flex-col-reverse sm:flex-row items-stretch sm:items-center sm:justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => setReconcilingIntent(null)}
-                  className="px-4 py-2 rounded-xl border border-slate-200 text-slate-600 font-bold"
+                  className="w-full sm:w-auto px-4 py-2.5 min-h-[44px] rounded-xl border border-slate-200 text-slate-600 font-bold"
                 >
                   Hủy
                 </button>
                 <button
                   type="submit"
                   disabled={isSubmittingAction}
-                  className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold disabled:opacity-50"
+                  className="w-full sm:w-auto px-4 py-2.5 min-h-[44px] rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold disabled:opacity-50"
                 >
                   {isSubmittingAction ? 'Đang xử lý...' : 'Xác nhận & Cộng vào sổ cái'}
                 </button>
@@ -3160,8 +3393,8 @@ export default function FinanceView() {
       {/* MODAL: RESET ALL FINANCE DATA TO 0đ                      */}
       {/* ======================================================== */}
       {showResetModal && (
-        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full max-h-[90vh] overflow-y-auto p-5 sm:p-6 shadow-xl border border-rose-200">
+        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-2.5 sm:p-4">
+          <div className="bg-white rounded-2xl max-w-md w-full max-h-[92dvh] overflow-y-auto overscroll-contain p-4 sm:p-6 shadow-xl border border-rose-200">
             <div className="flex items-start gap-3 mb-3">
               <div className="w-10 h-10 rounded-full bg-rose-50 border border-rose-200 text-rose-600 flex items-center justify-center shrink-0">
                 <AlertTriangle className="w-5 h-5" />
@@ -3180,12 +3413,12 @@ export default function FinanceView() {
               Sau khi reset về <strong>0đ</strong>, bạn chỉ cần bấm <strong>Điều chỉnh sổ cái</strong> để nhập số tiền quỹ CLB đang có, sau đó bấm <strong>+ Tạo chiến dịch</strong> để chạy đối soát SePay real-time mới (các giao dịch SePay cũ trước đó sẽ không tự động cộng lại).
             </div>
 
-            <div className="flex items-center justify-end gap-2">
+            <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center sm:justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setShowResetModal(false)}
                 disabled={isSubmittingAction}
-                className="px-4 py-2 rounded-xl border border-slate-200 text-slate-600 font-bold text-xs cursor-pointer"
+                className="w-full sm:w-auto px-4 py-2.5 min-h-[44px] rounded-xl border border-slate-200 text-slate-600 font-bold text-xs cursor-pointer"
               >
                 Hủy
               </button>
@@ -3193,7 +3426,7 @@ export default function FinanceView() {
                 type="button"
                 onClick={handleResetFinanceData}
                 disabled={isSubmittingAction}
-                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs disabled:opacity-50 inline-flex items-center gap-1.5 cursor-pointer"
+                className="w-full sm:w-auto px-4 py-2.5 min-h-[44px] rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs disabled:opacity-50 inline-flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
                 <span>{isSubmittingAction ? 'Đang reset...' : 'Xác nhận Reset về 0đ'}</span>

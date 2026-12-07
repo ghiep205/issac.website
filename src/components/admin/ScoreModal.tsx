@@ -321,19 +321,19 @@ export function ScoreModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-[#0B1E48]/55 backdrop-blur-xs animate-fadeIn">
-      <div className="bg-white rounded-3xl p-4 sm:p-5.5 max-w-4xl w-full border border-slate-200/90 shadow-2xl relative space-y-3 max-h-[92vh] overflow-y-auto">
+      <div className="bg-white dark:bg-slate-900 rounded-3xl p-4 sm:p-5.5 max-w-4xl w-full border border-slate-200/90 dark:border-slate-800 shadow-2xl relative space-y-3 max-h-[92dvh] overflow-y-auto overscroll-contain">
         
         {/* Header */}
-        <div className="flex items-start justify-between pb-3 border-b border-slate-100">
-          <div className="flex items-center gap-2.5">
+        <div className="flex items-start justify-between pb-3 border-b border-slate-100 dark:border-slate-800 gap-2">
+          <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#0284C7] to-[#0369A1] text-white flex items-center justify-center shadow-xs shadow-[#0284C7]/20 shrink-0">
               <ClipboardList className="w-4.5 h-4.5 stroke-[2.2]" />
             </div>
-            <div>
-              <h3 className="text-sm sm:text-base font-extrabold text-[#061651] tracking-tight">
+            <div className="min-w-0">
+              <h3 className="text-sm sm:text-base font-extrabold text-[#061651] dark:text-white tracking-tight">
                 {isBCN ? 'Trung Tâm Chấm Điểm & Phê Duyệt' : 'Đề Xuất Chấm Điểm Thi Đua'}
               </h3>
-              <p className="text-[10.5px] text-[#64748B] font-medium">
+              <p className="text-[10.5px] text-[#64748B] dark:text-slate-400 font-medium">
                 {currentUser?.departmentCode === 'B01'
                   ? 'Ban Truyền thông có quyền đề xuất cho điểm các thành viên thuộc Ban Truyền thông (BCN duyệt cuối)'
                   : currentUser?.departmentCode === 'B02'
@@ -347,7 +347,7 @@ export function ScoreModal({
           <button
             type="button"
             onClick={onClose}
-            className="w-7 h-7 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition flex items-center justify-center cursor-pointer shrink-0"
+            className="w-10 h-10 sm:w-8 sm:h-8 rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition flex items-center justify-center cursor-pointer shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
@@ -366,14 +366,14 @@ export function ScoreModal({
           <form onSubmit={handleSubmit} className="space-y-3 text-[11px]">
             
             {/* Top Toolbar: Chọn Tháng & Cảnh báo Khóa sổ - Bo tròn cân đối */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-2 sm:p-2.5 rounded-xl bg-slate-50/80 border border-slate-200/75">
-              <div className="flex items-center gap-2">
-                <span className="font-bold text-[#061651] text-[11px]">Chu kỳ áp dụng:</span>
-                <div className="relative">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-50/80 dark:bg-slate-800/60 border border-slate-200/75 dark:border-slate-700">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="font-bold text-[#061651] dark:text-slate-200 text-[11px]">Chu kỳ áp dụng:</span>
+                <div className="relative flex-1 sm:flex-initial">
                   <select
                     value={selectedPeriodId}
                     onChange={(e) => setSelectedPeriodId(e.target.value)}
-                    className="bg-white border border-slate-200/90 hover:border-slate-300 rounded-full pl-3 pr-7 py-1 text-[11px] font-bold text-[#061651] focus:outline-none focus:border-[#0284C7] focus:ring-2 focus:ring-[#0284C7]/15 cursor-pointer shadow-2xs appearance-none transition"
+                    className="w-full sm:w-auto bg-white dark:bg-slate-800 border border-slate-200/90 dark:border-slate-700 hover:border-slate-300 rounded-full pl-3 pr-7 py-1.5 sm:py-1 text-base sm:text-[11px] font-bold text-[#061651] dark:text-slate-100 focus:outline-none focus:border-[#0284C7] focus:ring-2 focus:ring-[#0284C7]/15 cursor-pointer shadow-2xs appearance-none transition"
                   >
                     {monthPeriods.map((p) => (
                       <option key={p.id} value={p.id}>
@@ -650,10 +650,10 @@ export function ScoreModal({
                 
                 {/* 1. Tabs Chọn Loại Tiêu Chí (Trừ / Cộng / Tự Điền) - Bo tròn viên thuốc, cân đối, thanh thoát */}
                 <div>
-                  <label className="block text-[11px] font-bold text-[#061651] mb-1">
+                  <label className="block text-[11px] font-bold text-[#061651] dark:text-slate-200 mb-1">
                     Chọn loại điểm muốn ghi nhận:
                   </label>
-                  <div className="grid grid-cols-1 xs:grid-cols-3 gap-1.5 w-full">
+                  <div className="grid grid-cols-1 min-[420px]:grid-cols-3 gap-1.5 w-full">
                     {[
                       {
                         id: 'deduct' as const,
@@ -991,7 +991,7 @@ export function ScoreModal({
                         onClick={() => setCustomPoints((prev) => (prev || 0) - 1)}
                         disabled={isLocked}
                         title="Giảm 1 điểm"
-                        className="w-8 h-8 rounded-lg bg-white hover:bg-rose-50 text-rose-600 border border-slate-200 hover:border-rose-300 flex items-center justify-center font-black transition active:scale-95 shadow-2xs shrink-0 cursor-pointer disabled:opacity-50"
+                        className="w-10 h-10 sm:w-8 sm:h-8 rounded-lg bg-white dark:bg-slate-800 hover:bg-rose-50 text-rose-600 border border-slate-200 dark:border-slate-700 hover:border-rose-300 flex items-center justify-center font-black transition active:scale-95 shadow-2xs shrink-0 cursor-pointer disabled:opacity-50"
                       >
                         <Minus className="w-3.5 h-3.5 stroke-[2.5]" />
                       </button>
@@ -1007,7 +1007,7 @@ export function ScoreModal({
                             setCustomPoints(val === '' ? 0 : Number(val))
                           }}
                           placeholder="Nhập số điểm (+ thưởng, - phạt)..."
-                          className="w-full bg-white border border-slate-200/90 focus:border-[#0284C7] focus:ring-2 focus:ring-[#0284C7]/15 rounded-lg pl-3 pr-16 py-1.5 text-xs font-bold text-[#061651] placeholder:text-slate-400 placeholder:font-normal focus:outline-none transition shadow-2xs [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                          className="w-full bg-white dark:bg-slate-800 border border-slate-200/90 dark:border-slate-700 focus:border-[#0284C7] focus:ring-2 focus:ring-[#0284C7]/15 rounded-lg pl-3 pr-16 py-2 sm:py-1.5 text-base sm:text-xs font-bold text-[#061651] dark:text-slate-100 placeholder:text-slate-400 placeholder:font-normal focus:outline-none transition shadow-2xs [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                         />
                         <div className="absolute right-2 flex items-center pointer-events-none">
                           <span
@@ -1030,20 +1030,20 @@ export function ScoreModal({
                         onClick={() => setCustomPoints((prev) => (prev || 0) + 1)}
                         disabled={isLocked}
                         title="Tăng 1 điểm"
-                        className="w-8 h-8 rounded-lg bg-white hover:bg-emerald-50 text-emerald-600 border border-slate-200 hover:border-emerald-300 flex items-center justify-center font-black transition active:scale-95 shadow-2xs shrink-0 cursor-pointer disabled:opacity-50"
+                        className="w-10 h-10 sm:w-8 sm:h-8 rounded-lg bg-white dark:bg-slate-800 hover:bg-emerald-50 text-emerald-600 border border-slate-200 dark:border-slate-700 hover:border-emerald-300 flex items-center justify-center font-black transition active:scale-95 shadow-2xs shrink-0 cursor-pointer disabled:opacity-50"
                       >
                         <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
                       </button>
                     </div>
 
                     {/* Hàng 3: Hai nhóm chọn nhanh đối xứng */}
-                    <div className="space-y-0.5 pt-0.5">
+                    <div className="space-y-1 pt-0.5">
                       <div className="flex items-center justify-between text-[10px] text-slate-500 font-semibold px-0.5">
                         <span className="text-rose-600 font-bold">● Giảm nhanh:</span>
                         <span className="text-emerald-600 font-bold">● Tăng nhanh:</span>
                       </div>
 
-                      <div className="grid grid-cols-2 gap-1.5">
+                      <div className="grid grid-cols-1 min-[420px]:grid-cols-2 gap-1.5">
                         {/* 4 nút Trừ điểm */}
                         <div className="grid grid-cols-4 gap-1">
                           {[-1, -2, -5, -10].map((pt) => {
@@ -1053,10 +1053,10 @@ export function ScoreModal({
                                 key={pt}
                                 type="button"
                                 onClick={() => setCustomPoints(pt)}
-                                className={`py-1 rounded-md text-[10.5px] font-bold transition-all cursor-pointer text-center active:scale-95 ${
+                                className={`py-2 sm:py-1 rounded-md text-xs sm:text-[10.5px] font-bold transition-all cursor-pointer text-center active:scale-95 ${
                                   isSelected
                                     ? 'bg-rose-600 text-white shadow-xs'
-                                    : 'bg-white hover:bg-rose-50 text-rose-700 border border-rose-200/70'
+                                    : 'bg-white dark:bg-slate-800 hover:bg-rose-50 text-rose-700 dark:text-rose-400 border border-rose-200/70 dark:border-rose-800/70'
                                 }`}
                               >
                                 {pt}đ
@@ -1074,10 +1074,10 @@ export function ScoreModal({
                                 key={pt}
                                 type="button"
                                 onClick={() => setCustomPoints(pt)}
-                                className={`py-1 rounded-md text-[10.5px] font-bold transition-all cursor-pointer text-center active:scale-95 ${
+                                className={`py-2 sm:py-1 rounded-md text-xs sm:text-[10.5px] font-bold transition-all cursor-pointer text-center active:scale-95 ${
                                   isSelected
                                     ? 'bg-emerald-600 text-white shadow-xs'
-                                    : 'bg-white hover:bg-emerald-50 text-emerald-700 border border-emerald-200/70'
+                                    : 'bg-white dark:bg-slate-800 hover:bg-emerald-50 text-emerald-700 dark:text-emerald-400 border border-emerald-200/70 dark:border-emerald-800/70'
                                 }`}
                               >
                                 +{pt}đ
@@ -1104,13 +1104,13 @@ export function ScoreModal({
                     placeholder="Ghi rõ đầu việc hoặc lý do cụ thể..."
                     value={reason}
                     onChange={(e) => setReason(e.target.value)}
-                    className="w-full bg-white hover:border-slate-300 focus:bg-white border border-slate-200/90 rounded-xl p-2 text-[11px] font-medium text-[#061651] placeholder:text-slate-400 focus:outline-none focus:border-[#0284C7] focus:ring-2 focus:ring-[#0284C7]/15 transition shadow-2xs disabled:opacity-60"
+                    className="w-full bg-white dark:bg-slate-800 hover:border-slate-300 focus:bg-white dark:focus:bg-slate-800 border border-slate-200/90 dark:border-slate-700 rounded-xl p-2.5 sm:p-2 text-base sm:text-[11px] font-medium text-[#061651] dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-[#0284C7] focus:ring-2 focus:ring-[#0284C7]/15 transition shadow-2xs disabled:opacity-60"
                   />
                 </div>
 
                 {/* 4. Link minh chứng */}
                 <div>
-                  <label className="block text-[11px] font-bold text-[#061651] mb-0.5">
+                  <label className="block text-[11px] font-bold text-[#061651] dark:text-slate-200 mb-0.5">
                     Link minh chứng (Drive, ảnh, bài viết - nếu có):
                   </label>
                   <input
@@ -1119,7 +1119,7 @@ export function ScoreModal({
                     placeholder="https://drive.google.com/..."
                     value={evidenceUrl}
                     onChange={(e) => setEvidenceUrl(e.target.value)}
-                    className="w-full bg-white hover:border-slate-300 focus:bg-white border border-slate-200/90 rounded-xl px-2.5 py-1.5 text-[11px] font-medium text-[#061651] placeholder:text-slate-400 focus:outline-none focus:border-[#0284C7] focus:ring-2 focus:ring-[#0284C7]/15 transition shadow-2xs disabled:opacity-60"
+                    className="w-full bg-white dark:bg-slate-800 hover:border-slate-300 focus:bg-white dark:focus:bg-slate-800 border border-slate-200/90 dark:border-slate-700 rounded-xl px-3 sm:px-2.5 py-2 sm:py-1.5 text-base sm:text-[11px] font-medium text-[#061651] dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-[#0284C7] focus:ring-2 focus:ring-[#0284C7]/15 transition shadow-2xs disabled:opacity-60"
                   />
                 </div>
 
@@ -1191,11 +1191,11 @@ export function ScoreModal({
                     </div>
                   )}
 
-                  <div className="flex items-center justify-end gap-2 pt-0.5">
+                  <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2 pt-1.5">
                     <button
                       type="button"
                       onClick={onClose}
-                      className="px-3.5 py-1.5 rounded-xl border border-slate-200 text-slate-700 font-bold text-[11px] hover:bg-slate-50 transition cursor-pointer"
+                      className="w-full sm:w-auto px-4 py-2.5 sm:py-1.5 min-h-[42px] sm:min-h-0 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 font-bold text-xs sm:text-[11px] hover:bg-slate-50 dark:hover:bg-slate-800 transition cursor-pointer"
                     >
                       Hủy bỏ
                     </button>
@@ -1204,7 +1204,7 @@ export function ScoreModal({
                       <button
                         type="button"
                         disabled
-                        className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-[11px] font-bold bg-slate-200 text-slate-500 cursor-not-allowed"
+                        className="w-full sm:w-auto flex items-center justify-center gap-1.5 px-4 py-2.5 sm:py-1.5 min-h-[42px] sm:min-h-0 rounded-xl text-xs sm:text-[11px] font-bold bg-slate-200 dark:bg-slate-800 text-slate-500 cursor-not-allowed"
                       >
                         <Lock className="w-3 h-3" />
                         <span>Tháng Này Đã Khóa Sổ Điểm</span>
@@ -1213,7 +1213,7 @@ export function ScoreModal({
                       <button
                         type="submit"
                         disabled={isSubmitting}
-                        className="px-5 py-2 rounded-xl bg-gradient-to-r from-[#0284C7] to-[#0369A1] hover:from-[#0369A1] hover:to-[#075985] text-white font-bold text-[11px] shadow-xs shadow-[#0284C7]/20 transition-all active:scale-95 cursor-pointer disabled:opacity-50"
+                        className="w-full sm:w-auto px-5 py-2.5 sm:py-2 min-h-[42px] sm:min-h-0 rounded-xl bg-gradient-to-r from-[#0284C7] to-[#0369A1] hover:from-[#0369A1] hover:to-[#075985] text-white font-bold text-xs sm:text-[11px] shadow-xs shadow-[#0284C7]/20 transition-all active:scale-95 cursor-pointer disabled:opacity-50"
                       >
                         {isSubmitting
                           ? 'Đang ghi vào Cơ sở dữ liệu...'

@@ -764,13 +764,13 @@ export function SurveyView() {
           <button
             type="button"
             onClick={() => setViewMode('survey')}
-            className={`flex items-center gap-2 px-3.5 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer ${
+            className={`flex items-center gap-2 px-3.5 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
               viewMode === 'survey'
                 ? 'bg-[#0284C7] text-white shadow-xs'
                 : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
             }`}
           >
-            <ClipboardEdit className="w-4 h-4" />
+            <ClipboardEdit className="w-4 h-4 shrink-0" />
             <span>Phiếu khảo sát sự kiện</span>
           </button>
 
@@ -783,13 +783,13 @@ export function SurveyView() {
                 setShowBcnLockModal(true)
               }
             }}
-            className={`flex items-center gap-2 px-3.5 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer relative ${
+            className={`flex items-center gap-2 px-3.5 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer relative whitespace-nowrap shrink-0 ${
               viewMode === 'bcn_report'
                 ? 'bg-[#0284C7] text-white shadow-xs'
                 : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
             }`}
           >
-            <BarChart3 className="w-4 h-4" />
+            <BarChart3 className="w-4 h-4 shrink-0" />
             <span>Báo cáo đánh giá Core Team</span>
             {!isBCN && (
               <Lock className="w-3.5 h-3.5 text-amber-500 dark:text-amber-400 shrink-0" />
@@ -991,7 +991,7 @@ export function SurveyView() {
         <button
           type="button"
           onClick={() => handleScrollCarousel('left')}
-          className="absolute -left-3 sm:left-2 top-1/2 -translate-y-1/2 z-20 w-8 h-8 rounded-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-md text-slate-700 dark:text-slate-200 flex items-center justify-center hover:bg-blue-50 hover:text-[#0B63E5] hover:scale-105 transition-all cursor-pointer"
+          className="absolute left-1.5 sm:left-2 top-1/2 -translate-y-1/2 z-20 w-9 h-9 sm:w-8 sm:h-8 rounded-full bg-white/95 dark:bg-slate-800/95 border border-slate-200 dark:border-slate-700 shadow-md text-slate-700 dark:text-slate-200 flex items-center justify-center hover:bg-blue-50 hover:text-[#0B63E5] hover:scale-105 transition-all cursor-pointer"
           title="Cuộn sang trái"
           aria-label="Cuộn sang trái"
         >
@@ -1002,7 +1002,7 @@ export function SurveyView() {
         <button
           type="button"
           onClick={() => handleScrollCarousel('right')}
-          className="absolute -right-3 sm:right-2 top-1/2 -translate-y-1/2 z-20 w-8 h-8 rounded-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-md text-slate-700 dark:text-slate-200 flex items-center justify-center hover:bg-blue-50 hover:text-[#0B63E5] hover:scale-105 transition-all cursor-pointer"
+          className="absolute right-1.5 sm:right-2 top-1/2 -translate-y-1/2 z-20 w-9 h-9 sm:w-8 sm:h-8 rounded-full bg-white/95 dark:bg-slate-800/95 border border-slate-200 dark:border-slate-700 shadow-md text-slate-700 dark:text-slate-200 flex items-center justify-center hover:bg-blue-50 hover:text-[#0B63E5] hover:scale-105 transition-all cursor-pointer"
           title="Cuộn sang phải"
           aria-label="Cuộn sang phải"
         >
@@ -1014,7 +1014,7 @@ export function SurveyView() {
         <div className="absolute right-0 top-0 bottom-0 w-6 bg-gradient-to-l from-white dark:from-slate-900 to-transparent pointer-events-none z-10 rounded-r-2xl" />
 
         {/* Auto-scroll status pill in the corner */}
-        <div className="absolute top-2 right-4 z-20 hidden group-hover:flex items-center gap-1.5 transition-opacity">
+        <div className="absolute top-2 right-3 sm:right-4 z-20 flex sm:hidden sm:group-hover:flex items-center gap-1.5 transition-opacity">
           <button
             type="button"
             onClick={() => setIsAutoScrollEnabled(!isAutoScrollEnabled)}
@@ -1272,9 +1272,9 @@ export function SurveyView() {
             {/* 2 Stat Boxes: Chuẩn 100% Style Box Thẻ Chỉ số Ảnh 2 */}
             <div className="grid grid-cols-2 gap-3 sm:gap-4">
               {/* Stat 1: Lượt đánh giá (Style Mức chuẩn CLB / Xanh Pastel của Ảnh 2) */}
-              <div className="p-3.5 sm:p-4 rounded-xl sm:rounded-2xl bg-[#F0F9FF] dark:bg-sky-950/30 border border-sky-200/80 dark:border-sky-900/50 flex items-center justify-between transition-all duration-200 shadow-[0_2px_8px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.04)] hover:shadow-[0_4px_14px_rgba(0,0,0,0.1)] hover:-translate-y-0.5">
-                <div className="space-y-0.5 min-w-0">
-                  <span className="text-xs sm:text-[13px] font-medium text-slate-600 dark:text-slate-300 block truncate">
+              <div className="h-full p-3 sm:p-4 rounded-xl sm:rounded-2xl bg-[#F0F9FF] dark:bg-sky-950/30 border border-sky-200/80 dark:border-sky-900/50 flex items-center justify-between gap-2 transition-all duration-200 shadow-[0_2px_8px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.04)] hover:shadow-[0_4px_14px_rgba(0,0,0,0.1)] hover:-translate-y-0.5">
+                <div className="space-y-0.5 min-w-0 flex-1">
+                  <span className="text-[11px] sm:text-[13px] font-medium text-slate-600 dark:text-slate-300 block leading-tight">
                     Lượt đánh giá
                   </span>
                   <div className="flex items-baseline gap-1 py-0.5">
@@ -1285,7 +1285,7 @@ export function SurveyView() {
                       lượt
                     </span>
                   </div>
-                  <span className="text-[11.5px] font-semibold text-[#0284C7] dark:text-sky-400 block truncate">
+                  <span className="text-[11px] font-semibold text-[#0284C7] dark:text-sky-400 block truncate">
                     {isSurveyLocked || isBCN
                       ? (selectedMember.reviewsCount ?? 0) > 0
                         ? 'Đã có nhận xét'
@@ -1293,17 +1293,17 @@ export function SurveyView() {
                       : 'Đang mở khảo sát'}
                   </span>
                 </div>
-                <div className="w-8.5 h-8.5 sm:w-9 sm:h-9 rounded-full border border-sky-300/70 bg-white/60 dark:bg-slate-800/80 flex items-center justify-center text-[#0284C7] shrink-0 shadow-2xs">
-                  <Users className="w-4.5 h-4.5 stroke-[1.75]" />
+                <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full border border-sky-300/70 bg-white/60 dark:bg-slate-800/80 flex items-center justify-center text-[#0284C7] shrink-0 shadow-2xs">
+                  <Users className="w-4 h-4 sm:w-4.5 sm:h-4.5 stroke-[1.75]" />
                 </div>
               </div>
 
               {/* Stat 2: Điểm TB (Chỉ hiển thị khi Ban Chủ nhiệm khóa sổ điểm khảo sát, đảm bảo tính bảo mật tuyệt đối) */}
               {isSurveyLocked ? (
                 (selectedMember.reviewsCount ?? 0) > 0 && selectedMember.averageScore != null ? (
-                  <div className="p-3.5 sm:p-4 rounded-xl sm:rounded-2xl bg-[#F0FDF4] dark:bg-emerald-950/30 border border-emerald-200/80 dark:border-emerald-900/50 flex items-center justify-between transition-all duration-200 shadow-[0_2px_8px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.04)] hover:shadow-[0_4px_14px_rgba(0,0,0,0.1)] hover:-translate-y-0.5">
-                    <div className="space-y-0.5 min-w-0">
-                      <span className="text-xs sm:text-[13px] font-medium text-slate-600 dark:text-slate-300 block truncate">
+                  <div className="h-full p-3 sm:p-4 rounded-xl sm:rounded-2xl bg-[#F0FDF4] dark:bg-emerald-950/30 border border-emerald-200/80 dark:border-emerald-900/50 flex items-center justify-between gap-2 transition-all duration-200 shadow-[0_2px_8px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.04)] hover:shadow-[0_4px_14px_rgba(0,0,0,0.1)] hover:-translate-y-0.5">
+                    <div className="space-y-0.5 min-w-0 flex-1">
+                      <span className="text-[11px] sm:text-[13px] font-medium text-slate-600 dark:text-slate-300 block leading-tight">
                         Điểm đánh giá TB
                       </span>
                       <div className="flex items-baseline gap-1 py-0.5">
@@ -1314,18 +1314,18 @@ export function SurveyView() {
                           / 10
                         </span>
                       </div>
-                      <span className="text-[11.5px] font-semibold text-[#16A34A] dark:text-emerald-400 block truncate">
+                      <span className="text-[11px] font-semibold text-[#16A34A] dark:text-emerald-400 block truncate">
                         Đã khóa sổ bởi BCN
                       </span>
                     </div>
-                    <div className="w-8.5 h-8.5 sm:w-9 sm:h-9 rounded-full border border-emerald-300/70 bg-white/60 dark:bg-slate-800/80 flex items-center justify-center text-[#16A34A] shrink-0 shadow-2xs">
-                      <Star className="w-4.5 h-4.5 fill-[#16A34A] stroke-[1.75]" />
+                    <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full border border-emerald-300/70 bg-white/60 dark:bg-slate-800/80 flex items-center justify-center text-[#16A34A] shrink-0 shadow-2xs">
+                      <Star className="w-4 h-4 sm:w-4.5 sm:h-4.5 fill-[#16A34A] stroke-[1.75]" />
                     </div>
                   </div>
                 ) : (
-                  <div className="p-3.5 sm:p-4 rounded-xl sm:rounded-2xl bg-[#F8FAFC] dark:bg-slate-800/40 border border-slate-200/80 dark:border-slate-700/60 flex items-center justify-between transition-all duration-200 shadow-[0_2px_8px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.04)] hover:shadow-[0_4px_14px_rgba(0,0,0,0.1)] hover:-translate-y-0.5">
-                    <div className="space-y-0.5 min-w-0">
-                      <span className="text-xs sm:text-[13px] font-medium text-slate-600 dark:text-slate-300 block truncate">
+                  <div className="h-full p-3 sm:p-4 rounded-xl sm:rounded-2xl bg-[#F8FAFC] dark:bg-slate-800/40 border border-slate-200/80 dark:border-slate-700/60 flex items-center justify-between gap-2 transition-all duration-200 shadow-[0_2px_8px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.04)] hover:shadow-[0_4px_14px_rgba(0,0,0,0.1)] hover:-translate-y-0.5">
+                    <div className="space-y-0.5 min-w-0 flex-1">
+                      <span className="text-[11px] sm:text-[13px] font-medium text-slate-600 dark:text-slate-300 block leading-tight">
                         Điểm đánh giá TB
                       </span>
                       <div className="flex items-baseline gap-1 py-0.5">
@@ -1472,7 +1472,7 @@ export function SurveyView() {
             </div>
           ) : (
             <div className="lg:col-span-7 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 p-5 sm:p-6 shadow-sm flex flex-col justify-between space-y-4">
-              <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3.5 min-h-[42px]">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800 pb-3.5 min-h-[42px]">
                 <h3 className="text-base sm:text-lg font-black text-[#061651] dark:text-white leading-snug">
                   Phiếu khảo sát sau sự kiện
                 </h3>
@@ -1609,7 +1609,7 @@ export function SurveyView() {
                     onChange={(e) => setCurrentFeedback(e.target.value)}
                     rows={3}
                     placeholder={`Nhập nhận xét của bạn về ${memberFirstName} sau sự kiện... (Tự do không giới hạn độ dài ký tự)`}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-[#061651] dark:text-slate-100 text-xs sm:text-sm focus:ring-2 focus:ring-sky-500 focus:outline-none transition-all placeholder:text-slate-400 min-h-[82px] resize-y leading-relaxed"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-[#061651] dark:text-slate-100 text-base sm:text-sm focus:ring-2 focus:ring-sky-500 focus:outline-none transition-all placeholder:text-slate-400 min-h-[82px] resize-y leading-relaxed"
                   />
                 </div>
 
@@ -1625,7 +1625,7 @@ export function SurveyView() {
                     onChange={(e) => setCurrentImprovement(e.target.value)}
                     rows={3}
                     placeholder={`Bạn mong muốn ${memberFirstName} có thể cải thiện thêm điều gì trong các sự kiện tới?... (Tự do không giới hạn độ dài ký tự)`}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-[#061651] dark:text-slate-100 text-xs sm:text-sm focus:ring-2 focus:ring-sky-500 focus:outline-none transition-all placeholder:text-slate-400 min-h-[82px] resize-y leading-relaxed"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-[#061651] dark:text-slate-100 text-base sm:text-sm focus:ring-2 focus:ring-sky-500 focus:outline-none transition-all placeholder:text-slate-400 min-h-[82px] resize-y leading-relaxed"
                   />
                 </div>
               </div>
@@ -1765,8 +1765,8 @@ export function SurveyView() {
 
       {/* SUCCESS MODAL */}
       {showSuccessModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-slate-900 rounded-3xl max-w-md w-full max-h-[90vh] overflow-y-auto p-6 shadow-2xl border border-slate-200 dark:border-slate-800 text-center animate-in zoom-in-95 duration-200">
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
+          <div className="bg-white dark:bg-slate-900 rounded-3xl max-w-md w-full max-h-[92dvh] overflow-y-auto overscroll-contain p-5 sm:p-6 shadow-2xl border border-slate-200 dark:border-slate-800 text-center animate-in zoom-in-95 duration-200">
             <div className="w-16 h-16 rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center mx-auto mb-4">
               <Sparkles className="w-8 h-8" />
             </div>
@@ -1793,8 +1793,8 @@ export function SurveyView() {
 
       {/* BCN ACCESS LOCK MODAL */}
       {showBcnLockModal && (
-        <div className="fixed inset-0 z-50 bg-[#061651]/50 dark:bg-black/70 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-150">
-          <div className="bg-white dark:bg-slate-900 rounded-3xl max-w-md w-full max-h-[90vh] overflow-y-auto p-6 sm:p-7 shadow-2xl border border-slate-200/90 dark:border-slate-800 text-center animate-in zoom-in-95 duration-200 space-y-4">
+        <div className="fixed inset-0 z-50 bg-[#061651]/50 dark:bg-black/70 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 animate-in fade-in duration-150">
+          <div className="bg-white dark:bg-slate-900 rounded-3xl max-w-md w-full max-h-[92dvh] overflow-y-auto overscroll-contain p-5 sm:p-7 shadow-2xl border border-slate-200/90 dark:border-slate-800 text-center animate-in zoom-in-95 duration-200 space-y-4">
             {/* 1. Icon Khóa bảo mật */}
             <div className="w-14 h-14 rounded-2xl bg-amber-50 dark:bg-amber-950/50 text-amber-500 dark:text-amber-400 flex items-center justify-center mx-auto shadow-xs border border-amber-200/60 dark:border-amber-800/60">
               <Lock className="w-7 h-7" />

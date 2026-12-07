@@ -105,15 +105,17 @@ function LoginContent() {
   }
 
   return (
-    <div className="min-h-screen bg-[#1351D8] dark:bg-[#070D18] text-white flex items-center justify-center p-4 sm:p-6 lg:p-12 relative overflow-hidden select-none font-sans transition-colors duration-200">
+    <div className="min-h-dvh bg-[#1351D8] dark:bg-[#070D18] text-white flex items-center justify-center px-4 pt-16 pb-6 sm:p-6 lg:p-12 relative overflow-x-hidden overflow-y-auto select-none font-sans transition-colors duration-200">
       {/* Top right Theme Switch */}
-      <div className="absolute top-4 right-4 sm:top-6 sm:right-6 z-30">
+      <div className="absolute top-3 right-3 sm:top-6 sm:right-6 z-30">
         <ThemeSwitch />
       </div>
 
       {/* Background Subtle Ambience */}
-      <div className="absolute -top-40 -left-40 w-[600px] h-[600px] rounded-full bg-blue-400/10 blur-3xl pointer-events-none" />
-      <div className="absolute -bottom-40 -right-40 w-[600px] h-[600px] rounded-full bg-blue-600/30 blur-3xl pointer-events-none" />
+      <div className="fixed inset-0 overflow-hidden pointer-events-none">
+        <div className="absolute -top-40 -left-40 w-[600px] h-[600px] rounded-full bg-blue-400/10 blur-3xl" />
+        <div className="absolute -bottom-40 -right-40 w-[600px] h-[600px] rounded-full bg-blue-600/30 blur-3xl" />
+      </div>
 
       {/* Main Container - 2 Columns */}
       <div className="w-full max-w-6xl mx-auto flex flex-col lg:flex-row items-center justify-between gap-6 lg:gap-14 z-10">
@@ -141,7 +143,7 @@ function LoginContent() {
         {/* CỘT PHẢI: KHUNG ĐĂNG NHẬP TRẮNG TINH GỌN, SANG TRỌNG (MAX-W-MD) */}
         {/* ============================================================== */}
         <div className="w-full max-w-[430px] shrink-0">
-          <div className="bg-white dark:bg-[#1E293B] rounded-2xl sm:rounded-[32px] p-5 sm:p-7 md:p-9 shadow-2xl text-slate-800 dark:text-slate-100 border border-white/40 dark:border-slate-700 animate-in fade-in zoom-in-95 duration-300">
+          <div className="bg-white dark:bg-[#1E293B] rounded-2xl sm:rounded-[32px] p-4 sm:p-7 md:p-9 shadow-2xl text-slate-800 dark:text-slate-100 border border-white/40 dark:border-slate-700 animate-in fade-in zoom-in-95 duration-300">
             
             {/* 1. PILL BADGE & HEADLINE */}
             <div className="space-y-2">
@@ -186,7 +188,7 @@ function LoginContent() {
                   value={account}
                   onChange={(e) => setAccount(e.target.value)}
                   placeholder="23070691@vnu.edu.vn"
-                  className="w-full bg-[#EEF4FF] dark:bg-slate-900 hover:bg-blue-50/80 dark:hover:bg-slate-800/80 focus:bg-white dark:focus:bg-slate-950 border border-blue-100 dark:border-slate-700 focus:border-[#1351D8] dark:focus:border-sky-400 focus:ring-2 focus:ring-blue-500/20 rounded-xl px-4 py-3 text-xs sm:text-sm font-semibold text-slate-800 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 transition outline-none"
+                  className="w-full bg-[#EEF4FF] dark:bg-slate-900 hover:bg-blue-50/80 dark:hover:bg-slate-800/80 focus:bg-white dark:focus:bg-slate-950 border border-blue-100 dark:border-slate-700 focus:border-[#1351D8] dark:focus:border-sky-400 focus:ring-2 focus:ring-blue-500/20 rounded-xl px-4 py-3 text-base sm:text-sm font-semibold text-slate-800 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 transition outline-none"
                 />
               </div>
 
@@ -202,7 +204,7 @@ function LoginContent() {
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="••••••••••••••••"
-                    className="w-full bg-[#EEF4FF] dark:bg-slate-900 hover:bg-blue-50/80 dark:hover:bg-slate-800/80 focus:bg-white dark:focus:bg-slate-950 border border-blue-100 dark:border-slate-700 focus:border-[#1351D8] dark:focus:border-sky-400 focus:ring-2 focus:ring-blue-500/20 rounded-xl px-4 pr-11 py-3 text-xs sm:text-sm font-semibold text-slate-800 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 transition outline-none"
+                    className="w-full bg-[#EEF4FF] dark:bg-slate-900 hover:bg-blue-50/80 dark:hover:bg-slate-800/80 focus:bg-white dark:focus:bg-slate-950 border border-blue-100 dark:border-slate-700 focus:border-[#1351D8] dark:focus:border-sky-400 focus:ring-2 focus:ring-blue-500/20 rounded-xl px-4 pr-12 py-3 text-base sm:text-sm font-semibold text-slate-800 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 transition outline-none"
                   />
                   <button
                     type="button"
@@ -215,11 +217,11 @@ function LoginContent() {
                 </div>
 
                 {/* Quên mật khẩu link */}
-                <div className="flex justify-end pt-0.5">
+                <div className="flex justify-end">
                   <button
                     type="button"
                     onClick={() => setShowForgotModal(true)}
-                    className="text-xs font-bold text-[#1351D8] dark:text-sky-400 hover:underline cursor-pointer"
+                    className="min-h-[36px] px-1 text-xs font-bold text-[#1351D8] dark:text-sky-400 hover:underline cursor-pointer inline-flex items-center"
                   >
                     Quên mật khẩu?
                   </button>
@@ -230,7 +232,7 @@ function LoginContent() {
               <button
                 type="submit"
                 disabled={loading}
-                className="w-full mt-2 py-3.5 px-6 rounded-xl font-bold text-xs sm:text-sm text-white bg-[#1351D8] hover:bg-blue-700 active:scale-[0.98] shadow-md hover:shadow-lg transition flex items-center justify-center gap-2 cursor-pointer disabled:opacity-70"
+                className="w-full mt-2 min-h-[46px] py-3.5 px-6 rounded-xl font-bold text-sm text-white bg-[#1351D8] hover:bg-blue-700 active:scale-[0.98] shadow-md hover:shadow-lg transition flex items-center justify-center gap-2 cursor-pointer disabled:opacity-70"
               >
                 {loading ? (
                   <span>Đang xác thực...</span>
@@ -251,29 +253,30 @@ function LoginContent() {
       {/* MODAL: QUÊN MẬT KHẨU                                            */}
       {/* ============================================================== */}
       {showForgotModal && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-200">
-          <div className="bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 rounded-2xl max-w-md w-full p-6 border border-slate-200 dark:border-slate-700 shadow-2xl space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-700">
-              <div className="flex items-center gap-2">
-                <HelpCircle className="w-5 h-5 text-[#1351D8] dark:text-sky-400" />
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 animate-in fade-in duration-200">
+          <div className="bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 rounded-2xl max-w-md w-full max-h-[90dvh] overflow-y-auto p-4 sm:p-6 border border-slate-200 dark:border-slate-700 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-100 dark:border-slate-700">
+              <div className="flex items-center gap-2 min-w-0">
+                <HelpCircle className="w-5 h-5 text-[#1351D8] dark:text-sky-400 shrink-0" />
                 <h3 className="text-base font-black text-slate-900 dark:text-white">Hỗ Trợ Khôi Phục Mật Khẩu</h3>
               </div>
               <button
                 type="button"
                 onClick={() => setShowForgotModal(false)}
-                className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+                aria-label="Đóng"
+                className="w-10 h-10 -mr-2 rounded-xl flex items-center justify-center text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer shrink-0 transition"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <div className="space-y-3 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+            <div className="space-y-3 text-xs sm:text-[13px] text-slate-600 dark:text-slate-300 leading-relaxed">
               <p>
                 Để bảo đảm an toàn dữ liệu và quyền lợi của thành viên, hệ thống CLB iSSAC không sử dụng khôi phục tự động qua SMS.
               </p>
-              <div className="p-3 bg-blue-50 dark:bg-slate-900 rounded-xl border border-blue-100 dark:border-slate-700 space-y-1.5 text-[11.5px]">
+              <div className="p-3 bg-blue-50 dark:bg-slate-900 rounded-xl border border-blue-100 dark:border-slate-700 space-y-1.5 text-xs">
                 <div className="font-bold text-[#1351D8] dark:text-sky-400">Liên hệ Ban Chủ nhiệm / Ban Nhân sự:</div>
-                <div>• Email: <span className="font-bold font-mono text-slate-800 dark:text-slate-200">ambassadors.club@vnuis.edu.vn</span></div>
+                <div className="break-all">• Email: <span className="font-bold font-mono text-slate-800 dark:text-slate-200">ambassadors.club@vnuis.edu.vn</span></div>
                 <div>• Hotline Tuyển quân: <span className="font-bold font-mono text-slate-800 dark:text-slate-200">0357 626 105</span></div>
                 <div>• Fanpage: <span className="font-bold text-blue-700 dark:text-blue-400">CLB Đại sứ Sinh viên Trường Quốc tế - iSSAC</span></div>
               </div>
@@ -286,7 +289,7 @@ function LoginContent() {
               <button
                 type="button"
                 onClick={() => setShowForgotModal(false)}
-                className="px-4 py-2 bg-[#1351D8] text-white font-bold text-xs rounded-xl hover:bg-blue-700 transition cursor-pointer"
+                className="w-full sm:w-auto min-h-[42px] px-5 py-2.5 bg-[#1351D8] text-white font-bold text-sm sm:text-xs rounded-xl hover:bg-blue-700 transition cursor-pointer"
               >
                 Đã hiểu
               </button>
@@ -302,7 +305,7 @@ export default function LoginPage() {
   return (
     <Suspense
       fallback={
-        <div className="min-h-screen bg-[#1351D8] flex items-center justify-center text-white">
+        <div className="min-h-dvh bg-[#1351D8] dark:bg-[#070D18] flex items-center justify-center text-white">
           <div className="text-center space-y-2">
             <div className="w-10 h-10 border-3 border-white border-t-transparent rounded-full animate-spin mx-auto" />
             <p className="text-xs font-semibold tracking-wide">Đang tải Cổng Đăng Nhập...</p>

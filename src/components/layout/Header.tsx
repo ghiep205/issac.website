@@ -16,6 +16,7 @@ import {
   Lock,
   LogOut,
   X,
+  LayoutGrid,
 } from 'lucide-react'
 
 interface HeaderProps {
@@ -24,6 +25,7 @@ interface HeaderProps {
   pendingCount?: number
   onNotificationClick?: () => void
   onHomeClick?: () => void
+  onOpenSidebar?: () => void
 }
 
 export function Header({
@@ -32,6 +34,7 @@ export function Header({
   pendingCount = 0,
   onNotificationClick,
   onHomeClick,
+  onOpenSidebar,
 }: HeaderProps) {
   const { currentUser, logout } = useAuth()
   const { language, setLanguage, t } = useLanguage()
@@ -60,10 +63,10 @@ export function Header({
     : ''
 
   return (
-    <header className="w-full shrink-0 h-14 sm:h-15 bg-white dark:bg-[#1E293B] border-b border-slate-200/90 dark:border-slate-800 px-3 sm:px-6 md:px-10 lg:px-16 xl:px-20 flex items-center justify-between sticky top-0 z-40 select-none shadow-2xs transition-colors duration-200">
+    <header className="w-full shrink-0 min-h-14 pt-[env(safe-area-inset-top)] sm:h-15 bg-white dark:bg-[#1E293B] border-b border-slate-200/90 dark:border-slate-800 px-3 sm:px-6 md:px-10 lg:px-16 xl:px-20 flex items-center justify-between sticky top-0 z-40 select-none shadow-2xs transition-colors duration-200">
       {/* Khi mở ô tìm kiếm trên mobile: Hiển thị thanh search toàn phần */}
       {isMobileSearchOpen ? (
-        <div className="flex items-center gap-2 w-full animate-fadeIn sm:hidden">
+        <div className="flex items-center gap-2 w-full py-2 animate-fadeIn sm:hidden">
           <div className="relative flex-1">
             <input
               type="text"
@@ -71,31 +74,43 @@ export function Header({
               value={searchTerm}
               onChange={(e) => onSearchChange(e.target.value)}
               placeholder="Tìm kiếm thành viên, sự kiện..."
-              className="w-full h-8.5 rounded-full bg-slate-50 dark:bg-slate-900 border border-blue-500 focus:bg-white dark:focus:bg-slate-900 pl-8 pr-7 text-xs text-slate-800 dark:text-slate-100 placeholder:text-slate-400 outline-none shadow-xs"
+              className="w-full h-10 rounded-full bg-slate-50 dark:bg-slate-900 border border-blue-500 focus:bg-white dark:focus:bg-slate-900 pl-9 pr-10 text-base text-slate-800 dark:text-slate-100 placeholder:text-slate-400 outline-none shadow-xs"
             />
-            <Search className="w-3.5 h-3.5 text-blue-500 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Search className="w-4 h-4 text-blue-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             {searchTerm && (
               <button
                 type="button"
                 onClick={() => onSearchChange('')}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-0.5"
+                className="absolute right-1 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 w-8 h-8 flex items-center justify-center rounded-full"
+                aria-label="Xóa từ khóa tìm kiếm"
               >
-                <X className="w-3.5 h-3.5" />
+                <X className="w-4 h-4" />
               </button>
             )}
           </div>
           <button
             type="button"
             onClick={() => setIsMobileSearchOpen(false)}
-            className="text-xs font-bold text-slate-600 dark:text-slate-300 hover:text-blue-600 px-2 py-1.5 rounded-lg active:bg-slate-100 dark:active:bg-slate-800 transition shrink-0"
+            className="text-xs font-bold text-slate-600 dark:text-slate-300 hover:text-blue-600 px-3 min-h-[40px] rounded-lg active:bg-slate-100 dark:active:bg-slate-800 transition shrink-0"
           >
             Đóng
           </button>
         </div>
       ) : (
         <>
-          {/* LEFT: Logo + Pill Search Bar */}
-          <div className="flex items-center gap-2 sm:gap-6 min-w-0">
+          {/* LEFT: Mobile Sidebar Trigger + Logo + Pill Search Bar */}
+          <div className="flex items-center gap-1.5 sm:gap-6 min-w-0">
+            {onOpenSidebar && (
+              <button
+                type="button"
+                onClick={onOpenSidebar}
+                className="sm:hidden w-10 h-10 -ml-1.5 rounded-xl bg-[#EFF6FF] dark:bg-slate-800 border border-blue-200/80 dark:border-slate-700 text-[#061651] dark:text-slate-200 hover:bg-[#DBEAFE] dark:hover:bg-slate-700 flex items-center justify-center shrink-0 transition active:scale-95 cursor-pointer"
+                title="Mở menu điều hướng"
+                aria-label="Mở menu điều hướng"
+              >
+                <LayoutGrid className="w-4.5 h-4.5 text-[#1351D8] dark:text-sky-400" />
+              </button>
+            )}
             {/* Logo CLB: Badge icon trên mobile, Full logo trên tablet/desktop */}
             <button
               type="button"
@@ -137,24 +152,26 @@ export function Header({
           </div>
 
           {/* RIGHT: Search icon (mobile) + Flags + Theme Switch + Home + News + User Profile */}
-          <div className="flex items-center gap-1.5 sm:gap-4 md:gap-5 shrink-0">
+          <div className="flex items-center gap-1 sm:gap-4 md:gap-5 shrink-0">
             {/* Mobile Search Trigger Button */}
             <button
               type="button"
               onClick={() => setIsMobileSearchOpen(true)}
-              className="sm:hidden p-1.5 text-slate-600 dark:text-slate-300 hover:text-blue-600 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-full transition cursor-pointer"
+              className="sm:hidden w-9 h-9 flex items-center justify-center text-slate-600 dark:text-slate-300 hover:text-blue-600 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-full transition cursor-pointer"
               title="Tìm kiếm"
+              aria-label="Tìm kiếm"
             >
               <Search className="w-4 h-4" />
             </button>
 
             {/* Language Flags & Theme Switch trên Mobile */}
-            <div className="sm:hidden flex items-center gap-1.5">
+            <div className="sm:hidden flex items-center gap-1">
               <button
                 type="button"
                 onClick={() => setLanguage(language === 'vi' ? 'en' : 'vi')}
-                className="p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer flex items-center gap-1"
+                className="w-9 h-9 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer flex items-center justify-center"
                 title={`Đang chọn: ${language === 'vi' ? 'Tiếng Việt' : 'English'}. Bấm để chuyển đổi.`}
+                aria-label="Đổi ngôn ngữ"
               >
                 <img
                   src={language === 'vi' ? '/flag-vn.svg' : '/flag-uk.svg'}
@@ -162,7 +179,9 @@ export function Header({
                   className="w-5 h-3.5 object-cover rounded-[2px] border border-slate-200 dark:border-slate-700 shadow-2xs block"
                 />
               </button>
-              <ThemeSwitch size="sm" />
+              <div className="px-0.5 flex items-center justify-center">
+                <ThemeSwitch size="sm" />
+              </div>
             </div>
 
             {/* Desktop: Cụm Cờ Ngôn Ngữ + Theme Switch Cân Giữa + Vạch Phân Cách */}
@@ -228,13 +247,13 @@ export function Header({
             <button
               type="button"
               onClick={onNotificationClick}
-              className="flex items-center gap-1.5 text-xs sm:text-sm font-medium text-slate-700 dark:text-slate-200 hover:text-blue-600 dark:hover:text-blue-400 transition cursor-pointer py-1 px-1 rounded-md group"
+              className="flex items-center gap-1.5 text-xs sm:text-sm font-medium text-slate-700 dark:text-slate-200 hover:text-blue-600 dark:hover:text-blue-400 transition cursor-pointer w-9 h-9 sm:w-auto sm:h-auto justify-center sm:py-1 sm:px-1 rounded-full sm:rounded-md group relative"
               title="Xem thông báo tin tức & xét duyệt thi đua"
             >
               <div className="relative flex items-center justify-center">
                 <Bell className="w-4 h-4 text-slate-600 dark:text-slate-300 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition shrink-0" />
                 {badgeDisplay > 0 && (
-                  <span className="absolute -top-2.5 -right-3.5 bg-[#E53E3E] text-white text-[9px] font-bold px-1.5 py-0.2 rounded-full shadow-xs leading-tight tracking-tight border border-white animate-pulse">
+                  <span className="absolute -top-2 -right-2 bg-[#E53E3E] text-white text-[9px] font-bold px-1 py-0.2 rounded-full shadow-xs leading-tight tracking-tight border border-white dark:border-slate-800 animate-pulse">
                     {badgeDisplay > 99 ? '99+' : badgeDisplay}
                   </span>
                 )}
@@ -274,7 +293,7 @@ export function Header({
                     </div>
 
                     {/* Username in all-caps uppercase matching Image 1 */}
-                    <span className="sm:hidden text-xs font-bold text-[#061651] dark:text-slate-100 tracking-tight uppercase max-w-[65px] truncate">
+                    <span className="hidden min-[380px]:inline sm:hidden text-xs font-bold text-[#061651] dark:text-slate-100 tracking-tight uppercase max-w-[54px] truncate">
                       {shortName}
                     </span>
                     <span className="hidden sm:inline text-xs sm:text-sm font-bold text-[#061651] dark:text-slate-100 tracking-tight uppercase truncate max-w-[140px] md:max-w-none">
@@ -346,7 +365,7 @@ export function Header({
                           href="/checkin"
                           target="_blank"
                           rel="noreferrer"
-                          className="flex items-center justify-between px-3 py-2 rounded-xl text-slate-700 dark:text-slate-200 hover:text-[#0284C7] dark:hover:text-[#38BDF8] hover:bg-sky-50/80 dark:hover:bg-slate-750 font-semibold transition group cursor-pointer"
+                          className="flex items-center justify-between px-3 py-2.5 min-h-[44px] rounded-xl text-slate-700 dark:text-slate-200 hover:text-[#0284C7] dark:hover:text-[#38BDF8] hover:bg-sky-50/80 dark:hover:bg-slate-750 font-semibold transition group cursor-pointer"
                         >
                           <span className="flex items-center gap-2.5">
                             <div className="w-7 h-7 rounded-lg bg-blue-50 dark:bg-slate-900 text-[#0284C7] dark:text-[#38BDF8] flex items-center justify-center">
@@ -367,7 +386,7 @@ export function Header({
                             logout()
                             window.location.href = '/login'
                           }}
-                          className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 font-semibold transition text-left cursor-pointer group"
+                          className="w-full flex items-center justify-between px-3 py-2.5 min-h-[44px] rounded-xl text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 font-semibold transition text-left cursor-pointer group"
                         >
                           <span className="flex items-center gap-2.5">
                             <div className="w-7 h-7 rounded-lg bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 flex items-center justify-center">

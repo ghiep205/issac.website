@@ -250,7 +250,7 @@ export function HanoiWeatherCard({ className = '' }: { className?: string } = {}
         <svg
           className="absolute inset-0 w-full h-full pointer-events-none"
           viewBox="0 0 252 125"
-          preserveAspectRatio="none"
+          preserveAspectRatio="xMidYMid slice"
           fill="none"
           xmlns="http://www.w3.org/2000/svg"
         >

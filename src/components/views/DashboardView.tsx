@@ -222,24 +222,24 @@ export function DashboardView({
           <HanoiWeatherCard className="w-full" />
         </div>
 
-        {/* Item 3: Cụm 2 nút hành động (Căn đều giữa 2 khối: Khối thời tiết phía trên và Khối KPI phía dưới; 2 nút bằng nhau và cân đối tuyệt đối) */}
-        <div className="order-3 lg:order-2 lg:col-span-3 lg:col-start-1 lg:row-start-2 grid grid-cols-2 lg:flex lg:items-center lg:justify-start gap-3 sm:gap-4 w-full">
+        {/* Item 3: Cụm 2 nút hành động */}
+        <div className="order-3 lg:order-2 lg:col-span-3 lg:col-start-1 lg:row-start-2 grid grid-cols-1 min-[360px]:grid-cols-2 lg:flex lg:items-center lg:justify-start gap-2.5 sm:gap-4 w-full">
           {/* Nút Xem Bảng Xếp Hạng */}
           <button
             type="button"
             onClick={onNavigateToLeaderboard}
-            className="h-10 px-3.5 sm:px-4 rounded-xl bg-[#F97316] hover:bg-[#EA580C] text-white font-bold text-xs sm:text-[13px] shadow-[0_2px_6px_rgba(249,115,22,0.22)] hover:shadow-[0_4px_10px_rgba(249,115,22,0.3)] flex items-center justify-center gap-2 transition active:scale-95 cursor-pointer border border-transparent select-none"
+            className="h-10 px-2.5 sm:px-4 rounded-xl bg-[#F97316] hover:bg-[#EA580C] text-white font-bold text-[11.5px] sm:text-[13px] shadow-[0_2px_6px_rgba(249,115,22,0.22)] hover:shadow-[0_4px_10px_rgba(249,115,22,0.3)] flex items-center justify-center gap-1.5 sm:gap-2 transition active:scale-95 cursor-pointer border border-transparent select-none min-w-0"
             title="Mở Bảng xếp hạng đóng góp iSSACer"
           >
-            <Trophy className="w-4 h-4 text-white fill-white shrink-0" />
-            <span className="whitespace-nowrap truncate">{t('dashboard.view_leaderboard')}</span>
+            <Trophy className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-white fill-white shrink-0" />
+            <span className="truncate">{t('dashboard.view_leaderboard')}</span>
           </button>
 
           {/* Huy hiệu Cổng điểm danh CLB */}
           <button
             type="button"
             onClick={onNavigateToCheckin}
-            className="h-10 px-3.5 sm:px-4 rounded-xl bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-750 border border-slate-200/90 dark:border-slate-700 text-slate-700 dark:text-slate-200 font-bold text-xs sm:text-[13px] shadow-[0_1px_3px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.04)] hover:shadow-[0_3px_8px_rgba(0,0,0,0.08)] flex items-center justify-center gap-2 transition active:scale-95 cursor-pointer select-none"
+            className="h-10 px-2.5 sm:px-4 rounded-xl bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-750 border border-slate-200/90 dark:border-slate-700 text-slate-700 dark:text-slate-200 font-bold text-[11.5px] sm:text-[13px] shadow-[0_1px_3px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.04)] hover:shadow-[0_3px_8px_rgba(0,0,0,0.08)] flex items-center justify-center gap-1.5 sm:gap-2 transition active:scale-95 cursor-pointer select-none min-w-0"
             title="Chuyển đến màn hình điểm danh"
           >
             <span
@@ -247,10 +247,10 @@ export function DashboardView({
                 activeEvent && !activeEvent.isFinalized && getEventPeriodId(activeEvent) === activePeriodId ? 'bg-emerald-500 animate-pulse' : 'bg-slate-400 dark:bg-slate-500'
               }`}
             />
-            <span className="whitespace-nowrap truncate">
+            <span className="truncate">
               {activeEvent && !activeEvent.isFinalized && getEventPeriodId(activeEvent) === activePeriodId
-                ? (language === 'vi' ? 'Đang mở cổng điểm danh' : 'Check-in Portal Open')
-                : (language === 'vi' ? 'Cổng điểm danh CLB' : 'Club Check-in Portal')}
+                ? (language === 'vi' ? 'Đang mở điểm danh' : 'Check-in Open')
+                : (language === 'vi' ? 'Cổng điểm danh' : 'Check-in Portal')}
             </span>
           </button>
         </div>
@@ -280,7 +280,7 @@ export function DashboardView({
                   <MapPin className="w-3.5 h-3.5 text-blue-200" />
                   <span>{activeEvent.location}</span>
                 </div>
-                <span>-</span>
+                <span className="hidden sm:inline">-</span>
                 <div className="flex items-center gap-1">
                   <Clock className="w-3.5 h-3.5 text-blue-200" />
                   <span>{activeEvent.startTime} - {activeEvent.endTime}</span>
@@ -300,186 +300,186 @@ export function DashboardView({
         </div>
       )}
 
-      {/* 2. Tám Thẻ Chỉ Số KPI (Bo Góc Nhọn Gọn Hài Hòa rounded-xl, Nền Pastel Nhạt Không Viền, Đổ Bóng Hiện Rõ Khối Box) */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+      {/* 2. Tám Thẻ Chỉ Số KPI */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4">
         {/* Card 1: Tổng số thành viên */}
         <div
           onClick={onViewAllMembers}
-          className="p-3.5 sm:p-4 rounded-xl bg-[#F0F9FF] flex items-center justify-between cursor-pointer transition-all duration-200 shadow-[0_2px_8px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.04)] hover:shadow-[0_4px_14px_rgba(0,0,0,0.1)] hover:-translate-y-0.5"
+          className="h-full p-3 sm:p-4 rounded-xl bg-[#F0F9FF] dark:bg-sky-950/35 border border-sky-200/40 dark:border-sky-800/40 flex items-center justify-between gap-2 cursor-pointer transition-all duration-200 shadow-[0_2px_8px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.04)] hover:shadow-[0_4px_14px_rgba(0,0,0,0.1)] sm:hover:-translate-y-0.5"
         >
-          <div className="space-y-0.5">
-            <span className="text-xs sm:text-[13px] font-medium text-slate-600 block">
+          <div className="space-y-0.5 min-w-0 flex-1">
+            <span className="text-[11px] sm:text-[13px] font-medium text-slate-600 dark:text-slate-300 block leading-snug">
               {t('dashboard.kpi_total_members')}
             </span>
-            <span className="text-2xl sm:text-[28px] font-black text-[#0284C7] block tracking-tight leading-none py-0.5">
+            <span className="text-xl sm:text-[28px] font-black text-[#0284C7] dark:text-sky-400 block tracking-tight leading-none py-0.5">
               {totalMembers}
             </span>
-            <span className="text-[11.5px] font-semibold text-[#0284C7] block hover:underline">
+            <span className="text-[11px] font-semibold text-[#0284C7] dark:text-sky-400 block hover:underline">
               {t('dashboard.view_details')}
             </span>
           </div>
-          <div className="w-8.5 h-8.5 sm:w-9 sm:h-9 rounded-full border border-sky-300/70 bg-white/60 flex items-center justify-center text-[#0284C7] shrink-0">
-            <Users className="w-4.5 h-4.5 stroke-[1.75]" />
+          <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full border border-sky-300/70 bg-white/70 dark:bg-slate-800/80 flex items-center justify-center text-[#0284C7] dark:text-sky-400 shrink-0">
+            <Users className="w-4 h-4 sm:w-4.5 sm:h-4.5 stroke-[1.75]" />
           </div>
         </div>
 
         {/* Card 2: Đề xuất chờ duyệt */}
         <div
-          className="p-3.5 sm:p-4 rounded-xl bg-[#FFFBEB] flex items-center justify-between cursor-pointer transition-all duration-200 shadow-[0_2px_8px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.04)] hover:shadow-[0_4px_14px_rgba(0,0,0,0.1)] hover:-translate-y-0.5"
+          className="h-full p-3 sm:p-4 rounded-xl bg-[#FFFBEB] dark:bg-amber-950/35 border border-amber-200/40 dark:border-amber-800/40 flex items-center justify-between gap-2 cursor-pointer transition-all duration-200 shadow-[0_2px_8px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.04)] hover:shadow-[0_4px_14px_rgba(0,0,0,0.1)] sm:hover:-translate-y-0.5"
         >
-          <div className="space-y-0.5">
-            <span className="text-xs sm:text-[13px] font-medium text-slate-600 block">
+          <div className="space-y-0.5 min-w-0 flex-1">
+            <span className="text-[11px] sm:text-[13px] font-medium text-slate-600 dark:text-slate-300 block leading-snug">
               {t('dashboard.kpi_pending')}
             </span>
-            <span className="text-2xl sm:text-[28px] font-black text-[#D97706] block tracking-tight leading-none py-0.5">
+            <span className="text-xl sm:text-[28px] font-black text-[#D97706] dark:text-amber-400 block tracking-tight leading-none py-0.5">
               {pendingCount}
             </span>
-            <span className="text-[11.5px] font-semibold text-[#D97706] block hover:underline">
+            <span className="text-[11px] font-semibold text-[#D97706] dark:text-amber-400 block hover:underline">
               {t('dashboard.view_details')}
             </span>
           </div>
-          <div className="w-8.5 h-8.5 sm:w-9 sm:h-9 rounded-full border border-amber-300/70 bg-white/60 flex items-center justify-center text-[#D97706] shrink-0">
-            <Clock className="w-4.5 h-4.5 stroke-[1.75]" />
+          <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full border border-amber-300/70 bg-white/70 dark:bg-slate-800/80 flex items-center justify-center text-[#D97706] dark:text-amber-400 shrink-0">
+            <Clock className="w-4 h-4 sm:w-4.5 sm:h-4.5 stroke-[1.75]" />
           </div>
         </div>
 
         {/* Card 3: Đã duyệt điểm */}
         <div
-          className="p-3.5 sm:p-4 rounded-xl bg-[#F0FDF4] flex items-center justify-between cursor-pointer transition-all duration-200 shadow-[0_2px_8px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.04)] hover:shadow-[0_4px_14px_rgba(0,0,0,0.1)] hover:-translate-y-0.5"
+          className="h-full p-3 sm:p-4 rounded-xl bg-[#F0FDF4] dark:bg-emerald-950/35 border border-emerald-200/40 dark:border-emerald-800/40 flex items-center justify-between gap-2 cursor-pointer transition-all duration-200 shadow-[0_2px_8px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.04)] hover:shadow-[0_4px_14px_rgba(0,0,0,0.1)] sm:hover:-translate-y-0.5"
         >
-          <div className="space-y-0.5">
-            <span className="text-xs sm:text-[13px] font-medium text-slate-600 block">
+          <div className="space-y-0.5 min-w-0 flex-1">
+            <span className="text-[11px] sm:text-[13px] font-medium text-slate-600 dark:text-slate-300 block leading-snug">
               {t('dashboard.kpi_approved_month')}
             </span>
-            <span className="text-2xl sm:text-[28px] font-black text-[#16A34A] block tracking-tight leading-none py-0.5">
+            <span className="text-xl sm:text-[28px] font-black text-[#16A34A] dark:text-emerald-400 block tracking-tight leading-none py-0.5">
               {approvedThisMonth}
             </span>
-            <span className="text-[11.5px] font-semibold text-[#16A34A] block hover:underline">
+            <span className="text-[11px] font-semibold text-[#16A34A] dark:text-emerald-400 block hover:underline">
               {t('dashboard.view_details')}
             </span>
           </div>
-          <div className="w-8.5 h-8.5 sm:w-9 sm:h-9 rounded-full border border-emerald-300/70 bg-white/60 flex items-center justify-center text-[#16A34A] shrink-0">
-            <CheckCircle2 className="w-4.5 h-4.5 stroke-[1.75]" />
+          <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full border border-emerald-300/70 bg-white/70 dark:bg-slate-800/80 flex items-center justify-center text-[#16A34A] dark:text-emerald-400 shrink-0">
+            <CheckCircle2 className="w-4 h-4 sm:w-4.5 sm:h-4.5 stroke-[1.75]" />
           </div>
         </div>
 
         {/* Card 4: Kỳ sinh hoạt CLB */}
         <div
           onClick={onNavigateToCheckin}
-          className="p-3.5 sm:p-4 rounded-xl bg-[#FAF5FF] flex items-center justify-between cursor-pointer transition-all duration-200 shadow-[0_2px_8px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.04)] hover:shadow-[0_4px_14px_rgba(0,0,0,0.1)] hover:-translate-y-0.5"
+          className="h-full p-3 sm:p-4 rounded-xl bg-[#FAF5FF] dark:bg-purple-950/35 border border-purple-200/40 dark:border-purple-800/40 flex items-center justify-between gap-2 cursor-pointer transition-all duration-200 shadow-[0_2px_8px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.04)] hover:shadow-[0_4px_14px_rgba(0,0,0,0.1)] sm:hover:-translate-y-0.5"
         >
-          <div className="space-y-0.5">
-            <span className="text-xs sm:text-[13px] font-medium text-slate-600 block">
+          <div className="space-y-0.5 min-w-0 flex-1">
+            <span className="text-[11px] sm:text-[13px] font-medium text-slate-600 dark:text-slate-300 block leading-snug">
               {language === 'vi' ? 'Kỳ sinh hoạt CLB' : 'Club Meeting Period'}
             </span>
-            <span className="text-2xl sm:text-[28px] font-black text-[#9333EA] block tracking-tight leading-none py-0.5">
+            <span className="text-xl sm:text-[28px] font-black text-[#9333EA] dark:text-purple-400 block tracking-tight leading-none py-0.5">
               {currentPeriodEvents.length}
             </span>
-            <span className="text-[11.5px] font-semibold text-[#9333EA] block hover:underline">
+            <span className="text-[11px] font-semibold text-[#9333EA] dark:text-purple-400 block truncate hover:underline">
               {currentActiveMonth || (language === 'vi' ? 'Tháng 11/2026' : 'November 2026')}
             </span>
           </div>
-          <div className="w-8.5 h-8.5 sm:w-9 sm:h-9 rounded-full border border-purple-300/70 bg-white/60 flex items-center justify-center text-[#9333EA] shrink-0">
-            <Calendar className="w-4.5 h-4.5 stroke-[1.75]" />
+          <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full border border-purple-300/70 bg-white/70 dark:bg-slate-800/80 flex items-center justify-center text-[#9333EA] dark:text-purple-400 shrink-0">
+            <Calendar className="w-4 h-4 sm:w-4.5 sm:h-4.5 stroke-[1.75]" />
           </div>
         </div>
 
         {/* Card 5: Đúng giờ (C07) */}
         <div
           onClick={onNavigateToCheckin}
-          className="p-3.5 sm:p-4 rounded-xl bg-[#F0FDF4] flex items-center justify-between cursor-pointer transition-all duration-200 shadow-[0_2px_8px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.04)] hover:shadow-[0_4px_14px_rgba(0,0,0,0.1)] hover:-translate-y-0.5"
+          className="h-full p-3 sm:p-4 rounded-xl bg-[#F0FDF4] dark:bg-emerald-950/35 border border-emerald-200/40 dark:border-emerald-800/40 flex items-center justify-between gap-2 cursor-pointer transition-all duration-200 shadow-[0_2px_8px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.04)] hover:shadow-[0_4px_14px_rgba(0,0,0,0.1)] sm:hover:-translate-y-0.5"
         >
-          <div className="space-y-0.5">
-            <span className="text-xs sm:text-[13px] font-medium text-slate-600 block">
+          <div className="space-y-0.5 min-w-0 flex-1">
+            <span className="text-[11px] sm:text-[13px] font-medium text-slate-600 dark:text-slate-300 block leading-snug">
               {language === 'vi' ? 'Đúng giờ (C07)' : 'On-time (C07)'}
             </span>
-            <div className="flex items-baseline gap-1.5 py-0.5">
-              <span className="text-2xl sm:text-[28px] font-black text-[#16A34A] tracking-tight leading-none">
+            <div className="flex items-baseline flex-wrap gap-x-1.5 gap-y-0.5 py-0.5">
+              <span className="text-xl sm:text-[28px] font-black text-[#16A34A] dark:text-emerald-400 tracking-tight leading-none">
                 {countOnTime}
               </span>
-              <span className="text-[11.5px] font-bold text-[#16A34A]">
+              <span className="text-[10.5px] sm:text-[11.5px] font-bold text-[#16A34A] dark:text-emerald-300 whitespace-nowrap">
                 {language === 'vi' ? '+1đ / TV' : '+1 pt / mbr'}
               </span>
             </div>
-            <span className="text-[11.5px] font-semibold text-[#16A34A] block hover:underline">
+            <span className="text-[11px] font-semibold text-[#16A34A] dark:text-emerald-400 block hover:underline">
               {t('dashboard.view_details')}
             </span>
           </div>
-          <div className="w-8.5 h-8.5 sm:w-9 sm:h-9 rounded-full border border-emerald-300/70 bg-white/60 flex items-center justify-center text-[#16A34A] shrink-0">
-            <CheckCircle2 className="w-4.5 h-4.5 stroke-[1.75]" />
+          <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full border border-emerald-300/70 bg-white/70 dark:bg-slate-800/80 flex items-center justify-center text-[#16A34A] dark:text-emerald-400 shrink-0">
+            <CheckCircle2 className="w-4 h-4 sm:w-4.5 sm:h-4.5 stroke-[1.75]" />
           </div>
         </div>
 
         {/* Card 6: Đi muộn (T04) */}
         <div
           onClick={onNavigateToCheckin}
-          className="p-3.5 sm:p-4 rounded-xl bg-[#FFFBEB] flex items-center justify-between cursor-pointer transition-all duration-200 shadow-[0_2px_8px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.04)] hover:shadow-[0_4px_14px_rgba(0,0,0,0.1)] hover:-translate-y-0.5"
+          className="h-full p-3 sm:p-4 rounded-xl bg-[#FFFBEB] dark:bg-amber-950/35 border border-amber-200/40 dark:border-amber-800/40 flex items-center justify-between gap-2 cursor-pointer transition-all duration-200 shadow-[0_2px_8px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.04)] hover:shadow-[0_4px_14px_rgba(0,0,0,0.1)] sm:hover:-translate-y-0.5"
         >
-          <div className="space-y-0.5">
-            <span className="text-xs sm:text-[13px] font-medium text-slate-600 block">
+          <div className="space-y-0.5 min-w-0 flex-1">
+            <span className="text-[11px] sm:text-[13px] font-medium text-slate-600 dark:text-slate-300 block leading-snug">
               {language === 'vi' ? 'Đi muộn (T04)' : 'Late Arrival (T04)'}
             </span>
-            <div className="flex items-baseline gap-1.5 py-0.5">
-              <span className="text-2xl sm:text-[28px] font-black text-[#D97706] tracking-tight leading-none">
+            <div className="flex items-baseline flex-wrap gap-x-1.5 gap-y-0.5 py-0.5">
+              <span className="text-xl sm:text-[28px] font-black text-[#D97706] dark:text-amber-400 tracking-tight leading-none">
                 {countLate}
               </span>
-              <span className="text-[11.5px] font-bold text-[#D97706]">
+              <span className="text-[10.5px] sm:text-[11.5px] font-bold text-[#D97706] dark:text-amber-300 whitespace-nowrap">
                 {language === 'vi' ? '-1đ / TV' : '-1 pt / mbr'}
               </span>
             </div>
-            <span className="text-[11.5px] font-semibold text-[#D97706] block hover:underline">
+            <span className="text-[11px] font-semibold text-[#D97706] dark:text-amber-400 block hover:underline">
               {t('dashboard.view_details')}
             </span>
           </div>
-          <div className="w-8.5 h-8.5 sm:w-9 sm:h-9 rounded-full border border-amber-300/70 bg-white/60 flex items-center justify-center text-[#D97706] shrink-0">
-            <Clock className="w-4.5 h-4.5 stroke-[1.75]" />
+          <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full border border-amber-300/70 bg-white/70 dark:bg-slate-800/80 flex items-center justify-center text-[#D97706] dark:text-amber-400 shrink-0">
+            <Clock className="w-4 h-4 sm:w-4.5 sm:h-4.5 stroke-[1.75]" />
           </div>
         </div>
 
         {/* Card 7: Vắng có phép (T01) */}
         <div
           onClick={onNavigateToCheckin}
-          className="p-3.5 sm:p-4 rounded-xl bg-[#F0F9FF] flex items-center justify-between cursor-pointer transition-all duration-200 shadow-[0_2px_8px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.04)] hover:shadow-[0_4px_14px_rgba(0,0,0,0.1)] hover:-translate-y-0.5"
+          className="h-full p-3 sm:p-4 rounded-xl bg-[#F0F9FF] dark:bg-sky-950/35 border border-sky-200/40 dark:border-sky-800/40 flex items-center justify-between gap-2 cursor-pointer transition-all duration-200 shadow-[0_2px_8px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.04)] hover:shadow-[0_4px_14px_rgba(0,0,0,0.1)] sm:hover:-translate-y-0.5"
         >
-          <div className="space-y-0.5">
-            <span className="text-xs sm:text-[13px] font-medium text-slate-600 block">
+          <div className="space-y-0.5 min-w-0 flex-1">
+            <span className="text-[11px] sm:text-[13px] font-medium text-slate-600 dark:text-slate-300 block leading-snug">
               {language === 'vi' ? 'Vắng có phép (T01)' : 'Excused Absence (T01)'}
             </span>
-            <div className="flex items-baseline gap-1.5 py-0.5">
-              <span className="text-2xl sm:text-[28px] font-black text-[#0284C7] tracking-tight leading-none">
+            <div className="flex items-baseline flex-wrap gap-x-1.5 gap-y-0.5 py-0.5">
+              <span className="text-xl sm:text-[28px] font-black text-[#0284C7] dark:text-sky-400 tracking-tight leading-none">
                 {countExcused}
               </span>
-              <span className="text-[11.5px] font-bold text-[#0284C7]">
+              <span className="text-[10.5px] sm:text-[11.5px] font-bold text-[#0284C7] dark:text-sky-300 whitespace-nowrap">
                 {language === 'vi' ? '-2đ / TV' : '-2 pt / mbr'}
               </span>
             </div>
-            <span className="text-[11.5px] font-semibold text-[#0284C7] block hover:underline">
+            <span className="text-[11px] font-semibold text-[#0284C7] dark:text-sky-400 block hover:underline">
               {t('dashboard.view_details')}
             </span>
           </div>
-          <div className="w-8.5 h-8.5 sm:w-9 sm:h-9 rounded-full border border-sky-300/70 bg-white/60 flex items-center justify-center text-[#0284C7] shrink-0">
-            <Trophy className="w-4.5 h-4.5 stroke-[1.75]" />
+          <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full border border-sky-300/70 bg-white/70 dark:bg-slate-800/80 flex items-center justify-center text-[#0284C7] dark:text-sky-400 shrink-0">
+            <Trophy className="w-4 h-4 sm:w-4.5 sm:h-4.5 stroke-[1.75]" />
           </div>
         </div>
 
         {/* Card 8: Điểm rèn luyện TB */}
         <div
           onClick={onNavigateToLeaderboard}
-          className="p-3.5 sm:p-4 rounded-xl bg-white border border-slate-200/80 flex items-center justify-between cursor-pointer transition-all duration-200 shadow-[0_2px_8px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.04)] hover:shadow-[0_4px_14px_rgba(0,0,0,0.1)] hover:-translate-y-0.5"
+          className="h-full p-3 sm:p-4 rounded-xl bg-white dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700 flex items-center justify-between gap-2 cursor-pointer transition-all duration-200 shadow-[0_2px_8px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.04)] hover:shadow-[0_4px_14px_rgba(0,0,0,0.1)] sm:hover:-translate-y-0.5"
         >
-          <div className="space-y-0.5">
-            <span className="text-xs sm:text-[13px] font-medium text-slate-600 block">
+          <div className="space-y-0.5 min-w-0 flex-1">
+            <span className="text-[11px] sm:text-[13px] font-medium text-slate-600 dark:text-slate-300 block leading-snug">
               {t('dashboard.kpi_avg_score')}
             </span>
-            <span className="text-2xl sm:text-[28px] font-black text-[#061651] block tracking-tight leading-none py-0.5">
+            <span className="text-lg sm:text-[28px] font-black text-[#061651] dark:text-white block tracking-tight leading-none py-0.5 whitespace-nowrap">
               {avgScore}/100
             </span>
-            <span className="text-[11.5px] font-semibold text-[#0284C7] block hover:underline">
+            <span className="text-[11px] font-semibold text-[#0284C7] dark:text-sky-400 block hover:underline">
               {t('dashboard.view_details')}
             </span>
           </div>
-          <div className="w-8.5 h-8.5 sm:w-9 sm:h-9 rounded-full border border-slate-300/70 bg-slate-50 flex items-center justify-center text-slate-500 shrink-0">
-            <Star className="w-4.5 h-4.5 stroke-[1.75]" />
+          <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full border border-slate-300/70 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 flex items-center justify-center text-slate-500 dark:text-slate-300 shrink-0">
+            <Star className="w-4 h-4 sm:w-4.5 sm:h-4.5 stroke-[1.75]" />
           </div>
         </div>
       </div>
@@ -490,18 +490,18 @@ export function DashboardView({
       {/* 4. Khối thông tin bổ trợ: 2 Cột chuẩn thiết kế đồng bộ */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Cột Trái: Bảng Xếp Hạng Top 5 Thành Viên Xuất Sắc */}
-        <div className="lg:col-span-6 bg-white rounded-xl border border-slate-200/70 p-5 sm:p-6 shadow-[0_2px_8px_rgba(0,0,0,0.04)] flex flex-col justify-between space-y-4">
+        <div className="lg:col-span-6 bg-white dark:bg-slate-900 rounded-xl border border-slate-200/70 dark:border-slate-800 p-4 sm:p-6 shadow-[0_2px_8px_rgba(0,0,0,0.04)] flex flex-col justify-between space-y-4">
           <div>
-            <div className="flex items-center justify-between pb-3.5 border-b border-slate-100">
-              <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-xl bg-amber-50 text-amber-700 border border-amber-200/80 shadow-2xs flex items-center justify-center font-black">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-3.5 border-b border-slate-100 dark:border-slate-800">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-9 h-9 rounded-xl bg-amber-50 dark:bg-amber-950/50 text-amber-700 border border-amber-200/80 dark:border-amber-800 shadow-2xs flex items-center justify-center font-black shrink-0">
                   <Trophy className="w-5 h-5 text-amber-600 fill-amber-500" />
                 </div>
-                <div>
-                  <h3 className="text-sm font-black text-[#061651]">
+                <div className="min-w-0">
+                  <h3 className="text-sm font-black text-[#061651] dark:text-white truncate">
                     {t('dashboard.top5_title')}
                   </h3>
-                  <p className="text-[11px] text-[#64748B] font-medium">
+                  <p className="text-[11px] text-[#64748B] dark:text-slate-400 font-medium truncate">
                     {t('dashboard.top5_desc')}
                   </p>
                 </div>
@@ -510,7 +510,7 @@ export function DashboardView({
               <button
                 type="button"
                 onClick={onNavigateToLeaderboard}
-                className="text-xs font-bold text-[#1351D8] hover:underline flex items-center gap-1 cursor-pointer"
+                className="text-xs font-bold text-[#1351D8] dark:text-sky-400 hover:underline flex items-center gap-1 cursor-pointer shrink-0"
               >
                 <span>{language === 'vi' ? `Xem tất cả ${totalMembers}` : `View all ${totalMembers}`}</span>
                 <ArrowRight className="w-3.5 h-3.5" />
@@ -555,7 +555,7 @@ export function DashboardView({
                             </span>
                           )}
                         </div>
-                        <span className="text-[11px] text-slate-500 font-normal block truncate max-w-[170px] sm:max-w-xs md:max-w-none">
+                        <span className="text-[11px] text-slate-500 font-normal block truncate">
                           {m.student_id ? `${m.student_id} - ` : ''}
                           {translateDept(m.department_name)} - {translateRole(m.position)}
                         </span>
@@ -563,7 +563,7 @@ export function DashboardView({
                     </div>
 
                     {/* Điểm số & Xếp loại */}
-                    <div className="text-right">
+                    <div className="text-right shrink-0">
                       <span className="text-sm font-black text-[#1351D8] block">
                         {m.current_score}{language === 'vi' ? 'đ' : ' pts'}
                       </span>
@@ -677,17 +677,17 @@ export function DashboardView({
           </div>
 
           {/* 3 Khối tóm tắt phân loại xếp loại */}
-          <div className="grid grid-cols-3 gap-3 pt-2">
+          <div className="grid grid-cols-3 gap-2 sm:gap-3 pt-2">
             {/* Box 1: Mint Green */}
             <button
               type="button"
               onClick={onNavigateToLeaderboard}
-              className="rounded-xl border border-emerald-200/80 bg-[#F0FDF4] p-3 text-center hover:bg-emerald-100/50 transition hover:shadow-xs group cursor-pointer"
+              className="h-full rounded-xl border border-emerald-200/80 dark:border-emerald-800/50 bg-[#F0FDF4] dark:bg-emerald-950/35 p-2.5 sm:p-3 text-center hover:bg-emerald-100/50 dark:hover:bg-emerald-950/50 transition hover:shadow-xs group cursor-pointer flex flex-col items-center justify-center"
             >
-              <span className="text-xl font-black text-[#059669] block group-hover:scale-105 transition-transform">
+              <span className="text-lg sm:text-xl font-black text-[#059669] dark:text-emerald-400 block group-hover:scale-105 transition-transform">
                 {members.filter((m) => m.current_score >= 80).length}
               </span>
-              <span className="text-[9px] font-bold text-[#047857] uppercase tracking-wider block mt-0.5">
+              <span className="text-[9px] font-bold text-[#047857] dark:text-emerald-300 uppercase tracking-tight sm:tracking-wider block mt-0.5 leading-tight">
                 {t('dashboard.box_top15')}
               </span>
             </button>
@@ -696,12 +696,12 @@ export function DashboardView({
             <button
               type="button"
               onClick={onNavigateToLeaderboard}
-              className="rounded-xl border border-amber-200/80 bg-[#FFFBEB] p-3 text-center hover:bg-amber-100/50 transition hover:shadow-xs group cursor-pointer"
+              className="h-full rounded-xl border border-amber-200/80 dark:border-amber-800/50 bg-[#FFFBEB] dark:bg-amber-950/35 p-2.5 sm:p-3 text-center hover:bg-amber-100/50 dark:hover:bg-amber-950/50 transition hover:shadow-xs group cursor-pointer flex flex-col items-center justify-center"
             >
-              <span className="text-xl font-black text-[#D97706] block group-hover:scale-105 transition-transform">
+              <span className="text-lg sm:text-xl font-black text-[#D97706] dark:text-amber-400 block group-hover:scale-105 transition-transform">
                 {members.filter((m) => m.current_score >= 60 && m.current_score < 80).length}
               </span>
-              <span className="text-[9px] font-bold text-[#B45309] uppercase tracking-wider block mt-0.5">
+              <span className="text-[9px] font-bold text-[#B45309] dark:text-amber-300 uppercase tracking-tight sm:tracking-wider block mt-0.5 leading-tight">
                 {t('dashboard.box_qualified')}
               </span>
             </button>
@@ -710,12 +710,12 @@ export function DashboardView({
             <button
               type="button"
               onClick={onViewAllMembers}
-              className="rounded-xl border border-slate-200/90 bg-slate-50 p-3 text-center hover:bg-slate-100 transition hover:shadow-xs group cursor-pointer"
+              className="h-full rounded-xl border border-slate-200/90 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 p-2.5 sm:p-3 text-center hover:bg-slate-100 dark:hover:bg-slate-800 transition hover:shadow-xs group cursor-pointer flex flex-col items-center justify-center"
             >
-              <span className="text-xl font-black text-[#061651] block group-hover:scale-105 transition-transform">
+              <span className="text-lg sm:text-xl font-black text-[#061651] dark:text-white block group-hover:scale-105 transition-transform">
                 {members.filter((m) => m.current_score < 60 || m.absent_count_t02 >= 1).length}
               </span>
-              <span className="text-[9px] font-bold text-[#64748B] uppercase tracking-wider block mt-0.5">
+              <span className="text-[9px] font-bold text-[#64748B] dark:text-slate-400 uppercase tracking-tight sm:tracking-wider block mt-0.5 leading-tight">
                 {t('dashboard.box_warning')}
               </span>
             </button>

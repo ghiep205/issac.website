@@ -586,7 +586,7 @@ export function CheckinView() {
                     <Calendar className="w-3.5 h-3.5 text-[#0284C7] shrink-0" />
                     <span>{t('checkin.switch_session', 'Đổi phiên:')}</span>
                   </span>
-                  <div className="relative min-w-0">
+                  <div className="relative flex-1 sm:flex-initial min-w-0 w-full sm:w-auto">
                     <select
                       suppressHydrationWarning
                       value={currentEvt.id}
@@ -600,7 +600,7 @@ export function CheckinView() {
                           setViewingEventId(selectedId)
                         }
                       }}
-                      className="appearance-none bg-slate-50 hover:bg-slate-100 dark:bg-slate-800 dark:hover:bg-slate-750 border border-slate-200/90 dark:border-slate-700 rounded-xl pl-3 pr-8 py-1.5 text-xs font-bold text-slate-800 dark:text-slate-200 focus:outline-none focus:border-[#0284C7] focus:ring-1 focus:ring-[#0284C7]/20 transition shadow-2xs cursor-pointer max-w-[260px] sm:max-w-md truncate"
+                      className="appearance-none bg-slate-50 hover:bg-slate-100 dark:bg-slate-800 dark:hover:bg-slate-750 border border-slate-200/90 dark:border-slate-700 rounded-xl pl-3 pr-8 py-2 sm:py-1.5 text-base sm:text-xs font-bold text-slate-800 dark:text-slate-200 focus:outline-none focus:border-[#0284C7] focus:ring-1 focus:ring-[#0284C7]/20 transition shadow-2xs cursor-pointer w-full sm:max-w-md truncate min-h-[42px] sm:min-h-0"
                     >
                       {events.map((e) => (
                         <option key={e.id} value={e.id} suppressHydrationWarning>
@@ -713,7 +713,7 @@ export function CheckinView() {
 
                 {/* Cột phải: Trạm Chiếu PIN & QR Check-in Navy Phong Cách Chuyên Nghiệp */}
                 <div className="lg:col-span-5 xl:col-span-4">
-                  <div className="bg-gradient-to-br from-[#0284C7] via-[#0369A1] to-[#075985] text-white rounded-2xl p-4 sm:p-4.5 border border-sky-400/30 shadow-md flex flex-col xs:flex-row items-center gap-3 sm:gap-4">
+                  <div className="bg-gradient-to-br from-[#0284C7] via-[#0369A1] to-[#075985] text-white rounded-2xl p-4 sm:p-4.5 border border-sky-400/30 shadow-md flex flex-col min-[380px]:flex-row items-center gap-3 sm:gap-4">
                     {/* QR Code Graphic */}
                     <div className="w-20 h-20 sm:w-22 sm:h-22 bg-[#024970] rounded-xl p-2 flex flex-col items-center justify-center relative overflow-hidden text-white flex-shrink-0 border border-white/20 shadow-inner">
                       <QrCode className="w-12 h-12 sm:w-14 sm:h-14 text-emerald-300" />
@@ -722,7 +722,7 @@ export function CheckinView() {
                       </span>
                     </div>
 
-                    <div className="flex-1 min-w-0 space-y-1.5">
+                    <div className="flex-1 w-full min-w-0 space-y-1.5">
                       <div className="flex items-center justify-between">
                         <span className="text-[10px] font-bold text-amber-300 uppercase tracking-wider">
                           {t('checkin.pin_title', 'Mã PIN máy chiếu')}
@@ -782,117 +782,117 @@ export function CheckinView() {
             {/* Card 1: Đúng giờ (C07) */}
             <div
               onClick={() => setStatusFilter(statusFilter === 'present_on_time' ? 'ALL' : 'present_on_time')}
-              className={`p-4 rounded-2xl bg-[#F0FDF4] flex items-center justify-between cursor-pointer transition-all shadow-[0_2px_8px_rgba(0,0,0,0.04),0_1px_2px_rgba(0,0,0,0.03)] ${statusFilter === 'present_on_time'
+              className={`h-full p-3 sm:p-4 rounded-2xl bg-[#F0FDF4] dark:bg-emerald-950/35 flex items-center justify-between gap-2 cursor-pointer transition-all shadow-[0_2px_8px_rgba(0,0,0,0.04),0_1px_2px_rgba(0,0,0,0.03)] ${statusFilter === 'present_on_time'
                   ? 'ring-2 ring-emerald-500 shadow-md scale-[1.01]'
                   : 'hover:shadow-md hover:-translate-y-0.5'
                 }`}
             >
-              <div>
-                <span className="text-xs font-bold text-emerald-800 block">{t('checkin.card_on_time', 'Đúng giờ (C07)')}</span>
-                <div className="mt-1 flex items-baseline gap-2">
-                  <span className="text-2xl sm:text-3xl font-black text-emerald-700">{countOnTime}</span>
-                  <span className="text-xs font-bold text-emerald-600">{t('checkin.card_on_time_pts', '+1 điểm / TV')}</span>
+              <div className="min-w-0 flex-1">
+                <span className="text-[11px] sm:text-xs font-bold text-emerald-800 dark:text-emerald-300 block leading-tight">{t('checkin.card_on_time', 'Đúng giờ (C07)')}</span>
+                <div className="mt-1 flex items-baseline gap-x-2 gap-y-0.5 flex-wrap">
+                  <span className="text-xl sm:text-3xl font-black text-emerald-700 dark:text-emerald-400">{countOnTime}</span>
+                  <span className="text-[10.5px] sm:text-xs font-bold text-emerald-600 dark:text-emerald-300">{t('checkin.card_on_time_pts', '+1 điểm / TV')}</span>
                 </div>
-                <p className="text-[11px] text-emerald-700/80 mt-1 font-medium">{t('checkin.card_on_time_desc', 'Đến trước hoặc đúng giờ')}</p>
+                <p className="text-[10.5px] sm:text-[11px] text-emerald-700/80 dark:text-emerald-300/80 mt-1 font-medium">{t('checkin.card_on_time_desc', 'Đến trước hoặc đúng giờ')}</p>
               </div>
-              <div className="w-10 h-10 rounded-full bg-white text-emerald-600 shadow-2xs border border-emerald-300 flex items-center justify-center flex-shrink-0">
-                <CheckCircle2 className="w-5 h-5" />
+              <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-full bg-white dark:bg-slate-800 text-emerald-600 shadow-2xs border border-emerald-300 dark:border-emerald-700 flex items-center justify-center flex-shrink-0">
+                <CheckCircle2 className="w-4 h-4 sm:w-5 sm:h-5" />
               </div>
             </div>
 
             {/* Card 2: Đi muộn (T04) */}
             <div
               onClick={() => setStatusFilter(statusFilter === 'late' ? 'ALL' : 'late')}
-              className={`p-4 rounded-2xl bg-[#FFFBEB] flex items-center justify-between cursor-pointer transition-all shadow-[0_2px_8px_rgba(0,0,0,0.04),0_1px_2px_rgba(0,0,0,0.03)] ${statusFilter === 'late'
+              className={`h-full p-3 sm:p-4 rounded-2xl bg-[#FFFBEB] dark:bg-amber-950/35 flex items-center justify-between gap-2 cursor-pointer transition-all shadow-[0_2px_8px_rgba(0,0,0,0.04),0_1px_2px_rgba(0,0,0,0.03)] ${statusFilter === 'late'
                   ? 'ring-2 ring-amber-500 shadow-md scale-[1.01]'
                   : 'hover:shadow-md hover:-translate-y-0.5'
                 }`}
             >
-              <div>
-                <span className="text-xs font-bold text-amber-800 block">{t('checkin.card_late', 'Đi muộn (T04)')}</span>
-                <div className="mt-1 flex items-baseline gap-2">
-                  <span className="text-2xl sm:text-3xl font-black text-amber-700">{countLate}</span>
-                  <span className="text-xs font-bold text-amber-600">{t('checkin.card_late_pts', '-1 điểm / TV')}</span>
+              <div className="min-w-0 flex-1">
+                <span className="text-[11px] sm:text-xs font-bold text-amber-800 dark:text-amber-300 block leading-tight">{t('checkin.card_late', 'Đi muộn (T04)')}</span>
+                <div className="mt-1 flex items-baseline gap-x-2 gap-y-0.5 flex-wrap">
+                  <span className="text-xl sm:text-3xl font-black text-amber-700 dark:text-amber-400">{countLate}</span>
+                  <span className="text-[10.5px] sm:text-xs font-bold text-amber-600 dark:text-amber-300">{t('checkin.card_late_pts', '-1 điểm / TV')}</span>
                 </div>
-                <p className="text-[11px] text-amber-700/80 mt-1 font-medium">{t('checkin.card_late_desc', 'Muộn trên 15 phút')}</p>
+                <p className="text-[10.5px] sm:text-[11px] text-amber-700/80 dark:text-amber-300/80 mt-1 font-medium">{t('checkin.card_late_desc', 'Muộn trên 15 phút')}</p>
               </div>
-              <div className="w-10 h-10 rounded-full bg-white text-amber-600 shadow-2xs border border-amber-300 flex items-center justify-center flex-shrink-0">
-                <Clock className="w-5 h-5" />
+              <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-full bg-white dark:bg-slate-800 text-amber-600 shadow-2xs border border-amber-300 dark:border-amber-700 flex items-center justify-center flex-shrink-0">
+                <Clock className="w-4 h-4 sm:w-5 sm:h-5" />
               </div>
             </div>
 
             {/* Card 3: Có phép (T01) */}
             <div
               onClick={() => setStatusFilter(statusFilter === 'excused' ? 'ALL' : 'excused')}
-              className={`p-4 rounded-2xl bg-[#F0F9FF] flex items-center justify-between cursor-pointer transition-all shadow-[0_2px_8px_rgba(0,0,0,0.04),0_1px_2px_rgba(0,0,0,0.03)] ${statusFilter === 'excused'
+              className={`h-full p-3 sm:p-4 rounded-2xl bg-[#F0F9FF] dark:bg-sky-950/35 flex items-center justify-between gap-2 cursor-pointer transition-all shadow-[0_2px_8px_rgba(0,0,0,0.04),0_1px_2px_rgba(0,0,0,0.03)] ${statusFilter === 'excused'
                   ? 'ring-2 ring-[#0284C7] shadow-md scale-[1.01]'
                   : 'hover:shadow-md hover:-translate-y-0.5'
                 }`}
             >
-              <div>
-                <span className="text-xs font-bold text-sky-800 block">{t('checkin.card_excused', 'Có phép (T01)')}</span>
-                <div className="mt-1 flex items-baseline gap-2">
-                  <span className="text-2xl sm:text-3xl font-black text-[#0284C7]">{countExcused}</span>
-                  <span className="text-xs font-bold text-sky-600">{t('checkin.card_excused_pts', '-2 điểm / TV')}</span>
+              <div className="min-w-0 flex-1">
+                <span className="text-[11px] sm:text-xs font-bold text-sky-800 dark:text-sky-300 block leading-tight">{t('checkin.card_excused', 'Có phép (T01)')}</span>
+                <div className="mt-1 flex items-baseline gap-x-2 gap-y-0.5 flex-wrap">
+                  <span className="text-xl sm:text-3xl font-black text-[#0284C7] dark:text-sky-400">{countExcused}</span>
+                  <span className="text-[10.5px] sm:text-xs font-bold text-sky-600 dark:text-sky-300">{t('checkin.card_excused_pts', '-2 điểm / TV')}</span>
                 </div>
-                <p className="text-[11px] text-sky-700/80 mt-1 font-medium">{t('checkin.card_excused_desc', 'Gửi đơn trước >12h')}</p>
+                <p className="text-[10.5px] sm:text-[11px] text-sky-700/80 dark:text-sky-300/80 mt-1 font-medium">{t('checkin.card_excused_desc', 'Gửi đơn trước >12h')}</p>
               </div>
-              <div className="w-10 h-10 rounded-full bg-white text-[#0284C7] shadow-2xs border border-sky-300 flex items-center justify-center flex-shrink-0">
-                <AlertTriangle className="w-5 h-5" />
+              <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-full bg-white dark:bg-slate-800 text-[#0284C7] shadow-2xs border border-sky-300 dark:border-sky-700 flex items-center justify-center flex-shrink-0">
+                <AlertTriangle className="w-4 h-4 sm:w-5 sm:h-5" />
               </div>
             </div>
 
             {/* Card 4: Không phép (T02) */}
             <div
               onClick={() => setStatusFilter(statusFilter === 'unexcused' ? 'ALL' : 'unexcused')}
-              className={`p-4 rounded-2xl bg-[#FEF2F2] flex items-center justify-between cursor-pointer transition-all shadow-[0_2px_8px_rgba(0,0,0,0.04),0_1px_2px_rgba(0,0,0,0.03)] ${statusFilter === 'unexcused'
+              className={`h-full p-3 sm:p-4 rounded-2xl bg-[#FEF2F2] dark:bg-rose-950/35 flex items-center justify-between gap-2 cursor-pointer transition-all shadow-[0_2px_8px_rgba(0,0,0,0.04),0_1px_2px_rgba(0,0,0,0.03)] ${statusFilter === 'unexcused'
                   ? 'ring-2 ring-rose-500 shadow-md scale-[1.01]'
                   : 'hover:shadow-md hover:-translate-y-0.5'
                 }`}
             >
-              <div>
-                <span className="text-xs font-bold text-rose-800 block">{t('checkin.card_unexcused', 'Không phép (T02)')}</span>
-                <div className="mt-1 flex items-baseline gap-2">
-                  <span className="text-2xl sm:text-3xl font-black text-rose-700">{countUnexcused}</span>
-                  <span className="text-xs font-bold text-rose-600">{t('checkin.card_unexcused_pts', '-5 điểm / TV')}</span>
+              <div className="min-w-0 flex-1">
+                <span className="text-[11px] sm:text-xs font-bold text-rose-800 dark:text-rose-300 block leading-tight">{t('checkin.card_unexcused', 'Không phép (T02)')}</span>
+                <div className="mt-1 flex items-baseline gap-x-2 gap-y-0.5 flex-wrap">
+                  <span className="text-xl sm:text-3xl font-black text-rose-700 dark:text-rose-400">{countUnexcused}</span>
+                  <span className="text-[10.5px] sm:text-xs font-bold text-rose-600 dark:text-rose-300">{t('checkin.card_unexcused_pts', '-5 điểm / TV')}</span>
                 </div>
-                <p className="text-[11px] text-rose-600 font-semibold mt-1">{t('checkin.card_unexcused_desc', 'Báo động kỷ luật')}</p>
+                <p className="text-[10.5px] sm:text-[11px] text-rose-600 dark:text-rose-300 font-semibold mt-1">{t('checkin.card_unexcused_desc', 'Báo động kỷ luật')}</p>
               </div>
-              <div className="w-10 h-10 rounded-full bg-white text-rose-600 shadow-2xs border border-rose-300 flex items-center justify-center flex-shrink-0">
-                <XCircle className="w-5 h-5" />
+              <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-full bg-white dark:bg-slate-800 text-rose-600 shadow-2xs border border-rose-300 dark:border-rose-700 flex items-center justify-center flex-shrink-0">
+                <XCircle className="w-4 h-4 sm:w-5 sm:h-5" />
               </div>
             </div>
           </div>
 
           {/* Thanh công cụ tìm kiếm, bộ lọc & hành động BCN */}
-          <div className="bg-white p-3 sm:p-3.5 rounded-2xl border border-slate-200/90 shadow-2xs flex flex-col md:flex-row items-center justify-between gap-3">
+          <div className="bg-white dark:bg-slate-900 p-3 sm:p-3.5 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-2xs flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-2.5 w-full md:w-auto">
               {/* Ô tìm kiếm */}
-              <div className="relative flex-1 md:w-64">
+              <div className="relative w-full sm:flex-1 md:w-64">
                 <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
                   placeholder={t('checkin.search_placeholder', 'Tìm thành viên, MSSV...')}
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  className="w-full pl-8 pr-7 py-2 bg-slate-50 hover:bg-slate-50/80 border border-slate-200/90 rounded-xl text-xs font-medium text-slate-900 placeholder-slate-400 focus:bg-white focus:outline-none focus:border-[#0284C7] focus:ring-1 focus:ring-[#0284C7]/20 transition shadow-2xs"
+                  className="w-full pl-8 pr-8 py-2.5 sm:py-2 bg-slate-50 dark:bg-slate-800 hover:bg-slate-50/80 border border-slate-200/90 dark:border-slate-700 rounded-xl text-base sm:text-xs font-medium text-slate-900 dark:text-white placeholder-slate-400 focus:bg-white dark:focus:bg-slate-800 focus:outline-none focus:border-[#0284C7] focus:ring-1 focus:ring-[#0284C7]/20 transition shadow-2xs min-h-[42px]"
                 />
                 {searchQuery && (
                   <button
                     onClick={() => setSearchQuery('')}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 w-7 h-7 flex items-center justify-center text-slate-400 hover:text-slate-600 cursor-pointer"
                   >
-                    <X className="w-3.5 h-3.5" />
+                    <X className="w-4 h-4" />
                   </button>
                 )}
               </div>
 
               {/* Bộ lọc Ban */}
-              <div className="relative">
+              <div className="relative flex-1 sm:flex-initial min-w-[130px]">
                 <select
                   value={deptFilter}
                   onChange={(e) => setDeptFilter(e.target.value as any)}
-                  className="appearance-none pl-3.5 pr-8 py-2 bg-slate-50 hover:bg-white border border-slate-200/90 rounded-xl text-xs font-bold text-[#061651] focus:outline-none focus:border-[#0284C7] focus:ring-1 focus:ring-[#0284C7]/20 transition shadow-2xs cursor-pointer"
+                  className="w-full appearance-none pl-3.5 pr-8 py-2.5 sm:py-2 bg-slate-50 dark:bg-slate-800 hover:bg-white border border-slate-200/90 dark:border-slate-700 rounded-xl text-base sm:text-xs font-bold text-[#061651] dark:text-slate-100 focus:outline-none focus:border-[#0284C7] focus:ring-1 focus:ring-[#0284C7]/20 transition shadow-2xs cursor-pointer min-h-[42px]"
                 >
                   <option value="ALL">{t('checkin.dept_all', 'Tất cả các ban')}</option>
                   <option value="B04">{getDeptName('bcn')}</option>
@@ -904,11 +904,11 @@ export function CheckinView() {
               </div>
 
               {/* Bộ lọc Trạng thái */}
-              <div className="relative">
+              <div className="relative flex-1 sm:flex-initial min-w-[140px]">
                 <select
                   value={statusFilter}
                   onChange={(e) => setStatusFilter(e.target.value as any)}
-                  className="appearance-none pl-3.5 pr-8 py-2 bg-slate-50 hover:bg-white border border-slate-200/90 rounded-xl text-xs font-bold text-[#061651] focus:outline-none focus:border-[#0284C7] focus:ring-1 focus:ring-[#0284C7]/20 transition shadow-2xs cursor-pointer"
+                  className="w-full appearance-none pl-3.5 pr-8 py-2.5 sm:py-2 bg-slate-50 dark:bg-slate-800 hover:bg-white border border-slate-200/90 dark:border-slate-700 rounded-xl text-base sm:text-xs font-bold text-[#061651] dark:text-slate-100 focus:outline-none focus:border-[#0284C7] focus:ring-1 focus:ring-[#0284C7]/20 transition shadow-2xs cursor-pointer min-h-[42px]"
                 >
                   <option value="ALL">{t('checkin.status_all', 'Mọi trạng thái')}</option>
                   <option value="present_on_time">{language === 'vi' ? 'Đúng giờ (+1 C07)' : 'On Time (+1 C07)'}</option>
@@ -920,7 +920,7 @@ export function CheckinView() {
               </div>
             </div>
 
-            <div className="flex items-center gap-2.5 w-full md:w-auto justify-end">
+            <div className="flex flex-wrap items-center gap-2.5 w-full md:w-auto justify-end">
               <button
                 type="button"
                 onClick={handleExportCSV}
@@ -1117,7 +1117,7 @@ export function CheckinView() {
                         onBlur={(e) =>
                           updateCheckinRecord(currentEvt.id, m.member_code, status, e.target.value)
                         }
-                        className="flex-1 text-xs px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:outline-none focus:border-[#0284C7] shadow-2xs"
+                        className="flex-1 min-w-0 text-base sm:text-xs px-2.5 py-2 sm:py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg focus:bg-white focus:outline-none focus:border-[#0284C7] shadow-2xs"
                       />
                     </div>
                   </div>
@@ -1513,113 +1513,193 @@ export function CheckinView() {
                 </p>
               </div>
             ) : (
-              <div className="overflow-x-auto border border-slate-100 rounded-xl">
-                <table className="w-full text-left text-xs sm:text-sm">
-                  <thead className="bg-[#0284C7] text-white text-xs font-bold uppercase tracking-wider select-none shadow-xs">
-                    <tr>
-                      <th className="py-3 px-3 w-12 text-center">{t('checkin.th_stt', 'STT')}</th>
-                      <th className="py-3 px-4">{language === 'vi' ? 'Mã Vé Điện Tử' : 'E-Ticket Code'}</th>
-                      <th className="py-3 px-4 min-w-[200px]">{t('checkin.th_member', 'Thành viên')}</th>
-                      <th className="py-3 px-3">{language === 'vi' ? 'MSSV' : 'Student ID'}</th>
-                      <th className="py-3 px-3">{t('checkin.th_dept', 'Ban')}</th>
-                      <th className="py-3 px-3 text-center">{language === 'vi' ? 'Trạng thái vé' : 'Ticket Status'}</th>
-                      <th className="py-3 px-3 text-right">{language === 'vi' ? 'Giờ quét QR' : 'Scan Time'}</th>
-                      <th className="py-3 px-3 text-center">{language === 'vi' ? 'Thao tác' : 'Actions'}</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {currentEvt.registeredMemberCodes.map((code, idx) => {
-                      const m = members.find((mem) => mem.member_code === code)
-                      if (!m) return null
-                      const rec = records[code]
-                      const isChecked = rec?.status === 'present_on_time' || rec?.status === 'late'
-                      const ticketToken = `TKT-${currentEvt.id.slice(-4).toUpperCase()}-${m.member_code}`
+              <>
+                {/* Mobile Card List (< md) */}
+                <div className="md:hidden divide-y divide-slate-100 border border-slate-100 rounded-xl">
+                  {currentEvt.registeredMemberCodes.map((code, idx) => {
+                    const m = members.find((mem) => mem.member_code === code)
+                    if (!m) return null
+                    const rec = records[code]
+                    const isChecked = rec?.status === 'present_on_time' || rec?.status === 'late'
+                    const ticketToken = `TKT-${currentEvt.id.slice(-4).toUpperCase()}-${m.member_code}`
 
-                      return (
-                        <tr
-                          key={code}
-                          className={`hover:bg-blue-50/40 transition ${isChecked ? 'bg-emerald-50/30' : ''
-                            }`}
-                        >
-                          <td className="py-3 px-3 text-center font-mono font-bold text-slate-500 text-xs">
-                            {idx + 1}
-                          </td>
-                          <td className="py-3 px-4 font-mono font-bold text-blue-700 text-xs">
-                            <span className="px-2 py-0.5 rounded bg-blue-50 border border-blue-200/80">
-                              {ticketToken}
-                            </span>
-                          </td>
-                          <td className="py-3 px-4 font-bold text-slate-900 flex items-center gap-2">
-                            <span>{m.full_name}</span>
-                            {m.is_core && (
-                              <span className="px-1.5 py-0.2 rounded font-black text-[9px] bg-amber-100 text-amber-800 border border-amber-300">
-                                CORE
+                    return (
+                      <div key={code} className={`p-3.5 space-y-2 text-xs ${isChecked ? 'bg-emerald-50/40' : 'bg-white'}`}>
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span className="font-mono text-slate-400 font-bold">#{idx + 1}</span>
+                              <span className="font-bold text-slate-900 truncate">{m.full_name}</span>
+                              {m.is_core && (
+                                <span className="px-1.5 py-0.5 rounded font-black text-[9px] bg-amber-100 text-amber-800 border border-amber-300">
+                                  CORE
+                                </span>
+                              )}
+                            </div>
+                            <div className="flex items-center gap-1.5 flex-wrap text-[11px] text-slate-500 mt-1">
+                              <span className="px-1.5 py-0.5 rounded bg-blue-50 border border-blue-200/80 font-mono font-bold text-blue-700 text-[10px]">
+                                {ticketToken}
                               </span>
-                            )}
-                          </td>
-                          <td className="py-3 px-3 font-mono text-slate-600 text-xs">
-                            {m.student_id || m.member_code}
-                          </td>
-                          <td className="py-3 px-3 text-slate-600 text-xs">
-                            {getDeptName(m.department_slug)}
-                          </td>
-                          <td className="py-3 px-3 text-center">
+                              <span>• {m.student_id || m.member_code}</span>
+                              <span>• {getDeptName(m.department_slug)}</span>
+                            </div>
+                          </div>
+                          <div className="shrink-0">
                             {isChecked ? (
-                              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">
-                                <Check className="w-3.5 h-3.5 text-emerald-700 font-black" />
-                                {language === 'vi' ? 'ĐÃ CHECK-IN' : 'CHECKED IN'}
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300 whitespace-nowrap">
+                                <Check className="w-3 h-3 text-emerald-700" />
+                                {rec.checkinTime || 'Đã quét'}
                               </span>
                             ) : (
-                              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-800 border border-amber-200">
-                                <Clock className="w-3.5 h-3.5 text-amber-600" />
-                                {language === 'vi' ? 'CHƯA ĐẾN' : 'NOT ARRIVED'}
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200 whitespace-nowrap">
+                                <Clock className="w-3 h-3 text-amber-600" />
+                                {language === 'vi' ? 'Chưa đến' : 'Pending'}
                               </span>
                             )}
-                          </td>
-                          <td className="py-3 px-3 text-right font-mono text-xs font-bold">
-                            {isChecked ? (
-                              <span className="text-emerald-700">{rec.checkinTime || '19:25'}</span>
-                            ) : (
-                              <span className="text-slate-400">-</span>
-                            )}
-                          </td>
-                          <td className="py-3 px-3 text-center">
-                            {isChecked ? (
-                              <span className="text-[11px] font-semibold text-emerald-700">
-                                {language === 'vi' ? '✓ Hoàn tất' : '✓ Completed'}
+                          </div>
+                        </div>
+
+                        {!isChecked && (
+                          <div className="flex justify-end pt-1">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const scanTime = new Date().toLocaleTimeString('vi-VN', {
+                                  timeZone: 'Asia/Ho_Chi_Minh',
+                                  hour: '2-digit',
+                                  minute: '2-digit',
+                                  second: '2-digit',
+                                })
+                                updateCheckinRecord(
+                                  currentEvt.id,
+                                  code,
+                                  'present_on_time',
+                                  language === 'vi'
+                                    ? `Quét vé QR xác thực tại bàn đón tiếp lúc ${scanTime}`
+                                    : `Scanned QR ticket verified at desk at ${scanTime}`
+                                )
+                              }}
+                              className="px-3 py-1.5 rounded-lg text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white transition shadow-2xs cursor-pointer inline-flex items-center gap-1"
+                            >
+                              <QrCode className="w-3.5 h-3.5" />
+                              <span>{language === 'vi' ? 'Quét vé' : 'Scan ticket'}</span>
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    )
+                  })}
+                </div>
+
+                {/* Desktop Table (md+) */}
+                <div className="hidden md:block overflow-x-auto border border-slate-100 rounded-xl">
+                  <table className="w-full text-left text-xs sm:text-sm">
+                    <thead className="bg-[#0284C7] text-white text-xs font-bold uppercase tracking-wider select-none shadow-xs">
+                      <tr>
+                        <th className="py-3 px-3 w-12 text-center">{t('checkin.th_stt', 'STT')}</th>
+                        <th className="py-3 px-4">{language === 'vi' ? 'Mã Vé Điện Tử' : 'E-Ticket Code'}</th>
+                        <th className="py-3 px-4 min-w-[200px]">{t('checkin.th_member', 'Thành viên')}</th>
+                        <th className="py-3 px-3">{language === 'vi' ? 'MSSV' : 'Student ID'}</th>
+                        <th className="py-3 px-3">{t('checkin.th_dept', 'Ban')}</th>
+                        <th className="py-3 px-3 text-center">{language === 'vi' ? 'Trạng thái vé' : 'Ticket Status'}</th>
+                        <th className="py-3 px-3 text-right">{language === 'vi' ? 'Giờ quét QR' : 'Scan Time'}</th>
+                        <th className="py-3 px-3 text-center">{language === 'vi' ? 'Thao tác' : 'Actions'}</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {currentEvt.registeredMemberCodes.map((code, idx) => {
+                        const m = members.find((mem) => mem.member_code === code)
+                        if (!m) return null
+                        const rec = records[code]
+                        const isChecked = rec?.status === 'present_on_time' || rec?.status === 'late'
+                        const ticketToken = `TKT-${currentEvt.id.slice(-4).toUpperCase()}-${m.member_code}`
+
+                        return (
+                          <tr
+                            key={code}
+                            className={`hover:bg-blue-50/40 transition ${isChecked ? 'bg-emerald-50/30' : ''
+                              }`}
+                          >
+                            <td className="py-3 px-3 text-center font-mono font-bold text-slate-500 text-xs">
+                              {idx + 1}
+                            </td>
+                            <td className="py-3 px-4 font-mono font-bold text-blue-700 text-xs">
+                              <span className="px-2 py-0.5 rounded bg-blue-50 border border-blue-200/80">
+                                {ticketToken}
                               </span>
-                            ) : (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  const scanTime = new Date().toLocaleTimeString('vi-VN', {
-                                    timeZone: 'Asia/Ho_Chi_Minh',
-                                    hour: '2-digit',
-                                    minute: '2-digit',
-                                    second: '2-digit',
-                                  })
-                                  updateCheckinRecord(
-                                    currentEvt.id,
-                                    code,
-                                    'present_on_time',
-                                    language === 'vi'
-                                      ? `Quét vé QR xác thực tại bàn đón tiếp lúc ${scanTime}`
-                                      : `Scanned QR ticket verified at desk at ${scanTime}`
-                                  )
-                                }}
-                                className="px-3 py-1 rounded-lg text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white transition shadow-2xs cursor-pointer inline-flex items-center gap-1"
-                              >
-                                <QrCode className="w-3 h-3" />
-                                <span>{language === 'vi' ? 'Quét vé' : 'Scan ticket'}</span>
-                              </button>
-                            )}
-                          </td>
-                        </tr>
-                      )
-                    })}
-                  </tbody>
-                </table>
-              </div>
+                            </td>
+                            <td className="py-3 px-4 font-bold text-slate-900 flex items-center gap-2">
+                              <span>{m.full_name}</span>
+                              {m.is_core && (
+                                <span className="px-1.5 py-0.2 rounded font-black text-[9px] bg-amber-100 text-amber-800 border border-amber-300">
+                                  CORE
+                                </span>
+                              )}
+                            </td>
+                            <td className="py-3 px-3 font-mono text-slate-600 text-xs">
+                              {m.student_id || m.member_code}
+                            </td>
+                            <td className="py-3 px-3 text-slate-600 text-xs">
+                              {getDeptName(m.department_slug)}
+                            </td>
+                            <td className="py-3 px-3 text-center">
+                              {isChecked ? (
+                                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">
+                                  <Check className="w-3.5 h-3.5 text-emerald-700 font-black" />
+                                  {language === 'vi' ? 'ĐÃ CHECK-IN' : 'CHECKED IN'}
+                                </span>
+                              ) : (
+                                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-800 border border-amber-200">
+                                  <Clock className="w-3.5 h-3.5 text-amber-600" />
+                                  {language === 'vi' ? 'CHƯA ĐẾN' : 'NOT ARRIVED'}
+                                </span>
+                              )}
+                            </td>
+                            <td className="py-3 px-3 text-right font-mono text-xs font-bold">
+                              {isChecked ? (
+                                <span className="text-emerald-700">{rec.checkinTime || '19:25'}</span>
+                              ) : (
+                                <span className="text-slate-400">-</span>
+                              )}
+                            </td>
+                            <td className="py-3 px-3 text-center">
+                              {isChecked ? (
+                                <span className="text-[11px] font-semibold text-emerald-700">
+                                  {language === 'vi' ? '✓ Hoàn tất' : '✓ Completed'}
+                                </span>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const scanTime = new Date().toLocaleTimeString('vi-VN', {
+                                      timeZone: 'Asia/Ho_Chi_Minh',
+                                      hour: '2-digit',
+                                      minute: '2-digit',
+                                      second: '2-digit',
+                                    })
+                                    updateCheckinRecord(
+                                      currentEvt.id,
+                                      code,
+                                      'present_on_time',
+                                      language === 'vi'
+                                        ? `Quét vé QR xác thực tại bàn đón tiếp lúc ${scanTime}`
+                                        : `Scanned QR ticket verified at desk at ${scanTime}`
+                                    )
+                                  }}
+                                  className="px-3 py-1 rounded-lg text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white transition shadow-2xs cursor-pointer inline-flex items-center gap-1"
+                                >
+                                  <QrCode className="w-3 h-3" />
+                                  <span>{language === 'vi' ? 'Quét vé' : 'Scan ticket'}</span>
+                                </button>
+                              )}
+                            </td>
+                          </tr>
+                        )
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </>
             )}
           </div>
         </div>
@@ -1720,7 +1800,7 @@ export function CheckinView() {
                           setKioskMemberCode(e.target.value)
                           setKioskPhoneDigits('')
                         }}
-                        className="appearance-none w-full pl-3.5 pr-8 py-2.5 bg-slate-50 hover:bg-white border border-slate-200/90 rounded-xl text-xs font-bold text-[#061651] focus:outline-none focus:border-[#0084c8] focus:ring-1 focus:ring-[#0084c8]/20 transition shadow-2xs cursor-pointer"
+                        className="appearance-none w-full pl-3.5 pr-8 py-2.5 bg-slate-50 hover:bg-white border border-slate-200/90 rounded-xl text-base sm:text-xs font-bold text-[#061651] focus:outline-none focus:border-[#0084c8] focus:ring-1 focus:ring-[#0084c8]/20 transition shadow-2xs cursor-pointer"
                       >
                         {members.map((m) => (
                           <option key={m.member_code} value={m.member_code}>
@@ -2181,19 +2261,19 @@ export function CheckinView() {
 
       {/* Modal Khởi Tạo Sự Kiện / Phiên Điểm Danh Mới */}
       {isCreateModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-fadeIn">
-          <div className="bg-white rounded-2xl max-w-xl w-full max-h-[90vh] overflow-y-auto shadow-2xl border border-slate-200">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-black/60 backdrop-blur-xs animate-fadeIn">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl max-w-xl w-full max-h-[92dvh] flex flex-col overflow-hidden shadow-2xl border border-slate-200 dark:border-slate-800">
             {/* Header */}
-            <div className="bg-gradient-to-r from-[#0284C7] via-[#0369A1] to-[#075985] px-6 py-4 flex items-center justify-between text-white border-b border-sky-800">
-              <div className="flex items-center gap-2.5">
-                <div className="p-2 rounded-xl bg-white/20 border border-white/20">
+            <div className="bg-gradient-to-r from-[#0284C7] via-[#0369A1] to-[#075985] px-4 sm:px-6 py-4 flex items-center justify-between text-white border-b border-sky-800 shrink-0 gap-2">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="p-2 rounded-xl bg-white/20 border border-white/20 shrink-0">
                   <Calendar className="w-5 h-5 text-white" />
                 </div>
-                <div>
-                  <h3 className="font-bold text-base leading-snug">
+                <div className="min-w-0">
+                  <h3 className="font-bold text-sm sm:text-base leading-snug truncate">
                     {language === 'vi' ? 'Khởi tạo sự kiện / Phiên điểm danh mới' : 'Create Event / Attendance Session'}
                   </h3>
-                  <p className="text-xs text-sky-100 font-medium">
+                  <p className="text-xs text-sky-100 font-medium truncate">
                     {language === 'vi' ? 'Thiết lập buổi họp, workshop hoặc teambuilding cho CLB' : 'Set up meeting, workshop or teambuilding for the club'}
                   </p>
                 </div>
@@ -2201,16 +2281,17 @@ export function CheckinView() {
               <button
                 type="button"
                 onClick={() => setIsCreateModalOpen(false)}
-                className="w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 text-slate-300 hover:text-white flex items-center justify-center transition cursor-pointer"
+                className="w-10 h-10 sm:w-8 sm:h-8 rounded-lg bg-white/10 hover:bg-white/20 text-slate-300 hover:text-white flex items-center justify-center transition cursor-pointer shrink-0"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
             {/* Form */}
-            <form onSubmit={handleCreateEventSubmit} className="p-6 space-y-4 max-h-[80vh] overflow-y-auto">
+            <form onSubmit={handleCreateEventSubmit} className="flex flex-col flex-1 min-h-0 overflow-hidden">
+              <div className="flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6 space-y-4">
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">
                   {language === 'vi' ? 'Tên sự kiện / Buổi họp ' : 'Event / Meeting Name '}<span className="text-rose-500">*</span>
                 </label>
                 <input
@@ -2219,19 +2300,19 @@ export function CheckinView() {
                   placeholder={language === 'vi' ? 'Vd: Họp Thường Niên Tháng 11 CLB iSSAC' : 'e.g. November Regular Meeting iSSAC'}
                   value={newTitle}
                   onChange={(e) => setNewTitle(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs sm:text-sm font-medium focus:outline-none focus:border-[#0284C7] focus:ring-1 focus:ring-[#0284C7]"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 dark:bg-slate-800 dark:text-white text-base sm:text-sm font-medium focus:outline-none focus:border-[#0284C7] focus:ring-1 focus:ring-[#0284C7]"
                 />
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">
                     {language === 'vi' ? 'Danh mục' : 'Category'}
                   </label>
                   <select
                     value={newCategory}
                     onChange={(e: any) => setNewCategory(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-medium focus:outline-none focus:border-[#0284C7]"
+                    className="w-full px-3 py-2.5 sm:py-2 rounded-xl border border-slate-200 dark:border-slate-700 dark:bg-slate-800 dark:text-white text-base sm:text-xs font-medium focus:outline-none focus:border-[#0284C7]"
                   >
                     <option value="meeting">{language === 'vi' ? 'Buổi họp CLB / Ban' : 'Club / Dept Meeting'}</option>
                     <option value="workshop">{language === 'vi' ? 'Workshop đào tạo' : 'Training Workshop'}</option>
@@ -2240,7 +2321,7 @@ export function CheckinView() {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">
                     {language === 'vi' ? 'Ngày diễn ra ' : 'Date '}<span className="text-rose-500">*</span>
                   </label>
                   <input
@@ -2249,14 +2330,14 @@ export function CheckinView() {
                     placeholder="DD/MM/YYYY"
                     value={newDate}
                     onChange={(e) => setNewDate(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-medium focus:outline-none focus:border-[#0284C7]"
+                    className="w-full px-3 py-2.5 sm:py-2 rounded-xl border border-slate-200 dark:border-slate-700 dark:bg-slate-800 dark:text-white text-base sm:text-xs font-medium focus:outline-none focus:border-[#0284C7]"
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">
                     {language === 'vi' ? 'Giờ bắt đầu' : 'Start Time'}
                   </label>
                   <input
@@ -2265,11 +2346,11 @@ export function CheckinView() {
                     placeholder="19:30"
                     value={newStartTime}
                     onChange={(e) => setNewStartTime(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-medium focus:outline-none focus:border-[#0284C7]"
+                    className="w-full px-3 py-2.5 sm:py-2 rounded-xl border border-slate-200 dark:border-slate-700 dark:bg-slate-800 dark:text-white text-base sm:text-xs font-medium focus:outline-none focus:border-[#0284C7]"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">
                     {language === 'vi' ? 'Giờ kết thúc' : 'End Time'}
                   </label>
                   <input
@@ -2278,13 +2359,13 @@ export function CheckinView() {
                     placeholder="21:00"
                     value={newEndTime}
                     onChange={(e) => setNewEndTime(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-medium focus:outline-none focus:border-[#0284C7]"
+                    className="w-full px-3 py-2.5 sm:py-2 rounded-xl border border-slate-200 dark:border-slate-700 dark:bg-slate-800 dark:text-white text-base sm:text-xs font-medium focus:outline-none focus:border-[#0284C7]"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">
                   {language === 'vi' ? 'Địa điểm tổ chức' : 'Location'}
                 </label>
                 <input
@@ -2293,32 +2374,32 @@ export function CheckinView() {
                   placeholder={language === 'vi' ? 'Vd: Phòng Hội thảo 202 - Nhà G4 hoặc Online' : 'e.g. Conference Room 202 - G4 or Online'}
                   value={newLocation}
                   onChange={(e) => setNewLocation(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs sm:text-sm font-medium focus:outline-none focus:border-[#0284C7]"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 dark:bg-slate-800 dark:text-white text-base sm:text-sm font-medium focus:outline-none focus:border-[#0284C7]"
                 />
               </div>
 
               {/* PIN Code Generator */}
-              <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between">
-                <div>
-                  <span className="text-xs font-bold text-slate-700 block">
+              <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 flex flex-wrap items-center justify-between gap-2.5">
+                <div className="min-w-0 flex-1">
+                  <span className="text-xs font-bold text-slate-700 dark:text-slate-200 block">
                     {language === 'vi' ? 'Mã PIN máy chiếu Check-in' : 'Projector Check-in PIN'}
                   </span>
-                  <span className="text-[11px] text-slate-500">
+                  <span className="text-[11px] text-slate-500 dark:text-slate-400">
                     {language === 'vi' ? 'Mã 4 số hiển thị trên màn hình lớn để thành viên tự nhập' : '4-digit code displayed on big screen for member self-checkin'}
                   </span>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 shrink-0">
                   <input
                     type="text"
                     maxLength={6}
                     value={newPin}
                     onChange={(e) => setNewPin(e.target.value)}
-                    className="w-20 px-2 py-1.5 font-mono text-center font-black text-sm bg-white border border-slate-300 rounded-lg text-[#0284C7]"
+                    className="w-20 px-2 py-1.5 font-mono text-center font-black text-base sm:text-sm bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 rounded-lg text-[#0284C7]"
                   />
                   <button
                     type="button"
                     onClick={() => setNewPin(String(Math.floor(1000 + Math.random() * 9000)))}
-                    className="p-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-600 cursor-pointer"
+                    className="w-9 h-9 sm:w-auto sm:h-auto sm:p-1.5 rounded-lg border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-800 hover:bg-slate-100 text-slate-600 dark:text-slate-200 cursor-pointer flex items-center justify-center"
                     title={language === 'vi' ? 'Đổi mã PIN ngẫu nhiên khác' : 'Generate new random PIN'}
                   >
                     <RefreshCw className="w-3.5 h-3.5" />
@@ -2328,7 +2409,7 @@ export function CheckinView() {
 
               {/* Toggles */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-                <label className="flex items-center gap-2 p-3 rounded-xl border border-slate-200 bg-slate-50/50 cursor-pointer hover:bg-slate-50">
+                <label className="flex items-center gap-2 p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/40 cursor-pointer hover:bg-slate-50">
                   <input
                     type="checkbox"
                     checked={newIsRequired}
@@ -2336,16 +2417,16 @@ export function CheckinView() {
                     className="w-4 h-4 text-[#0284C7] rounded focus:ring-0 cursor-pointer"
                   />
                   <div className="text-xs">
-                    <span className="font-bold text-slate-800 block">
+                    <span className="font-bold text-slate-800 dark:text-slate-100 block">
                       {language === 'vi' ? 'Bắt buộc tham dự' : 'Mandatory Attendance'}
                     </span>
-                    <span className="text-slate-500 text-[10px]">
+                    <span className="text-slate-500 dark:text-slate-400 text-[10px]">
                       {language === 'vi' ? 'Vắng không phép trừ điểm T02' : 'Unexcused absence deducts T02 points'}
                     </span>
                   </div>
                 </label>
 
-                <label className="flex items-center gap-2 p-3 rounded-xl border border-slate-200 bg-slate-50/50 cursor-pointer hover:bg-slate-50">
+                <label className="flex items-center gap-2 p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/40 cursor-pointer hover:bg-slate-50">
                   <input
                     type="checkbox"
                     checked={newAllowReg}
@@ -2353,10 +2434,10 @@ export function CheckinView() {
                     className="w-4 h-4 text-[#0284C7] rounded focus:ring-0 cursor-pointer"
                   />
                   <div className="text-xs">
-                    <span className="font-bold text-slate-800 block">
+                    <span className="font-bold text-slate-800 dark:text-slate-100 block">
                       {language === 'vi' ? 'Mở cổng đăng ký trước' : 'Open Pre-Registration'}
                     </span>
-                    <span className="text-slate-500 text-[10px]">
+                    <span className="text-slate-500 dark:text-slate-400 text-[10px]">
                       {language === 'vi' ? 'Cấp vé điện tử QR cá nhân' : 'Issues personal digital QR ticket'}
                     </span>
                   </div>
@@ -2364,19 +2445,19 @@ export function CheckinView() {
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">
                   {language === 'vi' ? 'Điểm cộng khi tham dự đúng giờ (+điểm)' : 'Points for on-time attendance (+pts)'}
                 </label>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   {[1, 2, 3].map((pts) => (
                     <button
                       key={pts}
                       type="button"
                       onClick={() => setNewPointBonus(pts)}
-                      className={`px-4 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+                      className={`px-4 py-2 sm:py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
                         newPointBonus === pts
                           ? 'bg-[#0284C7] text-white shadow-2xs'
-                          : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                          : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200'
                       }`}
                     >
                       +{pts} {language === 'vi' ? 'điểm' : 'pts'}
@@ -2384,18 +2465,19 @@ export function CheckinView() {
                   ))}
                 </div>
               </div>
+              </div>
 
-              <div className="pt-3 border-t border-slate-100 flex items-center justify-end gap-2.5">
+              <div className="p-3.5 sm:px-6 sm:py-4 border-t border-slate-100 dark:border-slate-800 flex flex-col-reverse sm:flex-row items-stretch sm:items-center sm:justify-end gap-2.5 shrink-0 bg-white dark:bg-slate-900">
                 <button
                   type="button"
                   onClick={() => setIsCreateModalOpen(false)}
-                  className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 transition cursor-pointer"
+                  className="w-full sm:w-auto px-4 py-2.5 min-h-[44px] sm:min-h-0 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-200 border border-slate-200 sm:border-transparent hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
                 >
                   {language === 'vi' ? 'Hủy bỏ' : 'Cancel'}
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] text-white text-xs font-bold shadow transition active:scale-95 cursor-pointer"
+                  className="w-full sm:w-auto px-5 py-2.5 min-h-[44px] sm:min-h-0 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] text-white text-xs font-bold shadow transition active:scale-95 cursor-pointer"
                 >
                   {language === 'vi' ? 'Khởi tạo & Kích hoạt phiên ngay' : 'Create & Activate Session Now'}
                 </button>

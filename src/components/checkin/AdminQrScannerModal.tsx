@@ -378,11 +378,11 @@ export function AdminQrScannerModal({
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={() => setSoundEnabled(!soundEnabled)}
-              className="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-slate-200 transition"
+              className="w-10 h-10 sm:w-auto sm:h-auto sm:p-2 rounded-xl bg-white/10 hover:bg-white/20 text-slate-200 transition flex items-center justify-center cursor-pointer"
               title={soundEnabled ? 'Tắt âm báo' : 'Bật âm báo'}
             >
               {soundEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
@@ -390,7 +390,7 @@ export function AdminQrScannerModal({
             <button
               type="button"
               onClick={onClose}
-              className="p-2 rounded-xl bg-white/10 hover:bg-rose-500/80 text-white transition cursor-pointer"
+              className="w-10 h-10 sm:w-auto sm:h-auto sm:p-2 rounded-xl bg-white/10 hover:bg-rose-500/80 text-white transition cursor-pointer flex items-center justify-center"
             >
               <X className="w-5 h-5" />
             </button>
@@ -431,12 +431,12 @@ export function AdminQrScannerModal({
         </div>
 
         {/* Content Body */}
-        <div className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-6">
+        <div className="flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6 space-y-5 sm:space-y-6">
           {/* Main Action Split: Scanner View + Live Feedback Overlay */}
           <div className="grid grid-cols-1 md:grid-cols-12 gap-5">
             {/* Left: Camera / Scanner Zone (6 cols) */}
             <div className="md:col-span-6 space-y-4">
-              <div className="bg-slate-900 rounded-2xl overflow-hidden aspect-video relative flex items-center justify-center border-2 border-slate-800 shadow-inner">
+              <div className="bg-slate-900 rounded-2xl overflow-hidden aspect-[4/3] sm:aspect-video relative flex items-center justify-center border-2 border-slate-800 shadow-inner">
                 {/* Luôn giữ container #admin-qr-reader để Html5Qrcode gắn vào DOM */}
                 <div id="admin-qr-reader" className={`w-full h-full ${activeCamera ? 'block' : 'hidden'}`} />
                 <div id="admin-qr-reader-temp" style={{ display: 'none' }} />
@@ -632,14 +632,14 @@ export function AdminQrScannerModal({
 
           {/* Quick Simulation Bar (Mô phỏng quét vé nhanh) */}
           <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/80 shadow-xs space-y-3">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Play className="w-4 h-4 text-blue-600" />
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <Play className="w-4 h-4 text-blue-600 shrink-0" />
                 <h4 className="text-xs font-black uppercase text-slate-800 tracking-wide">
                   Mô Phỏng Quét Vé Nhanh (Click để thử nghiệm điểm danh)
                 </h4>
               </div>
-              <span className="text-[11px] text-slate-500">
+              <span className="text-[11px] text-slate-500 whitespace-nowrap">
                 Thành viên đã giữ chỗ: {registeredMembers.length}
               </span>
             </div>
@@ -677,8 +677,8 @@ export function AdminQrScannerModal({
 
           {/* Real-time Registered Attendee Table (Bảng Danh Sách Người Đăng Ký) */}
           <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/80 shadow-xs space-y-3">
-            <div className="flex items-center justify-between">
-              <div>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="min-w-0">
                 <h4 className="text-sm font-black text-slate-800">
                   Danh Sách Đăng Ký Trước &amp; Trạng Thái Điểm Danh
                 </h4>
@@ -686,22 +686,72 @@ export function AdminQrScannerModal({
                   Tự động cập nhật thời gian thực khi Admin quét mã vé tại bàn đón tiếp
                 </p>
               </div>
-              <span className="text-xs font-bold text-blue-700 bg-blue-50 px-2.5 py-1 rounded-lg border border-blue-200">
+              <span className="text-xs font-bold text-blue-700 bg-blue-50 px-2.5 py-1 rounded-lg border border-blue-200 whitespace-nowrap shrink-0">
                 {checkedInCount} / {registeredMembers.length} Có mặt
               </span>
             </div>
 
-            <div className="overflow-x-auto max-h-64 overflow-y-auto border border-slate-100 rounded-xl">
+            {/* Mobile Card List (< md) */}
+            <div className="md:hidden divide-y divide-slate-100 border border-slate-100 rounded-xl max-h-64 overflow-y-auto">
+              {registeredMembers.map((m, idx) => {
+                const rec = currentRecords[m.member_code]
+                const isChecked = rec?.status === 'present_on_time' || rec?.status === 'late'
+
+                return (
+                  <div
+                    key={m.member_code}
+                    className={`p-3 space-y-1.5 text-xs ${isChecked ? 'bg-emerald-50/40' : 'bg-white'}`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0 flex-1">
+                        <div className="font-bold text-slate-900 flex items-center gap-1.5 flex-wrap">
+                          <span className="text-slate-400 font-mono">#{idx + 1}</span>
+                          <span className="truncate">{m.full_name}</span>
+                          {m.is_core && (
+                            <span className="text-[9px] px-1.5 py-0.5 rounded font-black bg-amber-100 text-amber-800">
+                              Core
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-[11px] text-slate-500 mt-0.5">
+                          <span className="font-mono">{m.student_id || m.member_code}</span> • {m.department_name}
+                        </div>
+                      </div>
+
+                      <div className="shrink-0">
+                        {isChecked ? (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300 whitespace-nowrap">
+                            <Check className="w-3 h-3 text-emerald-700" />
+                            {rec.checkinTime || 'Đã quét'}
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => processScan(m.member_code)}
+                            className="px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-blue-50 text-blue-700 hover:bg-blue-100 border border-blue-200 transition cursor-pointer"
+                          >
+                            Quét ngay
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+
+            {/* Desktop Table (md+) */}
+            <div className="hidden md:block overflow-x-auto max-h-64 overflow-y-auto border border-slate-100 rounded-xl">
               <table className="w-full text-left text-xs">
                 <thead className="bg-slate-50 text-slate-500 font-bold sticky top-0 z-10 border-b border-slate-200/80">
                   <tr>
-                    <th className="py-2.5 px-3">STT</th>
-                    <th className="py-2.5 px-3">Thành viên</th>
-                    <th className="py-2.5 px-3">MSSV</th>
-                    <th className="py-2.5 px-3">Ban</th>
-                    <th className="py-2.5 px-3 text-center">Trạng thái vé</th>
-                    <th className="py-2.5 px-3 text-right">Giờ Check-in</th>
-                    <th className="py-2.5 px-2 text-center">Thao tác</th>
+                    <th className="py-2.5 px-3 whitespace-nowrap">STT</th>
+                    <th className="py-2.5 px-3 whitespace-nowrap">Thành viên</th>
+                    <th className="py-2.5 px-3 whitespace-nowrap">MSSV</th>
+                    <th className="py-2.5 px-3 whitespace-nowrap">Ban</th>
+                    <th className="py-2.5 px-3 text-center whitespace-nowrap">Trạng thái vé</th>
+                    <th className="py-2.5 px-3 text-right whitespace-nowrap">Giờ Check-in</th>
+                    <th className="py-2.5 px-2 text-center whitespace-nowrap">Thao tác</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -716,18 +766,20 @@ export function AdminQrScannerModal({
                           isChecked ? 'bg-emerald-50/30' : ''
                         }`}
                       >
-                        <td className="py-2.5 px-3 font-mono text-slate-500">{idx + 1}</td>
-                        <td className="py-2.5 px-3 font-bold text-slate-900 flex items-center gap-1.5">
-                          <span>{m.full_name}</span>
-                          {m.is_core && (
-                            <span className="text-[9px] px-1.5 py-0.2 rounded font-black bg-amber-100 text-amber-800">
-                              Core
-                            </span>
-                          )}
+                        <td className="py-2.5 px-3 font-mono text-slate-500 whitespace-nowrap">{idx + 1}</td>
+                        <td className="py-2.5 px-3 font-bold text-slate-900 whitespace-nowrap">
+                          <div className="flex items-center gap-1.5">
+                            <span>{m.full_name}</span>
+                            {m.is_core && (
+                              <span className="text-[9px] px-1.5 py-0.2 rounded font-black bg-amber-100 text-amber-800">
+                                Core
+                              </span>
+                            )}
+                          </div>
                         </td>
-                        <td className="py-2.5 px-3 font-mono text-slate-600">{m.student_id || m.member_code}</td>
-                        <td className="py-2.5 px-3 text-slate-600">{m.department_name}</td>
-                        <td className="py-2.5 px-3 text-center">
+                        <td className="py-2.5 px-3 font-mono text-slate-600 whitespace-nowrap">{m.student_id || m.member_code}</td>
+                        <td className="py-2.5 px-3 text-slate-600 whitespace-nowrap">{m.department_name}</td>
+                        <td className="py-2.5 px-3 text-center whitespace-nowrap">
                           {isChecked ? (
                             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">
                               <Check className="w-3 h-3 text-emerald-700" />
@@ -740,19 +792,19 @@ export function AdminQrScannerModal({
                             </span>
                           )}
                         </td>
-                        <td className="py-2.5 px-3 text-right font-mono font-bold">
+                        <td className="py-2.5 px-3 text-right font-mono font-bold whitespace-nowrap">
                           {isChecked ? (
                             <span className="text-emerald-700">{rec.checkinTime || '19:30'}</span>
                           ) : (
                             <span className="text-slate-400">-</span>
                           )}
                         </td>
-                        <td className="py-2.5 px-2 text-center">
+                        <td className="py-2.5 px-2 text-center whitespace-nowrap">
                           {!isChecked && (
                             <button
                               type="button"
                               onClick={() => processScan(m.member_code)}
-                              className="px-2 py-1 rounded-md text-[10px] font-bold bg-blue-50 text-blue-700 hover:bg-blue-100 transition"
+                              className="px-2 py-1 rounded-md text-[10px] font-bold bg-blue-50 text-blue-700 hover:bg-blue-100 transition cursor-pointer"
                             >
                               Quét ngay
                             </button>
@@ -768,11 +820,11 @@ export function AdminQrScannerModal({
         </div>
 
         {/* Modal Footer */}
-        <div className="bg-white border-t border-slate-200 px-6 py-3.5 flex justify-end shrink-0">
+        <div className="bg-white border-t border-slate-200 px-4 sm:px-6 py-3.5 flex justify-end shrink-0">
           <button
             type="button"
             onClick={onClose}
-            className="px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs shadow-sm cursor-pointer"
+            className="w-full sm:w-auto px-5 py-2.5 min-h-[44px] sm:min-h-0 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs shadow-sm cursor-pointer"
           >
             Đóng bảng quét mã
           </button>

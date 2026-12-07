@@ -407,7 +407,7 @@ export function ComparisonChart({
   return (
     <div className="space-y-6">
       {/* 1. THẺ 1: So sánh Thi đua & Hiệu suất Hoạt động (Header + 4 Thẻ Mốc Chuẩn) */}
-      <div className="bg-white rounded-xl border border-slate-200/70 p-5 sm:p-6 shadow-[0_2px_8px_rgba(0,0,0,0.04)] space-y-5">
+      <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200/70 dark:border-slate-800 p-4 sm:p-6 shadow-[0_2px_8px_rgba(0,0,0,0.04)] space-y-5">
         {/* Header bar with Title, Tabs & Semester Selector */}
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3.5 pb-4 border-b border-slate-100">
           <div className="flex items-center gap-3 min-w-0">
@@ -425,15 +425,15 @@ export function ComparisonChart({
           </div>
 
           {/* Tab Switcher & Dropdown */}
-          <div className="flex items-center gap-2 sm:gap-2.5 flex-wrap md:flex-nowrap shrink-0 self-start lg:self-center max-w-full">
-            <div className="inline-flex items-center gap-0.5 sm:gap-1 p-1 bg-[#F1F5F9] rounded-xl text-xs font-medium shrink-0 max-w-full overflow-x-auto no-scrollbar">
+          <div className="flex items-center gap-2 sm:gap-2.5 flex-wrap md:flex-nowrap shrink-0 self-start lg:self-center w-full lg:w-auto max-w-full">
+            <div className="inline-flex flex-wrap sm:flex-nowrap items-center gap-1 p-1 bg-[#F1F5F9] dark:bg-slate-800 rounded-xl text-xs font-medium max-w-full w-full sm:w-auto">
               <button
                 type="button"
                 onClick={() => setMode('dept_score')}
-                className={`px-2.5 sm:px-3 py-1.5 rounded-lg transition-all cursor-pointer whitespace-nowrap ${
+                className={`flex-1 sm:flex-none px-2.5 sm:px-3 py-2 sm:py-1.5 rounded-lg transition-all cursor-pointer whitespace-nowrap text-center ${
                   mode === 'dept_score'
                     ? 'bg-[#0284C7] text-white shadow-xs font-semibold'
-                    : 'text-slate-600 hover:text-slate-900 hover:bg-white/60 font-medium'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 hover:bg-white/60 dark:hover:bg-slate-700 font-medium'
                 }`}
               >
                 <span>{t('chart.mode_dept_score')}</span>
@@ -442,10 +442,10 @@ export function ComparisonChart({
               <button
                 type="button"
                 onClick={() => setMode('plus_vs_minus')}
-                className={`px-2.5 sm:px-3 py-1.5 rounded-lg transition-all cursor-pointer whitespace-nowrap ${
+                className={`flex-1 sm:flex-none px-2.5 sm:px-3 py-2 sm:py-1.5 rounded-lg transition-all cursor-pointer whitespace-nowrap text-center ${
                   mode === 'plus_vs_minus'
                     ? 'bg-[#0284C7] text-white shadow-xs font-semibold'
-                    : 'text-slate-600 hover:text-slate-900 hover:bg-white/60 font-medium'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 hover:bg-white/60 dark:hover:bg-slate-700 font-medium'
                 }`}
               >
                 <span>{t('chart.mode_plus_vs_minus')}</span>
@@ -454,10 +454,10 @@ export function ComparisonChart({
               <button
                 type="button"
                 onClick={() => setMode('monthly_trend')}
-                className={`px-2.5 sm:px-3 py-1.5 rounded-lg transition-all cursor-pointer whitespace-nowrap ${
+                className={`flex-1 sm:flex-none px-2.5 sm:px-3 py-2 sm:py-1.5 rounded-lg transition-all cursor-pointer whitespace-nowrap text-center ${
                   mode === 'monthly_trend'
                     ? 'bg-[#0284C7] text-white shadow-xs font-semibold'
-                    : 'text-slate-600 hover:text-slate-900 hover:bg-white/60 font-medium'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 hover:bg-white/60 dark:hover:bg-slate-700 font-medium'
                 }`}
               >
                 <span>{t('chart.mode_monthly_trend')}</span>
@@ -493,7 +493,7 @@ export function ComparisonChart({
                 </button>
 
                 {periodDropdownOpen && (
-                  <div className="absolute right-0 top-full mt-1.5 w-[calc(100vw-32px)] sm:w-auto sm:min-w-[280px] max-w-sm max-h-[60vh] overflow-y-auto bg-white border border-slate-200/90 rounded-2xl shadow-xl z-50 p-1.5 space-y-0.5 animate-fadeIn">
+                  <div className="absolute left-0 lg:left-auto lg:right-0 top-full mt-1.5 w-[min(280px,calc(100vw-48px))] sm:w-auto sm:min-w-[280px] max-w-sm max-h-[60vh] overflow-y-auto bg-white dark:bg-slate-800 border border-slate-200/90 dark:border-slate-700 rounded-2xl shadow-xl z-50 p-1.5 space-y-0.5 animate-fadeIn">
                     {periods.map((p) => {
                       const isSelected = p.id === activePeriodId
                       const statusLabel =
@@ -526,97 +526,97 @@ export function ComparisonChart({
           </div>
         </div>
 
-        {/* HÀNG 4 THẺ CHỈ SỐ MỐC CHUẨN (Chuẩn Style Ảnh 2) */}
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-3.5 sm:gap-4">
+        {/* HÀNG 4 THẺ CHỈ SỐ MỐC CHUẨN */}
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5 sm:gap-4">
           {/* Card 1: Mục tiêu Tốt */}
-          <div className="p-3.5 sm:p-4 rounded-xl bg-[#F0FDF4] dark:bg-emerald-950/30 flex items-center justify-between transition-all duration-200 shadow-[0_2px_8px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.04)] hover:shadow-[0_4px_14px_rgba(0,0,0,0.1)] hover:-translate-y-0.5">
-            <div className="space-y-0.5">
-              <span className="text-xs sm:text-[13px] font-medium text-slate-600 dark:text-slate-300 block">
+          <div className="h-full p-3 sm:p-4 rounded-xl bg-[#F0FDF4] dark:bg-emerald-950/30 flex items-center justify-between gap-2 transition-all duration-200 shadow-[0_2px_8px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.04)] hover:shadow-[0_4px_14px_rgba(0,0,0,0.1)] sm:hover:-translate-y-0.5">
+            <div className="space-y-0.5 min-w-0 flex-1">
+              <span className="text-[11px] sm:text-[13px] font-medium text-slate-600 dark:text-slate-300 block leading-snug">
                 {language === 'vi' ? 'Mục tiêu Tốt' : 'Club Target'}
               </span>
               <div className="flex items-baseline gap-1 py-0.5">
                 <span className="text-lg sm:text-[22px] font-black text-[#16A34A] dark:text-emerald-400 tracking-tight leading-none">
                   80
                 </span>
-                <span className="text-[11.5px] font-bold text-[#16A34A]/80 dark:text-emerald-300">
+                <span className="text-[11px] sm:text-[11.5px] font-bold text-[#16A34A]/80 dark:text-emerald-300">
                   {language === 'vi' ? 'điểm' : 'pts'}
                 </span>
               </div>
-              <span className="text-[11.5px] font-semibold text-[#16A34A] dark:text-emerald-400 block">
+              <span className="text-[11px] sm:text-[11.5px] font-semibold text-[#16A34A] dark:text-emerald-400 block">
                 {language === 'vi' ? 'Xuất sắc' : 'Excellent'}
               </span>
             </div>
-            <div className="w-8.5 h-8.5 sm:w-9 sm:h-9 rounded-full border border-emerald-300/70 bg-white/60 dark:bg-slate-800/80 flex items-center justify-center text-[#16A34A] shrink-0">
-              <Flag className="w-4.5 h-4.5 stroke-[1.75]" />
+            <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full border border-emerald-300/70 bg-white/60 dark:bg-slate-800/80 flex items-center justify-center text-[#16A34A] shrink-0">
+              <Flag className="w-4 h-4 sm:w-4.5 sm:h-4.5 stroke-[1.75]" />
             </div>
           </div>
 
           {/* Card 2: Mức chuẩn CLB */}
-          <div className="p-3.5 sm:p-4 rounded-xl bg-[#F0F9FF] dark:bg-sky-950/30 flex items-center justify-between transition-all duration-200 shadow-[0_2px_8px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.04)] hover:shadow-[0_4px_14px_rgba(0,0,0,0.1)] hover:-translate-y-0.5">
-            <div className="space-y-0.5">
-              <span className="text-xs sm:text-[13px] font-medium text-slate-600 dark:text-slate-300 block">
+          <div className="h-full p-3 sm:p-4 rounded-xl bg-[#F0F9FF] dark:bg-sky-950/30 flex items-center justify-between gap-2 transition-all duration-200 shadow-[0_2px_8px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.04)] hover:shadow-[0_4px_14px_rgba(0,0,0,0.1)] sm:hover:-translate-y-0.5">
+            <div className="space-y-0.5 min-w-0 flex-1">
+              <span className="text-[11px] sm:text-[13px] font-medium text-slate-600 dark:text-slate-300 block leading-snug">
                 {language === 'vi' ? 'Mức chuẩn CLB' : 'Club Standard'}
               </span>
               <div className="flex items-baseline gap-1 py-0.5">
                 <span className="text-lg sm:text-[22px] font-black text-[#0284C7] dark:text-sky-400 tracking-tight leading-none">
                   70
                 </span>
-                <span className="text-[11.5px] font-bold text-[#0284C7]/80 dark:text-sky-300">
+                <span className="text-[11px] sm:text-[11.5px] font-bold text-[#0284C7]/80 dark:text-sky-300">
                   {language === 'vi' ? 'điểm' : 'pts'}
                 </span>
               </div>
-              <span className="text-[11.5px] font-semibold text-[#0284C7] dark:text-sky-400 block">
+              <span className="text-[11px] sm:text-[11.5px] font-semibold text-[#0284C7] dark:text-sky-400 block">
                 {language === 'vi' ? 'Đạt yêu cầu' : 'Qualified'}
               </span>
             </div>
-            <div className="w-8.5 h-8.5 sm:w-9 sm:h-9 rounded-full border border-sky-300/70 bg-white/60 dark:bg-slate-800/80 flex items-center justify-center text-[#0284C7] shrink-0">
-              <Target className="w-4.5 h-4.5 stroke-[1.75]" />
+            <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full border border-sky-300/70 bg-white/60 dark:bg-slate-800/80 flex items-center justify-center text-[#0284C7] shrink-0">
+              <Target className="w-4 h-4 sm:w-4.5 sm:h-4.5 stroke-[1.75]" />
             </div>
           </div>
 
           {/* Card 3: Mốc xuất phát */}
-          <div className="p-3.5 sm:p-4 rounded-xl bg-[#FFFBEB] dark:bg-amber-950/30 flex items-center justify-between transition-all duration-200 shadow-[0_2px_8px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.04)] hover:shadow-[0_4px_14px_rgba(0,0,0,0.1)] hover:-translate-y-0.5">
-            <div className="space-y-0.5">
-              <span className="text-xs sm:text-[13px] font-medium text-slate-600 dark:text-slate-300 block">
+          <div className="h-full p-3 sm:p-4 rounded-xl bg-[#FFFBEB] dark:bg-amber-950/30 flex items-center justify-between gap-2 transition-all duration-200 shadow-[0_2px_8px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.04)] hover:shadow-[0_4px_14px_rgba(0,0,0,0.1)] sm:hover:-translate-y-0.5">
+            <div className="space-y-0.5 min-w-0 flex-1">
+              <span className="text-[11px] sm:text-[13px] font-medium text-slate-600 dark:text-slate-300 block leading-snug">
                 {language === 'vi' ? 'Mốc xuất phát' : 'Starting Baseline'}
               </span>
               <div className="flex items-baseline gap-1 py-0.5">
                 <span className="text-lg sm:text-[22px] font-black text-[#D97706] dark:text-amber-400 tracking-tight leading-none">
                   60
                 </span>
-                <span className="text-[11.5px] font-bold text-[#D97706]/80 dark:text-amber-300">
+                <span className="text-[11px] sm:text-[11.5px] font-bold text-[#D97706]/80 dark:text-amber-300">
                   {language === 'vi' ? 'điểm' : 'pts'}
                 </span>
               </div>
-              <span className="text-[11.5px] font-semibold text-[#D97706] dark:text-amber-400 block">
+              <span className="text-[11px] sm:text-[11.5px] font-semibold text-[#D97706] dark:text-amber-400 block">
                 {language === 'vi' ? 'Cần cố gắng' : 'Needs Effort'}
               </span>
             </div>
-            <div className="w-8.5 h-8.5 sm:w-9 sm:h-9 rounded-full border border-amber-300/70 bg-white/60 dark:bg-slate-800/80 flex items-center justify-center text-[#D97706] shrink-0">
-              <TrendingUp className="w-4.5 h-4.5 stroke-[1.75]" />
+            <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full border border-amber-300/70 bg-white/60 dark:bg-slate-800/80 flex items-center justify-center text-[#D97706] shrink-0">
+              <TrendingUp className="w-4 h-4 sm:w-4.5 sm:h-4.5 stroke-[1.75]" />
             </div>
           </div>
 
           {/* Card 4: Thang điểm */}
-          <div className="p-3.5 sm:p-4 rounded-xl bg-[#F8FAFC] dark:bg-slate-800/40 flex items-center justify-between transition-all duration-200 shadow-[0_2px_8px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.04)] hover:shadow-[0_4px_14px_rgba(0,0,0,0.1)] hover:-translate-y-0.5">
-            <div className="space-y-0.5">
-              <span className="text-xs sm:text-[13px] font-medium text-slate-600 dark:text-slate-300 block">
+          <div className="h-full p-3 sm:p-4 rounded-xl bg-[#F8FAFC] dark:bg-slate-800/40 flex items-center justify-between gap-2 transition-all duration-200 shadow-[0_2px_8px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.04)] hover:shadow-[0_4px_14px_rgba(0,0,0,0.1)] sm:hover:-translate-y-0.5">
+            <div className="space-y-0.5 min-w-0 flex-1">
+              <span className="text-[11px] sm:text-[13px] font-medium text-slate-600 dark:text-slate-300 block leading-snug">
                 {t('chart.scale_label')}
               </span>
-              <div className="flex items-baseline gap-1 py-0.5">
-                <span className="text-lg sm:text-[22px] font-black text-[#061651] dark:text-white tracking-tight leading-none">
+              <div className="flex items-baseline flex-wrap gap-x-1 py-0.5">
+                <span className="text-base sm:text-[22px] font-black text-[#061651] dark:text-white tracking-tight leading-none whitespace-nowrap">
                   0 - 100
                 </span>
-                <span className="text-[11.5px] font-bold text-slate-500 dark:text-slate-400">
+                <span className="text-[11px] sm:text-[11.5px] font-bold text-slate-500 dark:text-slate-400">
                   {language === 'vi' ? 'điểm' : 'pts'}
                 </span>
               </div>
-              <span className="text-[11.5px] font-semibold text-slate-500 dark:text-slate-400 block">
+              <span className="text-[11px] sm:text-[11.5px] font-semibold text-slate-500 dark:text-slate-400 block">
                 {t('chart.scale_standard')}
               </span>
             </div>
-            <div className="w-8.5 h-8.5 sm:w-9 sm:h-9 rounded-full border border-slate-300/80 dark:border-slate-700 bg-white/60 dark:bg-slate-800/80 flex items-center justify-center text-slate-600 dark:text-slate-300 shrink-0">
-              <Gauge className="w-4.5 h-4.5 stroke-[1.75]" />
+            <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full border border-slate-300/80 dark:border-slate-700 bg-white/60 dark:bg-slate-800/80 flex items-center justify-center text-slate-600 dark:text-slate-300 shrink-0">
+              <Gauge className="w-4 h-4 sm:w-4.5 sm:h-4.5 stroke-[1.75]" />
             </div>
           </div>
         </div>
@@ -625,7 +625,7 @@ export function ComparisonChart({
       {/* 2. THẺ 2: Điểm trung bình các ban (Thẻ riêng biệt bên dưới theo đúng thiết kế ảnh mẫu) */}
       {mode === 'dept_score' && (
         <div className="space-y-6">
-          <div className="bg-white rounded-xl border border-slate-200/70 p-5 sm:p-6 space-y-4 shadow-[0_2px_8px_rgba(0,0,0,0.04)]">
+          <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200/70 dark:border-slate-800 p-4 sm:p-6 space-y-4 shadow-[0_2px_8px_rgba(0,0,0,0.04)]">
             {/* Header trong biểu đồ */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3.5 border-b border-slate-100">
               <div className="flex items-center gap-3 min-w-0">
@@ -661,7 +661,7 @@ export function ComparisonChart({
                     </button>
 
                     {sortDropdownOpen && (
-                      <div className="absolute right-0 top-full mt-1.5 min-w-[170px] w-max bg-white border border-slate-200/90 rounded-2xl shadow-xl z-50 p-1.5 space-y-0.5 animate-fadeIn">
+                      <div className="absolute left-0 sm:left-auto sm:right-0 top-full mt-1.5 min-w-[170px] w-max max-w-[calc(100vw-32px)] bg-white dark:bg-slate-800 border border-slate-200/90 dark:border-slate-700 rounded-2xl shadow-xl z-50 p-1.5 space-y-0.5 animate-fadeIn">
                         {sortOptions.map((opt) => {
                           const isSelected = opt.value === sortBy
                           return (
@@ -763,20 +763,20 @@ export function ComparisonChart({
                           />
                         </div>
 
-                        {/* Vạch mục tiêu 80đ đặt ngay trên từng thanh ngang */}
+                        {/* Vạch mục tiêu 80đ đặt ngay trên từng thanh ngang (hiện cả trên mobile) */}
                         <div
-                          className="absolute top-[-6px] bottom-[-6px] border-r-2 border-dashed border-[#10B981] pointer-events-none z-10 hidden sm:block"
+                          className="absolute top-[-6px] bottom-[-6px] border-r-2 border-dashed border-[#10B981] pointer-events-none z-10"
                           style={{ left: '80%' }}
                         >
                           {index === 0 && (
-                            <span className="absolute -top-3.5 -translate-x-1/2 bg-[#059669] text-white text-[10px] font-bold px-1.5 py-0.5 rounded shadow-xs whitespace-nowrap">
+                            <span className="absolute -top-3.5 -translate-x-1/2 bg-[#059669] text-white text-[9.5px] sm:text-[10px] font-bold px-1.5 py-0.5 rounded shadow-xs whitespace-nowrap">
                               {t('chart.target_80')}
                             </span>
                           )}
                         </div>
 
                         {/* Điểm số & Biến động ở cạnh phải thanh */}
-                        <div className="w-20 sm:w-24 pl-3 shrink-0 flex items-center gap-1.5 text-xs font-bold">
+                        <div className="w-auto min-w-[74px] sm:w-24 pl-2.5 sm:pl-3 shrink-0 flex items-center justify-end gap-1.5 text-xs font-bold whitespace-nowrap">
                           <span className="text-[#061651] font-black text-sm">
                             {dept.avgScore}
                           </span>
@@ -922,16 +922,16 @@ export function ComparisonChart({
               </div>
 
               {/* Bảng tổng hợp đối sánh */}
-              <div className="overflow-x-auto">
-                <table className="w-full text-xs">
+              <div className="overflow-x-auto no-scrollbar">
+                <table className="w-full min-w-[320px] text-xs">
                   <thead>
-                    <tr className="text-slate-400 border-b border-slate-100 font-semibold text-[11px]">
-                      <th className="text-left pb-2.5 font-medium">{t('chart.col_dept')}</th>
-                      <th className="text-center pb-2.5 font-medium">{t('chart.col_avg_score')}</th>
-                      <th className="text-center pb-2.5 font-medium">
+                    <tr className="text-slate-400 border-b border-slate-100 dark:border-slate-800 font-semibold text-[11px]">
+                      <th className="text-left pb-2.5 font-medium whitespace-nowrap pr-2">{t('chart.col_dept')}</th>
+                      <th className="text-center pb-2.5 font-medium whitespace-nowrap px-1.5">{t('chart.col_avg_score')}</th>
+                      <th className="text-center pb-2.5 font-medium whitespace-nowrap px-1.5">
                         {t('chart.col_vs_prev')}
                       </th>
-                      <th className="text-right pb-2.5 font-medium">
+                      <th className="text-right pb-2.5 font-medium whitespace-nowrap pl-1.5">
                         {t('chart.col_attendance')}
                       </th>
                     </tr>
@@ -1007,7 +1007,7 @@ export function ComparisonChart({
       {/* 3. MODE 2: So sánh Điểm Cộng (C) vs Điểm Trừ (T) */}
       {mode === 'plus_vs_minus' && (
         <div className="space-y-6">
-          <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200 flex flex-wrap items-center justify-between gap-4 text-xs font-bold text-[#475569]">
+          <div className="p-4 bg-slate-50 dark:bg-slate-800/80 rounded-2xl border border-slate-200 dark:border-slate-700 flex flex-wrap items-center justify-between gap-4 text-xs font-bold text-[#475569] dark:text-slate-300">
             <div className="flex items-center gap-4">
               <span className="flex items-center gap-1.5">
                 <span className="w-3 h-3 rounded-full bg-[#10B981]"></span>
@@ -1100,7 +1100,7 @@ export function ComparisonChart({
             {monthlyTrends.map((item, idx) => (
               <div
                 key={item.month}
-                className="p-5 rounded-2xl border border-slate-200/90 bg-slate-50/70 space-y-3 relative overflow-hidden shadow-2xs hover:bg-white hover:shadow-xs transition"
+                className="p-4 sm:p-5 rounded-2xl border border-slate-200/90 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/70 space-y-3 relative overflow-hidden shadow-2xs hover:bg-white dark:hover:bg-slate-800 hover:shadow-xs transition"
               >
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-black text-[#061651]">
@@ -1158,14 +1158,14 @@ export function ComparisonChart({
             ))}
           </div>
 
-          <div className="p-4 rounded-2xl bg-[#ECFDF5] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-[#065F46]">
+          <div className="p-4 rounded-2xl bg-[#ECFDF5] dark:bg-emerald-950/35 border border-emerald-200/50 dark:border-emerald-800/50 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-[#065F46] dark:text-emerald-300">
             <div className="flex items-center gap-2">
-              <TrendingUp className="w-4 h-4 text-[#059669] shrink-0" />
+              <TrendingUp className="w-4 h-4 text-[#059669] dark:text-emerald-400 shrink-0" />
               <span className="font-bold">
                 {t('chart.growth_summary')}
               </span>
             </div>
-            <span className="font-black text-[#047857] uppercase tracking-wider shrink-0">
+            <span className="font-black text-[#047857] dark:text-emerald-300 uppercase tracking-wider shrink-0">
               {t('chart.term_tag')}
             </span>
           </div>

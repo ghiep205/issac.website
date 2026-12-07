@@ -615,20 +615,20 @@ export function RulesView() {
       )}
 
       {/* Header trang với Linh vật Mascot & Lời nhắc động */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-1 pt-3 sm:pt-4">
-        <div className="flex items-center gap-3.5 sm:gap-4.5">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-1 pt-9 sm:pt-8">
+        <div className="flex items-center gap-3 sm:gap-4.5 min-w-0">
           {/* Mascot Container với animation bay lượn & bóng thoại */}
           <div className="relative shrink-0 select-none">
             {/* Bóng thoại lời nhắc: "Hãy thực hiện theo quy định" */}
             {mascotBubble && (
               <div
                 onClick={handleMascotClick}
-                className="absolute -top-8 sm:-top-8.5 -left-1 sm:left-1 bg-white text-[#0B1E48] border border-sky-300/80 shadow-[0_4px_14px_rgba(2,132,199,0.18)] px-2.5 py-1 rounded-xl rounded-bl-none text-[11px] sm:text-xs font-black whitespace-nowrap flex items-center z-20 cursor-pointer animate-pulse transition-all duration-200 hover:scale-105 active:scale-95"
+                className="absolute -top-8.5 sm:-top-9 left-0 sm:left-1 bg-white dark:bg-slate-800 text-[#0B1E48] dark:text-white border border-sky-300/80 dark:border-sky-600/80 shadow-[0_4px_14px_rgba(2,132,199,0.18)] px-2.5 py-1 rounded-xl rounded-bl-none text-[11px] sm:text-xs font-black whitespace-nowrap flex items-center z-20 cursor-pointer animate-pulse transition-all duration-200 hover:scale-105 active:scale-95"
                 title="Bấm vào tớ nhé!"
               >
                 <span>{language === 'vi' ? 'Hãy thực hiện theo quy định' : 'Please follow the regulations!'}</span>
                 {/* Mũi tên bóng thoại chỉ vào mascot */}
-                <span className="absolute -bottom-1 left-3 w-2 h-2 bg-white border-b border-r border-sky-300/80 rotate-45" />
+                <span className="absolute -bottom-1 left-3 w-2 h-2 bg-white dark:bg-slate-800 border-b border-r border-sky-300/80 dark:border-sky-600/80 rotate-45" />
               </div>
             )}
 
@@ -648,11 +648,11 @@ export function RulesView() {
             </div>
           </div>
 
-          <div>
-            <h1 className="text-xl sm:text-2xl font-black text-[#0B1E48] tracking-tight leading-snug">
+          <div className="min-w-0 flex-1">
+            <h1 className="text-xl sm:text-2xl font-black text-[#0B1E48] dark:text-white tracking-tight leading-snug">
               {language === 'vi' ? 'Quy định và quy tắc thực hiện chung của iSSAC' : 'General Rules & Regulations of iSSAC'}
             </h1>
-            <p className="text-xs sm:text-sm text-slate-500 font-medium leading-normal mt-0.5">
+            <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 font-medium leading-normal mt-0.5">
               {language === 'vi'
                 ? 'Áp dụng minh bạch cho toàn bộ thành viên CLB.'
                 : 'Transparently applied to all club members.'}
@@ -665,7 +665,7 @@ export function RulesView() {
             <button
               type="button"
               onClick={() => handleOpenAddModal('add')}
-              className="px-3 sm:px-3.5 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100/90 text-emerald-800 border border-emerald-200/90 font-bold text-xs sm:text-[13px] transition shadow-2xs hover:shadow-xs flex items-center gap-1.5 active:scale-95 cursor-pointer"
+              className="px-3 sm:px-3.5 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100/90 text-emerald-800 border border-emerald-200/90 font-bold text-xs sm:text-[13px] transition shadow-2xs hover:shadow-xs flex items-center gap-1.5 active:scale-95 cursor-pointer min-h-[38px]"
             >
               <PlusCircle className="w-4 h-4 text-emerald-600 flex-shrink-0" />
               <span>{language === 'vi' ? 'Thêm Điểm Cộng' : 'Add Bonus Criterion'}</span>
@@ -673,7 +673,7 @@ export function RulesView() {
             <button
               type="button"
               onClick={() => handleOpenAddModal('deduct')}
-              className="px-3 sm:px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-100/90 text-rose-800 border border-rose-200/90 font-bold text-xs sm:text-[13px] transition shadow-2xs hover:shadow-xs flex items-center gap-1.5 active:scale-95 cursor-pointer"
+              className="px-3 sm:px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-100/90 text-rose-800 border border-rose-200/90 font-bold text-xs sm:text-[13px] transition shadow-2xs hover:shadow-xs flex items-center gap-1.5 active:scale-95 cursor-pointer min-h-[38px]"
             >
               <ShieldAlert className="w-4 h-4 text-rose-600 flex-shrink-0" />
               <span>{language === 'vi' ? 'Thêm Điểm Trừ' : 'Add Penalty Criterion'}</span>
@@ -681,7 +681,7 @@ export function RulesView() {
             <button
               type="button"
               onClick={() => handleOpenAddModal('principle')}
-              className="px-3.5 sm:px-4 py-2 rounded-xl bg-gradient-to-r from-[#0284C7] to-[#0369A1] hover:from-[#0369A1] hover:to-[#075985] text-white font-bold text-xs sm:text-[13px] transition shadow-xs hover:shadow flex items-center gap-1.5 active:scale-95 cursor-pointer"
+              className="px-3.5 sm:px-4 py-2 rounded-xl bg-gradient-to-r from-[#0284C7] to-[#0369A1] hover:from-[#0369A1] hover:to-[#075985] text-white font-bold text-xs sm:text-[13px] transition shadow-xs hover:shadow flex items-center gap-1.5 active:scale-95 cursor-pointer min-h-[38px]"
             >
               <Plus className="w-4 h-4 stroke-[2.5] flex-shrink-0" />
               <span>{language === 'vi' ? 'Thêm Quy Định Mới' : 'Add New Rule'}</span>
@@ -695,97 +695,97 @@ export function RulesView() {
         {/* Card 1: Nguyên tắc cốt lõi */}
         <div
           onClick={() => setActiveTab('principles')}
-          className={`p-4 sm:p-5 rounded-2xl bg-[#F0F9FF] flex items-center justify-between cursor-pointer transition-all duration-200 shadow-[0_2px_8px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.04)] hover:shadow-[0_4px_14px_rgba(0,0,0,0.1)] hover:-translate-y-0.5 ${
+          className={`h-full p-3 sm:p-5 rounded-2xl bg-[#F0F9FF] dark:bg-sky-950/35 flex items-center justify-between gap-2 cursor-pointer transition-all duration-200 shadow-[0_2px_8px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.04)] hover:shadow-[0_4px_14px_rgba(0,0,0,0.1)] hover:-translate-y-0.5 ${
             activeTab === 'principles'
               ? 'ring-2 ring-[#0284C7] ring-offset-1 scale-[1.01]'
               : ''
           }`}
         >
-          <div className="space-y-1">
-            <span className="text-xs sm:text-[13px] font-medium text-slate-600 block">
+          <div className="space-y-1 min-w-0 flex-1">
+            <span className="text-[11px] sm:text-[13px] font-medium text-slate-600 dark:text-slate-300 block leading-tight">
               {language === 'vi' ? 'Nguyên tắc cốt lõi' : 'Core Principles'}
             </span>
-            <span className="text-2xl sm:text-[28px] font-black text-[#0284C7] block tracking-tight leading-none py-0.5">
+            <span className="text-xl sm:text-[28px] font-black text-[#0284C7] dark:text-sky-400 block tracking-tight leading-none py-0.5">
               {countPrinciples}
             </span>
           </div>
-          <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-full border border-sky-300/70 bg-white/70 flex items-center justify-center text-[#0284C7] shrink-0">
-            <Scale className="w-4.5 h-4.5 stroke-[1.75]" />
+          <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-full border border-sky-300/70 dark:border-sky-700/70 bg-white/70 dark:bg-slate-800/70 flex items-center justify-center text-[#0284C7] dark:text-sky-400 shrink-0">
+            <Scale className="w-4 h-4 sm:w-4.5 sm:h-4.5 stroke-[1.75]" />
           </div>
         </div>
 
         {/* Card 2: Tiêu chí Điểm cộng */}
         <div
           onClick={() => setActiveTab('add')}
-          className={`p-4 sm:p-5 rounded-2xl bg-[#F0FDF4] flex items-center justify-between cursor-pointer transition-all duration-200 shadow-[0_2px_8px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.04)] hover:shadow-[0_4px_14px_rgba(0,0,0,0.1)] hover:-translate-y-0.5 ${
+          className={`h-full p-3 sm:p-5 rounded-2xl bg-[#F0FDF4] dark:bg-emerald-950/35 flex items-center justify-between gap-2 cursor-pointer transition-all duration-200 shadow-[0_2px_8px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.04)] hover:shadow-[0_4px_14px_rgba(0,0,0,0.1)] hover:-translate-y-0.5 ${
             activeTab === 'add'
               ? 'ring-2 ring-emerald-500 ring-offset-1 scale-[1.01]'
               : ''
           }`}
         >
-          <div className="space-y-1">
-            <span className="text-xs sm:text-[13px] font-medium text-slate-600 block">
+          <div className="space-y-1 min-w-0 flex-1">
+            <span className="text-[11px] sm:text-[13px] font-medium text-slate-600 dark:text-slate-300 block leading-tight">
               {language === 'vi' ? 'Tiêu chí Điểm cộng' : 'Bonus Criteria'}
             </span>
-            <span className="text-2xl sm:text-[28px] font-black text-[#16A34A] block tracking-tight leading-none py-0.5">
+            <span className="text-xl sm:text-[28px] font-black text-[#16A34A] dark:text-emerald-400 block tracking-tight leading-none py-0.5">
               {countAdd}
             </span>
           </div>
-          <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-full border border-emerald-300/70 bg-white/70 flex items-center justify-center text-[#16A34A] shrink-0">
-            <Award className="w-4.5 h-4.5 stroke-[1.75]" />
+          <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-full border border-emerald-300/70 dark:border-emerald-700/70 bg-white/70 dark:bg-slate-800/70 flex items-center justify-center text-[#16A34A] dark:text-emerald-400 shrink-0">
+            <Award className="w-4 h-4 sm:w-4.5 sm:h-4.5 stroke-[1.75]" />
           </div>
         </div>
 
         {/* Card 3: Tiêu chí Điểm trừ */}
         <div
           onClick={() => setActiveTab('deduct')}
-          className={`p-4 sm:p-5 rounded-2xl bg-[#FFF1F2] flex items-center justify-between cursor-pointer transition-all duration-200 shadow-[0_2px_8px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.04)] hover:shadow-[0_4px_14px_rgba(0,0,0,0.1)] hover:-translate-y-0.5 ${
+          className={`h-full p-3 sm:p-5 rounded-2xl bg-[#FFF1F2] dark:bg-rose-950/35 flex items-center justify-between gap-2 cursor-pointer transition-all duration-200 shadow-[0_2px_8px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.04)] hover:shadow-[0_4px_14px_rgba(0,0,0,0.1)] hover:-translate-y-0.5 ${
             activeTab === 'deduct'
               ? 'ring-2 ring-rose-500 ring-offset-1 scale-[1.01]'
               : ''
           }`}
         >
-          <div className="space-y-1">
-            <span className="text-xs sm:text-[13px] font-medium text-slate-600 block">
+          <div className="space-y-1 min-w-0 flex-1">
+            <span className="text-[11px] sm:text-[13px] font-medium text-slate-600 dark:text-slate-300 block leading-tight">
               {language === 'vi' ? 'Tiêu chí Điểm trừ' : 'Penalty Criteria'}
             </span>
-            <span className="text-2xl sm:text-[28px] font-black text-[#DC2626] block tracking-tight leading-none py-0.5">
+            <span className="text-xl sm:text-[28px] font-black text-[#DC2626] dark:text-rose-400 block tracking-tight leading-none py-0.5">
               {countDeduct}
             </span>
           </div>
-          <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-full border border-rose-300/70 bg-white/70 flex items-center justify-center text-[#DC2626] shrink-0">
-            <ShieldAlert className="w-4.5 h-4.5 stroke-[1.75]" />
+          <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-full border border-rose-300/70 dark:border-rose-700/70 bg-white/70 dark:bg-slate-800/70 flex items-center justify-center text-[#DC2626] dark:text-rose-400 shrink-0">
+            <ShieldAlert className="w-4 h-4 sm:w-4.5 sm:h-4.5 stroke-[1.75]" />
           </div>
         </div>
 
         {/* Card 4: Tất cả quy chuẩn */}
         <div
           onClick={() => setActiveTab('all')}
-          className={`p-4 sm:p-5 rounded-2xl bg-[#FFFBEB] flex items-center justify-between cursor-pointer transition-all duration-200 shadow-[0_2px_8px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.04)] hover:shadow-[0_4px_14px_rgba(0,0,0,0.1)] hover:-translate-y-0.5 ${
+          className={`h-full p-3 sm:p-5 rounded-2xl bg-[#FFFBEB] dark:bg-amber-950/35 flex items-center justify-between gap-2 cursor-pointer transition-all duration-200 shadow-[0_2px_8px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.04)] hover:shadow-[0_4px_14px_rgba(0,0,0,0.1)] hover:-translate-y-0.5 ${
             activeTab === 'all'
               ? 'ring-2 ring-amber-500 ring-offset-1 scale-[1.01]'
               : ''
           }`}
         >
-          <div className="space-y-1">
-            <span className="text-xs sm:text-[13px] font-medium text-slate-600 block">
+          <div className="space-y-1 min-w-0 flex-1">
+            <span className="text-[11px] sm:text-[13px] font-medium text-slate-600 dark:text-slate-300 block leading-tight">
               {language === 'vi' ? 'Tất cả quy chuẩn' : 'All Rules & Criteria'}
             </span>
-            <span className="text-2xl sm:text-[28px] font-black text-[#D97706] block tracking-tight leading-none py-0.5">
+            <span className="text-xl sm:text-[28px] font-black text-[#D97706] dark:text-amber-400 block tracking-tight leading-none py-0.5">
               {allRulesList.length}
             </span>
           </div>
-          <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-full border border-amber-300/70 bg-white/70 flex items-center justify-center text-[#D97706] shrink-0">
-            <Layers className="w-4.5 h-4.5 stroke-[1.75]" />
+          <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-full border border-amber-300/70 dark:border-amber-700/70 bg-white/70 dark:bg-slate-800/70 flex items-center justify-center text-[#D97706] dark:text-amber-400 shrink-0">
+            <Layers className="w-4 h-4 sm:w-4.5 sm:h-4.5 stroke-[1.75]" />
           </div>
         </div>
       </div>
 
       {/* KHỐI CONTAINER TRẮNG LIỀN MẠCH: Subtabs + Thanh lọc + Bảng dữ liệu (Đồng bộ 100% HistoryView & MembersView) */}
-      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-[0_2px_12px_rgba(0,0,0,0.04)] p-4 sm:p-5 space-y-4">
+      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-[0_2px_12px_rgba(0,0,0,0.04)] p-4 sm:p-5 space-y-4">
         {/* Hàng 1: Subtabs theo phân loại (Dạng Pill bo tròn mềm mại) + Chỉ số Hiển thị */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto max-w-full pb-1 sm:pb-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar max-w-full pb-1 sm:pb-0">
             {[
               { id: 'principles' as const, label: language === 'vi' ? 'Nguyên tắc cốt lõi' : 'Core Principles', count: countPrinciples, icon: Scale },
               { id: 'add' as const, label: language === 'vi' ? 'Tiêu chí điểm cộng' : 'Bonus Criteria', count: countAdd, icon: Award },
@@ -837,21 +837,21 @@ export function RulesView() {
               placeholder={language === 'vi' ? 'Tìm mã (C01, T02...), tên quy chuẩn, điều kiện...' : 'Search code (C01, T02...), rule title, condition...'}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-9.5 pr-8 py-2 bg-white border border-slate-200 rounded-full text-xs font-medium text-slate-900 placeholder-slate-400 focus:outline-none focus:border-[#0284C7] focus:ring-1 focus:ring-[#0284C7]/20 transition shadow-2xs"
+              className="w-full pl-9.5 pr-9 py-2.5 sm:py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-full text-base sm:text-xs font-medium text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:border-[#0284C7] focus:ring-1 focus:ring-[#0284C7]/20 transition shadow-2xs min-h-[42px]"
             />
             {searchQuery && (
               <button
                 type="button"
                 onClick={() => setSearchQuery('')}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 w-7 h-7 flex items-center justify-center text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
               >
-                <XCircle className="w-3.5 h-3.5" />
+                <XCircle className="w-4 h-4" />
               </button>
             )}
           </div>
 
           {/* Chip filter danh mục */}
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 lg:pb-0 text-xs">
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1 lg:pb-0 text-xs">
             <span className="text-slate-500 font-bold text-[11px] whitespace-nowrap flex items-center gap-1 pr-1">
               <Filter className="w-3.5 h-3.5 text-slate-400" />
               <span>{language === 'vi' ? 'Lọc:' : 'Filter:'}</span>
@@ -887,12 +887,12 @@ export function RulesView() {
         </div>
 
         {/* Hàng 3: Bảng dữ liệu quy chế & Mobile Card List */}
-        <div className="rounded-2xl overflow-hidden border border-slate-200/90 shadow-2xs">
+        <div className="rounded-2xl overflow-hidden border border-slate-200/90 dark:border-slate-800 shadow-2xs">
           {/* Mobile View: Cards */}
-          <div className="md:hidden divide-y divide-slate-100 bg-white">
+          <div className="md:hidden divide-y divide-slate-100 dark:divide-slate-800 bg-white dark:bg-slate-900">
             {filteredRules.length === 0 ? (
               <div className="py-12 text-center text-slate-400 px-4">
-                <Search className="w-8 h-8 text-slate-300 mx-auto mb-2" />
+                <Search className="w-8 h-8 text-slate-300 dark:text-slate-600 mx-auto mb-2" />
                 <p className="font-semibold text-xs sm:text-sm">
                   {language === 'vi' ? 'Không tìm thấy quy định phù hợp' : 'No matching rules found'}
                 </p>
@@ -902,7 +902,7 @@ export function RulesView() {
                     setSearchQuery('')
                     setSelectedCategory('all')
                   }}
-                  className="text-xs text-[#0284C7] font-semibold hover:underline mt-1"
+                  className="text-xs text-[#0284C7] font-semibold hover:underline mt-2 inline-block cursor-pointer"
                 >
                   {language === 'vi' ? 'Xóa bộ lọc tìm kiếm' : 'Clear search filters'}
                 </button>
@@ -914,11 +914,11 @@ export function RulesView() {
                 const isPrinciple = item.type === 'principle'
 
                 return (
-                  <div key={item.code} className="p-4 space-y-2.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
+                  <div key={item.code} className="p-3.5 sm:p-4 space-y-2.5">
+                    <div className="flex items-start justify-between gap-2 flex-wrap">
+                      <div className="flex items-center gap-1.5 flex-wrap min-w-0">
                         <span
-                          className={`px-2 py-0.5 rounded-lg text-xs font-mono font-bold shadow-2xs ${
+                          className={`px-2 py-0.5 rounded-lg text-xs font-mono font-bold shadow-2xs shrink-0 ${
                             isPrinciple
                               ? 'bg-blue-50 text-[#0284C7] border border-blue-200'
                               : isAdd
@@ -928,13 +928,18 @@ export function RulesView() {
                         >
                           {item.code}
                         </span>
-                        <span className="text-[11px] px-2 py-0.5 rounded-md font-medium bg-slate-100 text-slate-700">
+                        <span className="text-[11px] px-2 py-0.5 rounded-md font-medium bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
                           {item.category}
                         </span>
+                        {item.isCustom && (
+                          <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200 whitespace-nowrap">
+                            {language === 'vi' ? 'CLB Thêm' : 'Custom'}
+                          </span>
+                        )}
                       </div>
-                      <div className="text-right">
+                      <div className="flex items-center gap-1.5 shrink-0">
                         <span
-                          className={`px-2.5 py-0.5 rounded-full text-xs font-black shadow-2xs border ${
+                          className={`px-2.5 py-0.5 rounded-full text-xs font-black shadow-2xs border whitespace-nowrap ${
                             isAdd
                               ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                               : isDeduct
@@ -944,21 +949,38 @@ export function RulesView() {
                         >
                           {item.points}
                         </span>
+                        {item.isCustom && isBCN && (
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteRule(item.code)}
+                            title={language === 'vi' ? 'Xóa quy định này' : 'Delete this rule'}
+                            className="w-8 h-8 rounded-lg border border-red-200 bg-red-50 text-red-600 hover:bg-red-100 flex items-center justify-center cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
                       </div>
                     </div>
 
                     <div>
-                      <h4 className="font-bold text-[#0B1E48] text-sm">{item.name}</h4>
-                      <p className="text-xs text-slate-600 mt-1 leading-relaxed">{item.condition}</p>
+                      <h4 className="font-bold text-[#0B1E48] dark:text-white text-sm leading-snug">{item.name}</h4>
+                      <p className="text-xs text-slate-600 dark:text-slate-300 mt-1 leading-relaxed">{item.condition}</p>
                     </div>
 
-                    {/* Core Team badge on mobile */}
-                    {item.coreMultiplier && (
-                      <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-rose-900 bg-rose-50 px-2.5 py-1 rounded-lg border border-rose-200 shadow-2xs">
-                        <ShieldAlert className="w-3.5 h-3.5 text-rose-600 shrink-0" />
-                        <span>{language === 'vi' ? 'Core Team: Phạt gấp đôi (×2)' : 'Core Team: Double Penalty (×2)'}</span>
-                      </div>
-                    )}
+                    <div className="flex flex-wrap gap-1.5">
+                      {/* Core Team badge on mobile */}
+                      {item.coreMultiplier && (
+                        <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-rose-900 bg-rose-50 px-2.5 py-1 rounded-lg border border-rose-200 shadow-2xs">
+                          <ShieldAlert className="w-3.5 h-3.5 text-rose-600 shrink-0" />
+                          <span>{language === 'vi' ? 'Core Team: Phạt gấp đôi (×2)' : 'Core Team: Double Penalty (×2)'}</span>
+                        </div>
+                      )}
+                      {item.monthlyCap && (
+                        <div className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-900 bg-amber-50 px-2.5 py-1 rounded-lg border border-amber-200 shadow-2xs">
+                          <span>{language === 'vi' ? 'Tối đa 15đ/tháng' : 'Max 15 pts/month'}</span>
+                        </div>
+                      )}
+                    </div>
                   </div>
                 )
               })
@@ -1254,9 +1276,9 @@ export function RulesView() {
             if (e.target === e.currentTarget) setIsAddModalOpen(false)
           }}
         >
-          <div className="bg-white rounded-3xl sm:rounded-[28px] max-w-xl w-full border border-slate-100 shadow-2xl flex flex-col max-h-[90vh] overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+          <div className="bg-white dark:bg-slate-900 rounded-3xl sm:rounded-[28px] max-w-xl w-full border border-slate-100 dark:border-slate-800 shadow-2xl flex flex-col max-h-[90dvh] overflow-hidden animate-in fade-in zoom-in-95 duration-150">
             {/* Modal Header (Fixed / Shrink-0) */}
-            <div className="p-4 sm:p-5 sm:pb-3.5 border-b border-slate-100 flex items-start justify-between bg-white shrink-0">
+            <div className="p-4 sm:p-5 sm:pb-3.5 border-b border-slate-100 dark:border-slate-800 flex items-start justify-between bg-white dark:bg-slate-900 shrink-0">
               <div className="flex items-center gap-3 min-w-0">
                 <div
                   className={`w-9.5 h-9.5 sm:w-10 sm:h-10 rounded-full flex items-center justify-center shrink-0 transition-colors shadow-2xs border ${
@@ -1276,10 +1298,10 @@ export function RulesView() {
                   )}
                 </div>
                 <div className="min-w-0">
-                  <h3 className="text-base sm:text-lg font-black text-[#061651] tracking-tight truncate">
+                  <h3 className="text-base sm:text-lg font-black text-[#061651] dark:text-white tracking-tight truncate">
                     {language === 'vi' ? 'Thêm Quy định / Tiêu chí CLB' : 'Add Club Rule / Criterion'}
                   </h3>
-                  <p className="text-[11px] sm:text-xs text-[#64748B] font-medium truncate mt-0.5">
+                  <p className="text-[11px] sm:text-xs text-[#64748B] dark:text-slate-400 font-medium truncate mt-0.5">
                     {language === 'vi'
                       ? 'Bổ sung quy định và tiêu chí thi đua CLB.'
                       : 'Add rules and criteria for Club competition.'}
@@ -1289,7 +1311,7 @@ export function RulesView() {
               <button
                 type="button"
                 onClick={() => setIsAddModalOpen(false)}
-                className="w-8 h-8 rounded-full border border-slate-200 text-slate-400 hover:text-slate-600 hover:bg-slate-50 transition flex items-center justify-center cursor-pointer shrink-0 ml-2"
+                className="w-10 h-10 sm:w-8 sm:h-8 rounded-full border border-slate-200 dark:border-slate-700 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition flex items-center justify-center cursor-pointer shrink-0 ml-2"
                 title="Đóng modal"
               >
                 <X className="w-4 h-4 stroke-[2]" />
@@ -1301,7 +1323,7 @@ export function RulesView() {
               <div className="flex-1 overflow-y-auto p-4 sm:p-5.5 space-y-4 text-xs overscroll-contain">
                 {/* 1. Chọn loại quy định: 3 Thẻ tương tác */}
                 <div>
-                  <label className="text-xs sm:text-[13px] font-bold text-[#061651] block mb-2">
+                  <label className="text-xs sm:text-[13px] font-bold text-[#061651] dark:text-white block mb-2">
                     {language === 'vi' ? 'Loại quy định & tiêu chí:' : 'Rule & Criterion Type:'}
                   </label>
                   <div className="grid grid-cols-3 gap-2 sm:gap-2.5">
@@ -1360,12 +1382,12 @@ export function RulesView() {
                         {language === 'vi' ? 'Mã quy chế:' : 'Rule Code:'} <span className="text-rose-500">*</span>
                       </label>
                     </div>
-                    <input
+                      <input
                       type="text"
                       value={formCode}
                       onChange={(e) => setFormCode(e.target.value.toUpperCase())}
                       placeholder="VD: C10, T14, P11"
-                      className="w-full h-[42px] bg-white hover:border-[#7026ED]/60 focus:bg-white border border-slate-200 rounded-2xl px-3.5 text-xs sm:text-[13px] font-mono font-bold text-[#7026ED] focus:outline-none focus:border-[#7026ED] focus:ring-2 focus:ring-[#7026ED]/15 transition shadow-2xs"
+                      className="w-full h-[44px] sm:h-[42px] bg-white dark:bg-slate-800 hover:border-[#7026ED]/60 focus:bg-white dark:focus:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl px-3.5 text-base sm:text-[13px] font-mono font-bold text-[#7026ED] dark:text-purple-400 focus:outline-none focus:border-[#7026ED] focus:ring-2 focus:ring-[#7026ED]/15 transition shadow-2xs"
                       required
                     />
                     <p className="text-[10.5px] text-slate-400 mt-1 font-medium truncate">
@@ -1377,11 +1399,11 @@ export function RulesView() {
                     {/* Stepper hoặc Input tuỳ formType */}
                     {formType === 'principle' ? (
                       <>
-                        <div className="flex items-center justify-between mb-1.5 h-6">
-                          <label className="text-xs sm:text-[13px] font-bold text-[#061651] whitespace-nowrap">
+                        <div className="flex items-center justify-between gap-2 mb-1.5 min-h-[24px] flex-wrap">
+                          <label className="text-xs sm:text-[13px] font-bold text-[#061651] dark:text-white whitespace-nowrap">
                             {language === 'vi' ? 'Quy chuẩn:' : 'Standard:'} <span className="text-rose-500">*</span>
                           </label>
-                          <div className="flex items-center gap-1">
+                          <div className="flex items-center gap-1 flex-wrap">
                             {['Quy chuẩn', '0 - 100'].map((preset) => (
                               <button
                                 key={preset}
@@ -1403,17 +1425,17 @@ export function RulesView() {
                           value={formPoints}
                           onChange={(e) => setFormPoints(e.target.value)}
                           placeholder="VD: 0, 60, Quy chuẩn..."
-                          className="w-full h-[42px] bg-white hover:border-[#7026ED]/60 focus:bg-white border border-slate-200 rounded-2xl px-3.5 text-xs sm:text-[13px] font-bold text-[#061651] focus:outline-none focus:border-[#7026ED] focus:ring-2 focus:ring-[#7026ED]/15 transition shadow-2xs"
+                          className="w-full h-[44px] sm:h-[42px] bg-white dark:bg-slate-800 hover:border-[#7026ED]/60 focus:bg-white dark:focus:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl px-3.5 text-base sm:text-[13px] font-bold text-[#061651] dark:text-white focus:outline-none focus:border-[#7026ED] focus:ring-2 focus:ring-[#7026ED]/15 transition shadow-2xs"
                           required
                         />
                       </>
                     ) : (
                       <>
-                        <div className="flex items-center justify-between mb-1.5 h-6">
-                          <label className="text-xs sm:text-[13px] font-bold text-[#061651] whitespace-nowrap">
+                        <div className="flex items-center justify-between gap-2 mb-1.5 min-h-[24px] flex-wrap">
+                          <label className="text-xs sm:text-[13px] font-bold text-[#061651] dark:text-white whitespace-nowrap">
                             {language === 'vi' ? 'Mức điểm:' : 'Points:'} <span className="text-rose-500">*</span>
                           </label>
-                          <div className="flex items-center gap-1">
+                          <div className="flex items-center gap-1 flex-wrap">
                             {[1, 2, 3, 5].map((preset) => {
                               const isSelected = Math.abs(Number(formPoints)) === preset
                               return (
@@ -1426,7 +1448,7 @@ export function RulesView() {
                                       ? formType === 'add'
                                         ? 'bg-emerald-600 text-white shadow-2xs'
                                         : 'bg-rose-600 text-white shadow-2xs'
-                                      : 'bg-slate-100 hover:bg-slate-200/80 text-slate-600'
+                                      : 'bg-slate-100 dark:bg-slate-800 hover:bg-slate-200/80 text-slate-600 dark:text-slate-300'
                                   }`}
                                 >
                                   {preset}đ
@@ -1436,7 +1458,7 @@ export function RulesView() {
                           </div>
                         </div>
                         <div
-                          className={`flex items-center justify-between h-[42px] bg-white border border-slate-200 rounded-2xl px-2.5 shadow-2xs transition ${
+                          className={`flex items-center justify-between h-[46px] sm:h-[42px] bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl px-2 shadow-2xs transition ${
                             formType === 'add'
                               ? 'focus-within:border-emerald-500 focus-within:ring-2 focus-within:ring-emerald-500/15'
                               : 'focus-within:border-rose-500 focus-within:ring-2 focus-within:ring-rose-500/15'
@@ -1445,7 +1467,7 @@ export function RulesView() {
                           <button
                             type="button"
                             onClick={() => setFormPoints((prev) => Math.max(1, (Math.abs(Number(prev)) || 1) - 1))}
-                            className="w-7 h-7 rounded-xl bg-slate-100 hover:bg-rose-50 hover:text-rose-600 text-slate-600 flex items-center justify-center transition active:scale-90 shrink-0 cursor-pointer"
+                            className="w-10 h-10 sm:w-7 sm:h-7 rounded-xl bg-slate-100 dark:bg-slate-700 hover:bg-rose-50 hover:text-rose-600 text-slate-600 dark:text-slate-200 flex items-center justify-center transition active:scale-90 shrink-0 cursor-pointer"
                             title="Giảm 1 điểm"
                           >
                             <Minus className="w-3.5 h-3.5 stroke-[2.5]" />
@@ -1458,8 +1480,8 @@ export function RulesView() {
                               min="1"
                               value={Math.abs(Number(formPoints)) || ''}
                               onChange={(e) => setFormPoints(Math.abs(Number(e.target.value)))}
-                              className={`w-12 text-center text-sm font-black bg-transparent focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none ${
-                                formType === 'add' ? 'text-emerald-700' : 'text-rose-600'
+                              className={`w-14 text-center text-base sm:text-sm font-black bg-transparent focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none ${
+                                formType === 'add' ? 'text-emerald-700 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'
                               }`}
                               required
                             />
@@ -1471,7 +1493,7 @@ export function RulesView() {
                           <button
                             type="button"
                             onClick={() => setFormPoints((prev) => (Math.abs(Number(prev)) || 0) + 1)}
-                            className="w-7 h-7 rounded-xl bg-slate-100 hover:bg-emerald-50 hover:text-emerald-600 text-slate-600 flex items-center justify-center transition active:scale-90 shrink-0 cursor-pointer"
+                            className="w-10 h-10 sm:w-7 sm:h-7 rounded-xl bg-slate-100 dark:bg-slate-700 hover:bg-emerald-50 hover:text-emerald-600 text-slate-600 dark:text-slate-200 flex items-center justify-center transition active:scale-90 shrink-0 cursor-pointer"
                             title="Tăng 1 điểm"
                           >
                             <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
@@ -1491,7 +1513,7 @@ export function RulesView() {
 
                 {/* 3. Tên nội dung tiêu chí */}
                 <div>
-                  <label className="text-xs sm:text-[13px] font-bold text-[#061651] block mb-1.5">
+                  <label className="text-xs sm:text-[13px] font-bold text-[#061651] dark:text-white block mb-1.5">
                     {language === 'vi' ? 'Tên nội dung quy định / tiêu chí:' : 'Rule / Criterion Title:'} <span className="text-rose-500">*</span>
                   </label>
                   <input
@@ -1499,21 +1521,21 @@ export function RulesView() {
                     value={formName}
                     onChange={(e) => setFormName(e.target.value)}
                     placeholder={language === 'vi' ? 'VD: Đại diện CLB tham gia Hội thảo cấp ĐHQGHN' : 'e.g. Represent club at VNU-level workshop'}
-                    className="w-full bg-white hover:border-[#7026ED]/60 focus:bg-white border border-slate-200 rounded-2xl px-3.5 py-2.5 text-xs sm:text-[13px] font-semibold text-[#061651] placeholder:text-slate-400 focus:outline-none focus:border-[#7026ED] focus:ring-2 focus:ring-[#7026ED]/15 transition shadow-2xs"
+                    className="w-full bg-white dark:bg-slate-800 hover:border-[#7026ED]/60 focus:bg-white dark:focus:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl px-3.5 py-2.5 text-base sm:text-[13px] font-semibold text-[#061651] dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-[#7026ED] focus:ring-2 focus:ring-[#7026ED]/15 transition shadow-2xs"
                     required
                   />
                 </div>
 
                 {/* 4. Danh mục */}
                 <div>
-                  <label className="text-xs sm:text-[13px] font-bold text-[#061651] block mb-1.5">
+                  <label className="text-xs sm:text-[13px] font-bold text-[#061651] dark:text-white block mb-1.5">
                     {language === 'vi' ? 'Danh mục phân loại:' : 'Category Classification:'}
                   </label>
                   <div className="relative">
                     <select
                       value={formCategory}
                       onChange={(e) => setFormCategory(e.target.value)}
-                      className="w-full appearance-none bg-white hover:border-[#7026ED]/60 focus:bg-white border border-slate-200 rounded-2xl px-3.5 py-2.5 pr-10 text-xs sm:text-[13px] font-semibold text-[#061651] focus:outline-none focus:border-[#7026ED] focus:ring-2 focus:ring-[#7026ED]/15 transition shadow-2xs cursor-pointer"
+                      className="w-full appearance-none bg-white dark:bg-slate-800 hover:border-[#7026ED]/60 focus:bg-white dark:focus:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl px-3.5 py-2.5 pr-10 text-base sm:text-[13px] font-semibold text-[#061651] dark:text-white focus:outline-none focus:border-[#7026ED] focus:ring-2 focus:ring-[#7026ED]/15 transition shadow-2xs cursor-pointer"
                     >
                       <option value="Nhiệm vụ & Tiến độ">{language === 'vi' ? 'Nhiệm vụ & Tiến độ' : 'Tasks & Progress'}</option>
                       <option value="Tương tác & Mạng xã hội">{language === 'vi' ? 'Tương tác & Mạng xã hội' : 'Social & Interaction'}</option>
@@ -1529,7 +1551,7 @@ export function RulesView() {
 
                 {/* 5. Điều kiện áp dụng & Chi tiết */}
                 <div>
-                  <label className="text-xs sm:text-[13px] font-bold text-[#061651] block mb-1.5">
+                  <label className="text-xs sm:text-[13px] font-bold text-[#061651] dark:text-white block mb-1.5">
                     {language === 'vi' ? 'Điều kiện áp dụng & Minh chứng yêu cầu:' : 'Conditions & Required Proof:'}
                   </label>
                   <textarea
@@ -1537,7 +1559,7 @@ export function RulesView() {
                     onChange={(e) => setFormCondition(e.target.value)}
                     placeholder={language === 'vi' ? 'Mô tả cụ thể trường hợp áp dụng, căn cứ xét điểm, thời hạn nộp hoặc minh chứng cần có...' : 'Describe specific case, scoring basis, submission deadline or required evidence...'}
                     rows={3}
-                    className="w-full bg-white hover:border-[#7026ED]/60 focus:bg-white border border-slate-200 rounded-2xl p-3 text-xs sm:text-[13px] font-medium text-[#061651] placeholder:text-slate-400 focus:outline-none focus:border-[#7026ED] focus:ring-2 focus:ring-[#7026ED]/15 transition shadow-2xs leading-relaxed resize-none"
+                    className="w-full bg-white dark:bg-slate-800 hover:border-[#7026ED]/60 focus:bg-white dark:focus:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl p-3 text-base sm:text-[13px] font-medium text-[#061651] dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-[#7026ED] focus:ring-2 focus:ring-[#7026ED]/15 transition shadow-2xs leading-relaxed resize-none"
                   />
                 </div>
 
@@ -1595,17 +1617,17 @@ export function RulesView() {
               </div>
 
               {/* Sticky Modal Footer Action Buttons */}
-              <div className="p-3.5 sm:p-4 border-t border-slate-100 bg-white/95 backdrop-blur-xs flex items-center gap-2.5 sm:gap-3 sm:justify-end shrink-0">
+              <div className="p-3.5 sm:p-4 border-t border-slate-100 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur-xs flex flex-col-reverse sm:flex-row items-stretch sm:items-center gap-2.5 sm:gap-3 sm:justify-end shrink-0">
                 <button
                   type="button"
                   onClick={() => setIsAddModalOpen(false)}
-                  className="flex-1 sm:flex-initial px-5 py-2.5 rounded-2xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs sm:text-[13px] text-center transition active:scale-95 cursor-pointer shadow-2xs"
+                  className="w-full sm:w-auto px-5 py-2.5 min-h-[44px] rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold text-xs sm:text-[13px] text-center transition active:scale-95 cursor-pointer shadow-2xs"
                 >
                   {language === 'vi' ? 'Hủy bỏ' : 'Cancel'}
                 </button>
                 <button
                   type="submit"
-                  className="flex-1 sm:flex-initial px-6 py-2.5 rounded-2xl text-xs sm:text-[13px] font-bold text-white bg-[#7026ED] hover:bg-[#621fde] text-center shadow-sm shadow-[#7026ED]/25 transition active:scale-95 cursor-pointer flex items-center justify-center gap-1.5"
+                  className="w-full sm:w-auto px-6 py-2.5 min-h-[44px] rounded-2xl text-xs sm:text-[13px] font-bold text-white bg-[#7026ED] hover:bg-[#621fde] text-center shadow-sm shadow-[#7026ED]/25 transition active:scale-95 cursor-pointer flex items-center justify-center gap-1.5"
                 >
                   <Check className="w-4 h-4 stroke-[2.5]" />
                   <span>{language === 'vi' ? 'Lưu Quy định CLB' : 'Save Club Regulation'}</span>

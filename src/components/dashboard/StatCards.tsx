@@ -59,7 +59,7 @@ export function StatCards() {
         return (
           <div
             key={i}
-            className={`glass-panel rounded-2xl p-5 border ${stat.borderColor} relative overflow-hidden transition-all duration-300 hover:scale-[1.02] hover:shadow-xl`}
+            className={`glass-panel rounded-2xl p-4 sm:p-5 border ${stat.borderColor} relative overflow-hidden transition-all duration-300 sm:hover:scale-[1.02] hover:shadow-xl`}
           >
             <div
               className={`absolute -right-4 -bottom-4 w-24 h-24 rounded-full bg-gradient-to-br ${stat.bgGradient} blur-2xl pointer-events-none`}

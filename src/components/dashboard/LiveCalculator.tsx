@@ -99,7 +99,7 @@ export function LiveCalculator() {
               <select
                 value={selectedRule}
                 onChange={(e) => setSelectedRule(e.target.value)}
-                className="w-full bg-[#070D1E] border border-white/10 rounded-xl px-4 py-3 text-sm text-white focus:outline-none focus:border-[#1E63D6] focus:ring-1 focus:ring-[#1E63D6]"
+                className="w-full bg-[#070D1E] border border-white/10 rounded-xl px-4 py-3 text-base sm:text-sm text-white focus:outline-none focus:border-[#1E63D6] focus:ring-1 focus:ring-[#1E63D6]"
               >
                 <optgroup label="--- Điểm cộng chuẩn (C01-C09) ---">
                   {Object.values(CRITERIA_RULES)
@@ -145,12 +145,12 @@ export function LiveCalculator() {
             </div>
 
             {/* Core Team Toggle */}
-            <div className="flex items-center justify-between p-4 rounded-xl bg-white/5 border border-white/10">
-              <div>
+            <div className="flex items-center justify-between gap-3 p-4 rounded-xl bg-white/5 border border-white/10">
+              <div className="min-w-0 flex-1">
                 <span className="text-sm font-bold text-white block">Thành viên nòng cốt (Core Team)</span>
                 <span className="text-xs text-slate-400">Áp dụng chế tài phạt nhân đôi (×2) nếu là điểm trừ</span>
               </div>
-              <label className="relative inline-flex items-center cursor-pointer">
+              <label className="relative inline-flex items-center cursor-pointer shrink-0">
                 <input
                   type="checkbox"
                   checked={isCore}
@@ -198,12 +198,12 @@ export function LiveCalculator() {
 
             {/* Supersedes logic toggle if T08 or C02 */}
             {selectedRule === 'T08' && (
-              <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/20 text-xs text-amber-300 flex items-center justify-between">
+              <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/20 text-xs text-amber-300 flex flex-wrap items-center justify-between gap-2">
                 <span>Thay thế cho vi phạm T07 đã ghi nhận trước đó?</span>
                 <select
                   value={supersedes}
                   onChange={(e) => setSupersedes(e.target.value)}
-                  className="bg-black/50 border border-amber-500/40 rounded px-2 py-1 text-xs"
+                  className="w-full sm:w-auto bg-black/50 border border-amber-500/40 rounded px-2.5 py-2 text-base sm:text-xs"
                 >
                   <option value="none">Không (Ghi mới)</option>
                   <option value="T07">Có, thay thế T07 (-2)</option>
@@ -211,12 +211,12 @@ export function LiveCalculator() {
               </div>
             )}
             {selectedRule === 'C02' && (
-              <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/20 text-xs text-amber-300 flex items-center justify-between">
+              <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/20 text-xs text-amber-300 flex flex-wrap items-center justify-between gap-2">
                 <span>Nâng cấp từ C01 đã cộng trên cùng một bài?</span>
                 <select
                   value={supersedes}
                   onChange={(e) => setSupersedes(e.target.value)}
-                  className="bg-black/50 border border-amber-500/40 rounded px-2 py-1 text-xs"
+                  className="w-full sm:w-auto bg-black/50 border border-amber-500/40 rounded px-2.5 py-2 text-base sm:text-xs"
                 >
                   <option value="none">Không (Bài độc lập)</option>
                   <option value="C01">Có, nâng cấp C01 (+1)</option>
@@ -226,7 +226,7 @@ export function LiveCalculator() {
           </div>
 
           {/* Results Display: 5 cols */}
-          <div className="lg:col-span-5 flex flex-col justify-between p-6 rounded-2xl bg-gradient-to-br from-[#0B1530] to-[#070D1E] border border-white/10 shadow-inner">
+          <div className="lg:col-span-5 flex flex-col justify-between p-4 sm:p-6 rounded-2xl bg-gradient-to-br from-[#0B1530] to-[#070D1E] border border-white/10 shadow-inner">
             <div>
               <span className="text-xs font-bold uppercase tracking-wider text-slate-400 block mb-4">
                 Kết quả tính toán thời gian thực

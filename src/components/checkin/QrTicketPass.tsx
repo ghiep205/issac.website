@@ -65,22 +65,22 @@ export function QrTicketPass({ event, member, onUnregister }: QrTicketPassProps)
   }
 
   return (
-    <div className="bg-gradient-to-b from-white to-blue-50/40 rounded-3xl border-2 border-blue-500/30 p-5 sm:p-6 shadow-md relative overflow-hidden space-y-4">
+    <div className="bg-gradient-to-b from-white to-blue-50/40 rounded-3xl border-2 border-blue-500/30 p-4 sm:p-6 shadow-md relative overflow-hidden space-y-4">
       {/* Decorative top badge */}
-      <div className="flex items-center justify-between pb-3.5 border-b border-blue-100/80">
-        <div className="flex items-center gap-2">
-          <span className="w-8 h-8 rounded-xl bg-blue-600 text-white flex items-center justify-center font-bold shadow-xs">
+      <div className="flex flex-wrap items-center justify-between gap-2.5 pb-3.5 border-b border-blue-100/80">
+        <div className="flex items-center gap-2 min-w-0">
+          <span className="w-8 h-8 rounded-xl bg-blue-600 text-white flex items-center justify-center font-bold shadow-xs shrink-0">
             <Ticket className="w-4 h-4" />
           </span>
-          <div>
+          <div className="min-w-0">
             <span className="text-[10px] font-black uppercase tracking-wider text-blue-700 block">
               VÉ THAM DỰ CHÍNH THỨC
             </span>
-            <span className="text-xs font-black text-slate-800">CLB Đại sứ sinh viên VNU-IS</span>
+            <span className="text-xs font-black text-slate-800 truncate block">CLB Đại sứ sinh viên VNU-IS</span>
           </div>
         </div>
-        <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-black border border-emerald-300">
-          <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
+        <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-black border border-emerald-300 whitespace-nowrap shrink-0">
+          <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
           <span>ĐÃ XÁC THỰC GIỮ CHỖ</span>
         </div>
       </div>
@@ -159,21 +159,21 @@ export function QrTicketPass({ event, member, onUnregister }: QrTicketPassProps)
 
       {/* Action buttons */}
       <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs">
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
           <button
             type="button"
             onClick={() => setIsFullScreen(true)}
-            className="px-3 py-1.5 rounded-xl font-bold bg-blue-600 text-white hover:bg-blue-700 transition flex items-center gap-1.5 shadow-xs cursor-pointer"
+            className="flex-1 sm:flex-initial px-3 py-2 sm:py-1.5 min-h-[40px] sm:min-h-0 rounded-xl font-bold bg-blue-600 text-white hover:bg-blue-700 transition flex items-center justify-center gap-1.5 shadow-xs cursor-pointer"
           >
-            <Maximize2 className="w-3.5 h-3.5" />
+            <Maximize2 className="w-3.5 h-3.5 shrink-0" />
             <span>Phóng to mã QR để quét</span>
           </button>
           <button
             type="button"
             onClick={handleDownloadTicket}
-            className="px-3 py-1.5 rounded-xl font-semibold bg-white text-slate-700 hover:bg-slate-100 border border-slate-200 transition flex items-center gap-1.5 cursor-pointer"
+            className="px-3 py-2 sm:py-1.5 min-h-[40px] sm:min-h-0 rounded-xl font-semibold bg-white text-slate-700 hover:bg-slate-100 border border-slate-200 transition flex items-center justify-center gap-1.5 cursor-pointer"
           >
-            <Download className="w-3.5 h-3.5 text-slate-500" />
+            <Download className="w-3.5 h-3.5 text-slate-500 shrink-0" />
             <span>Lưu ảnh vé</span>
           </button>
         </div>
@@ -182,7 +182,7 @@ export function QrTicketPass({ event, member, onUnregister }: QrTicketPassProps)
           <button
             type="button"
             onClick={onUnregister}
-            className="px-3 py-1.5 rounded-xl font-bold text-rose-700 hover:bg-rose-50 border border-rose-200 transition cursor-pointer"
+            className="w-full sm:w-auto px-3 py-2 sm:py-1.5 min-h-[40px] sm:min-h-0 rounded-xl font-bold text-rose-700 hover:bg-rose-50 border border-rose-200 transition cursor-pointer text-center"
           >
             Hủy đăng ký vé này
           </button>
@@ -191,17 +191,17 @@ export function QrTicketPass({ event, member, onUnregister }: QrTicketPassProps)
 
       {/* Fullscreen Modal for Bright Scanning */}
       {isFullScreen && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 animate-fadeIn">
-          <div className="bg-white rounded-3xl max-w-sm w-full p-6 text-center space-y-4 shadow-2xl relative">
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 animate-fadeIn">
+          <div className="bg-white rounded-3xl max-w-sm w-full max-h-[92dvh] overflow-y-auto overscroll-contain p-4 sm:p-6 text-center space-y-4 shadow-2xl relative">
             <button
               type="button"
               onClick={() => setIsFullScreen(false)}
-              className="absolute right-4 top-4 p-1.5 rounded-full bg-slate-100 text-slate-500 hover:text-slate-800"
+              className="absolute right-3.5 top-3.5 w-10 h-10 rounded-full bg-slate-100 text-slate-500 hover:text-slate-800 flex items-center justify-center cursor-pointer"
             >
               <X className="w-5 h-5" />
             </button>
 
-            <div>
+            <div className="pt-1 px-8">
               <span className="text-[11px] font-black uppercase tracking-wider text-blue-600 block">
                 MÃ VÉ ĐIỂM DANH ĐIỆN TỬ
               </span>
@@ -209,15 +209,15 @@ export function QrTicketPass({ event, member, onUnregister }: QrTicketPassProps)
               <p className="text-xs text-slate-500">MSSV: {member.student_id || member.member_code} - {member.department_name}</p>
             </div>
 
-            <div className="p-4 bg-slate-50 rounded-2xl border-2 border-blue-500/40 inline-block shadow-inner">
+            <div className="p-3 sm:p-4 bg-slate-50 rounded-2xl border-2 border-blue-500/40 inline-block shadow-inner">
               {qrDataUrl && (
                 <img
                   src={qrDataUrl}
                   alt="Mã QR Điểm Danh"
-                  className="w-56 h-56 mx-auto rounded-xl object-contain"
+                  className="w-44 h-44 sm:w-56 sm:h-56 mx-auto rounded-xl object-contain"
                 />
               )}
-              <span className="font-mono text-xs font-black text-slate-700 mt-2 block">
+              <span className="font-mono text-xs font-black text-slate-700 mt-2 block break-all">
                 {ticketToken}
               </span>
             </div>
@@ -230,7 +230,7 @@ export function QrTicketPass({ event, member, onUnregister }: QrTicketPassProps)
             <button
               type="button"
               onClick={() => setIsFullScreen(false)}
-              className="w-full py-2.5 rounded-xl bg-slate-900 text-white font-bold text-xs"
+              className="w-full py-2.5 min-h-[44px] rounded-xl bg-slate-900 text-white font-bold text-xs cursor-pointer"
             >
               Đóng cửa sổ
             </button>

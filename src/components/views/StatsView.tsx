@@ -301,12 +301,12 @@ export function StatsView({ onSelectMember }: StatsViewProps) {
 
       {/* 1. Header Bar chuẩn nhận diện dự án CLB iSSAC - Đồng bộ 100% với MembersView & HistoryView */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-1">
-        <div className="flex items-center gap-3.5 sm:gap-4.5">
-          <div>
-            <h1 className="text-2xl sm:text-[28px] font-extrabold text-[#061651] tracking-tight leading-tight">
+        <div className="flex items-center gap-3 sm:gap-4.5 min-w-0">
+          <div className="min-w-0 flex-1">
+            <h1 className="text-xl sm:text-[28px] font-extrabold text-[#061651] dark:text-white tracking-tight leading-tight">
               {language === 'vi' ? 'Bảng xếp hạng đóng góp iSSACer' : 'iSSACer Contribution Leaderboard'}
             </h1>
-            <p className="text-xs sm:text-[13px] text-[#64748B] mt-1 font-normal">
+            <p className="text-xs sm:text-[13px] text-[#64748B] dark:text-slate-400 mt-1 font-normal">
               {language === 'vi'
                 ? 'Bảng xếp hạng thi đua rèn luyện theo thời gian thực.'
                 : 'Real-time performance and extracurricular ranking.'}
@@ -345,14 +345,14 @@ export function StatsView({ onSelectMember }: StatsViewProps) {
         </div>
 
         {/* Sub Navigation Tabs dạng Segmented Control chuẩn dự án */}
-        <div className="inline-flex items-center gap-1 p-1 bg-slate-100 rounded-xl border border-slate-200/80 overflow-x-auto max-w-full flex-shrink-0 self-start md:self-center">
+        <div className="inline-flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl border border-slate-200/80 dark:border-slate-700 overflow-x-auto no-scrollbar max-w-full flex-shrink-0 self-start md:self-center">
           <button
             type="button"
             onClick={() => setActiveTab('leaderboard')}
-            className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${
+            className={`flex items-center gap-1.5 px-3 sm:px-3.5 py-2 sm:py-1.5 rounded-lg text-xs font-bold transition-all whitespace-nowrap shrink-0 cursor-pointer min-h-[38px] ${
               activeTab === 'leaderboard'
                 ? 'bg-[#0284C7] text-white shadow-xs'
-                : 'text-slate-600 hover:text-slate-900 hover:bg-white/70 font-medium'
+                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-white/70 dark:hover:bg-slate-700/70 font-medium'
             }`}
           >
             <Trophy className="w-3.5 h-3.5 flex-shrink-0" />
@@ -362,10 +362,10 @@ export function StatsView({ onSelectMember }: StatsViewProps) {
           <button
             type="button"
             onClick={() => setActiveTab('podium')}
-            className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${
+            className={`flex items-center gap-1.5 px-3 sm:px-3.5 py-2 sm:py-1.5 rounded-lg text-xs font-bold transition-all whitespace-nowrap shrink-0 cursor-pointer min-h-[38px] ${
               activeTab === 'podium'
                 ? 'bg-[#0284C7] text-white shadow-xs'
-                : 'text-slate-600 hover:text-slate-900 hover:bg-white/70 font-medium'
+                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-white/70 dark:hover:bg-slate-700/70 font-medium'
             }`}
           >
             <Crown className="w-3.5 h-3.5 flex-shrink-0" />
@@ -375,10 +375,10 @@ export function StatsView({ onSelectMember }: StatsViewProps) {
           <button
             type="button"
             onClick={() => setActiveTab('analytics')}
-            className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${
+            className={`flex items-center gap-1.5 px-3 sm:px-3.5 py-2 sm:py-1.5 rounded-lg text-xs font-bold transition-all whitespace-nowrap shrink-0 cursor-pointer min-h-[38px] ${
               activeTab === 'analytics'
                 ? 'bg-[#0284C7] text-white shadow-xs'
-                : 'text-slate-600 hover:text-slate-900 hover:bg-white/70 font-medium'
+                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-white/70 dark:hover:bg-slate-700/70 font-medium'
             }`}
           >
             <BarChart3 className="w-3.5 h-3.5 flex-shrink-0" />
@@ -388,10 +388,10 @@ export function StatsView({ onSelectMember }: StatsViewProps) {
       </div>
 
       {/* 2. THANH CÔNG CỤ TRA CỨU & THAO TÁC CHU KỲ (NỀN XANH PASTEL #F0F9FF KHÔNG VIỀN MỀM MẠI ĐỒNG BỘ DASHBOARD) */}
-      <div className="bg-[#F0F9FF] rounded-2xl p-3.5 sm:p-4 shadow-[0_2px_12px_rgba(2,132,199,0.06)]">
+      <div className="bg-[#F0F9FF] dark:bg-sky-950/35 rounded-2xl p-3.5 sm:p-4 shadow-[0_2px_12px_rgba(2,132,199,0.06)]">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
           {/* Vế trái: 3 Tab chọn phạm vi (Theo Tháng, Theo Quý, Cả Năm) dạng Segmented Control tông xanh pastel */}
-          <div className="inline-flex items-center p-1 bg-sky-100/60 rounded-xl border border-sky-200/60 self-start md:self-auto shadow-2xs max-w-full overflow-x-auto no-scrollbar">
+          <div className="inline-flex items-center p-1 bg-sky-100/60 dark:bg-sky-900/40 rounded-xl border border-sky-200/60 dark:border-sky-800/60 self-start md:self-auto shadow-2xs max-w-full overflow-x-auto no-scrollbar">
             {/* Nút: Theo Tháng */}
             <button
               type="button"
@@ -458,7 +458,7 @@ export function StatsView({ onSelectMember }: StatsViewProps) {
                   setSelectedPeriodId(newId)
                   setCurrentPage(1)
                 }}
-                className="w-full pl-3.5 pr-8 py-2 bg-white/95 hover:bg-white border border-sky-200/90 focus:border-sky-400 focus:ring-2 focus:ring-sky-300/30 rounded-xl text-xs font-bold text-[#061651] focus:outline-none transition shadow-2xs cursor-pointer appearance-none"
+                className="w-full pl-3.5 pr-8 py-2.5 sm:py-2 bg-white/95 dark:bg-slate-800/90 hover:bg-white dark:hover:bg-slate-800 border border-sky-200/90 dark:border-slate-700 focus:border-sky-400 focus:ring-2 focus:ring-sky-300/30 rounded-xl text-base sm:text-xs font-bold text-[#061651] dark:text-slate-100 focus:outline-none transition shadow-2xs cursor-pointer appearance-none min-h-[42px]"
               >
                 {availablePeriodsInScope.map((p) => (
                   <option key={p.id} value={p.id}>
@@ -519,22 +519,22 @@ export function StatsView({ onSelectMember }: StatsViewProps) {
 
       {/* 3. Top 3 Podium (Cập nhật động theo kỳ được chọn, nền trắng chuẩn giao diện) */}
       {(activeTab === 'podium' || activeTab === 'leaderboard') && top1 && top2 && top3 && (
-        <div className="bg-white rounded-2xl border border-slate-200/90 p-5 sm:p-6 shadow-2xs space-y-6">
+        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 p-4 sm:p-6 shadow-2xs space-y-6">
           <div className="text-center space-y-1">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-[#0284C7] block">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-[#0284C7] dark:text-sky-400 block">
               {language === 'vi' ? 'Vinh danh gương mặt xuất sắc dẫn đầu' : 'Honoring top leading members'}
             </span>
-            <h2 className="text-xl sm:text-2xl font-black text-[#061651] tracking-tight">
+            <h2 className="text-xl sm:text-2xl font-black text-[#061651] dark:text-white tracking-tight">
               {language === 'vi' ? 'Bục Vinh Danh Top 3' : 'Top 3 Podium'} - {currentPeriodObj.name}
             </h2>
-            <p className="text-xs text-[#64748B] font-normal">
+            <p className="text-xs text-[#64748B] dark:text-slate-400 font-normal">
               {language === 'vi'
                 ? '3 thành viên có thành tích rèn luyện và đóng góp phong trào thi đua cao nhất'
                 : 'Top 3 members with highest training achievements and contributions'}
             </p>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-5 sm:gap-6 items-end max-w-4xl mx-auto pt-3">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6 sm:gap-6 items-end max-w-4xl mx-auto pt-5 sm:pt-3">
             {/* Rank 2 (Hạng 2 - Trái) */}
             <div
               onClick={() => onSelectMember && onSelectMember(top2.member)}
@@ -678,10 +678,10 @@ export function StatsView({ onSelectMember }: StatsViewProps) {
 
       {/* 4. BẢNG XẾP HẠNG CHI TIẾT 48 THÀNH VIÊN: SUBTABS BAN + CHIPS TIÊU CHÍ ĐỒNG BỘ ẢNH 1 */}
       {activeTab === 'leaderboard' && (
-        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-[0_2px_12px_rgba(0,0,0,0.04)] p-4 sm:p-5 space-y-4">
+        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-[0_2px_12px_rgba(0,0,0,0.04)] p-4 sm:p-5 space-y-4">
           {/* Hàng 1: Subtabs theo Ban (Dạng Pill bo tròn mềm mại) + Chỉ số Hiển thị + Nút Xuất file CSV (Chuẩn 100% Ảnh 1) */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto max-w-full pb-1 sm:pb-0">
+            <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar max-w-full pb-1 sm:pb-0">
               {[
                 { id: 'all', label: language === 'vi' ? 'Tất cả ban' : 'All Departments', count: periodRankings.length },
                 { id: 'bcn', label: language === 'vi' ? 'Ban Chủ nhiệm' : 'Exec Board', count: bcnCount },
@@ -719,19 +719,19 @@ export function StatsView({ onSelectMember }: StatsViewProps) {
 
             {/* Quick Counter & Nút Xuất CSV */}
             <div className="flex items-center gap-3 self-end sm:self-auto shrink-0">
-              <div className="text-xs text-slate-500 font-medium whitespace-nowrap flex items-center gap-1 px-1">
+              <div className="text-xs text-slate-500 dark:text-slate-400 font-medium whitespace-nowrap flex items-center gap-1 px-1">
                 <span>{language === 'vi' ? 'Hiển thị:' : 'Showing:'}</span>
-                <strong className="text-[#061651] font-bold">{filtered.length}</strong>
+                <strong className="text-[#061651] dark:text-white font-bold">{filtered.length}</strong>
                 <span>/ {periodRankings.length} {language === 'vi' ? 'thành viên' : 'members'}</span>
               </div>
 
               <button
                 type="button"
                 onClick={handleExportCSV}
-                className="px-3.5 py-1.5 rounded-xl bg-white hover:bg-slate-50 text-[#061651] border border-slate-200/90 hover:border-slate-300 font-bold text-xs transition shadow-2xs hover:shadow-xs flex items-center gap-1.5 active:scale-95 cursor-pointer whitespace-nowrap shrink-0"
+                className="px-3.5 py-2 sm:py-1.5 rounded-xl bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-[#061651] dark:text-slate-100 border border-slate-200/90 dark:border-slate-700 hover:border-slate-300 font-bold text-xs transition shadow-2xs hover:shadow-xs flex items-center gap-1.5 active:scale-95 cursor-pointer whitespace-nowrap shrink-0 min-h-[38px]"
                 title="Xuất bảng xếp hạng ra file Excel CSV"
               >
-                <Download className="w-3.5 h-3.5 text-slate-500" />
+                <Download className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
                 <span>{language === 'vi' ? 'Xuất CSV' : 'Export CSV'}</span>
               </button>
             </div>
@@ -749,21 +749,21 @@ export function StatsView({ onSelectMember }: StatsViewProps) {
                   setSearchQuery(e.target.value)
                   setCurrentPage(1)
                 }}
-                className="w-full pl-9 pr-8 py-2 bg-white border border-slate-200 rounded-full text-xs font-medium text-slate-900 placeholder-slate-400 focus:outline-none focus:border-[#0284C7] focus:ring-1 focus:ring-[#0284C7]/20 transition shadow-2xs"
+                className="w-full pl-9 pr-9 py-2.5 sm:py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-full text-base sm:text-xs font-medium text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:border-[#0284C7] focus:ring-1 focus:ring-[#0284C7]/20 transition shadow-2xs min-h-[42px]"
               />
               {searchQuery && (
                 <button
                   type="button"
                   onClick={() => setSearchQuery('')}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 w-7 h-7 flex items-center justify-center text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
                 >
-                  <X className="w-3.5 h-3.5" />
+                  <X className="w-4 h-4" />
                 </button>
               )}
             </div>
 
             {/* Chip filter tiêu chí */}
-            <div className="flex items-center gap-1.5 overflow-x-auto pb-1 lg:pb-0 text-xs">
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1 lg:pb-0 text-xs">
               <span className="text-slate-500 font-bold text-[11px] whitespace-nowrap flex items-center gap-1 pr-1">
                 <Filter className="w-3.5 h-3.5 text-slate-400" />
                 <span>{language === 'vi' ? 'Tiêu chí:' : 'Criteria:'}</span>
@@ -806,9 +806,155 @@ export function StatsView({ onSelectMember }: StatsViewProps) {
             </div>
           </div>
 
-          {/* Hàng 3: Bảng xếp hạng chi tiết (Header màu xanh #0284C7 đồng bộ ảnh 1) */}
-          <div className="rounded-xl overflow-hidden border border-slate-200/90 shadow-2xs">
-            <div className="overflow-x-auto">
+          {/* Hàng 3: Mobile Card List (< md) + Bảng xếp hạng chi tiết Desktop (md+) */}
+          <div className="rounded-xl overflow-hidden border border-slate-200/90 dark:border-slate-800 shadow-2xs">
+            {/* Mobile View: Leaderboard Cards */}
+            <div className="md:hidden divide-y divide-slate-100 dark:divide-slate-800 bg-white dark:bg-slate-900">
+              {paginatedMembers.length === 0 ? (
+                <div className="py-12 text-center text-slate-400 px-4">
+                  <Search className="w-8 h-8 text-slate-300 dark:text-slate-600 mx-auto mb-2" />
+                  <p className="font-semibold text-xs sm:text-sm">
+                    {language === 'vi' ? 'Không tìm thấy thành viên phù hợp với bộ lọc' : 'No members found matching filter'}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSearchQuery('')
+                      setSelectedDept('all')
+                      setSelectedRating('all')
+                    }}
+                    className="text-xs text-[#0284C7] font-semibold hover:underline mt-2 inline-block cursor-pointer"
+                  >
+                    {language === 'vi' ? 'Xóa bộ lọc tìm kiếm' : 'Reset search filter'}
+                  </button>
+                </div>
+              ) : (
+                paginatedMembers.map((item) => {
+                  const m = item.member
+                  const overallRank = item.rankInPeriod
+                  const delta = item.deltaRank
+
+                  return (
+                    <div
+                      key={m.member_code}
+                      onClick={() => onSelectMember && onSelectMember(m)}
+                      className="p-3.5 hover:bg-sky-50/50 dark:hover:bg-sky-950/30 active:bg-sky-50 transition-colors cursor-pointer space-y-2.5"
+                    >
+                      <div className="flex items-start justify-between gap-2.5">
+                        <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                          {/* Rank Badge + Delta */}
+                          <div className="flex flex-col items-center gap-0.5 shrink-0">
+                            {overallRank === 1 ? (
+                              <span className="w-7 h-7 rounded-full bg-[#FFCD38] text-[#0F172A] font-black flex items-center justify-center text-xs shadow-2xs">
+                                1
+                              </span>
+                            ) : overallRank === 2 ? (
+                              <span className="w-7 h-7 rounded-full bg-slate-200 text-slate-800 font-black flex items-center justify-center text-xs shadow-2xs">
+                                2
+                              </span>
+                            ) : overallRank === 3 ? (
+                              <span className="w-7 h-7 rounded-full bg-amber-200 text-amber-900 font-black flex items-center justify-center text-xs shadow-2xs">
+                                3
+                              </span>
+                            ) : overallRank <= 10 ? (
+                              <span className="w-7 h-7 rounded-full bg-sky-50 text-[#0284C7] font-bold flex items-center justify-center text-xs border border-sky-200">
+                                {overallRank}
+                              </span>
+                            ) : (
+                              <span className="w-7 h-7 rounded-full bg-slate-100 dark:bg-slate-800 font-mono font-bold text-slate-500 dark:text-slate-400 flex items-center justify-center text-[11px]">
+                                #{overallRank}
+                              </span>
+                            )}
+                            {delta > 0 ? (
+                              <span className="text-[10px] font-bold text-emerald-600 flex items-center leading-none">
+                                <ArrowUpRight className="w-2.5 h-2.5" />
+                                <span>{delta}</span>
+                              </span>
+                            ) : delta < 0 ? (
+                              <span className="text-[10px] font-bold text-rose-500 flex items-center leading-none">
+                                <ArrowDownRight className="w-2.5 h-2.5" />
+                                <span>{Math.abs(delta)}</span>
+                              </span>
+                            ) : null}
+                          </div>
+
+                          {/* Avatar */}
+                          {getMemberAvatarUrl(m) ? (
+                            <img
+                              src={getMemberAvatarUrl(m)!}
+                              alt={m.full_name}
+                              className="w-10 h-10 rounded-full object-cover border border-slate-200 dark:border-slate-700 shrink-0"
+                            />
+                          ) : (
+                            <div className="w-10 h-10 rounded-full bg-sky-50 dark:bg-sky-900/50 text-[#0284C7] dark:text-sky-300 font-bold flex items-center justify-center text-xs shrink-0 border border-sky-200 dark:border-sky-800">
+                              {m.full_name.charAt(0)}
+                            </div>
+                          )}
+
+                          {/* Name, Core, ID */}
+                          <div className="min-w-0 flex-1">
+                            <div className="font-bold text-[#061651] dark:text-white text-sm flex items-center gap-1.5 flex-wrap">
+                              <span className="truncate">{m.full_name}</span>
+                              {m.is_core && (
+                                <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 text-[9px] font-bold border border-amber-200/80 shrink-0">
+                                  CORE
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                              {m.student_id ? `${m.student_id} • ` : ''}
+                              {m.class_name || m.member_code}
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Final Score */}
+                        <div className="text-right shrink-0 pl-1">
+                          <span className="text-base font-black text-[#061651] dark:text-white block leading-tight">
+                            {item.finalScore}đ
+                          </span>
+                          <div className="w-14 h-1.5 bg-slate-100 dark:bg-slate-800 rounded-full mt-1 overflow-hidden ml-auto">
+                            <div
+                              className="h-full bg-[#0284C7] rounded-full"
+                              style={{ width: `${Math.min(100, item.finalScore)}%` }}
+                            />
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Badges & Details Row */}
+                      <div className="flex items-center justify-between gap-2 flex-wrap pt-0.5">
+                        <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+                          <span className={`px-2 py-0.5 rounded-md text-[11px] font-semibold ${getDeptBadgeStyle(m.department_slug)}`}>
+                            {m.department_name}
+                          </span>
+                          <span className="font-mono text-[11px] font-bold text-slate-500 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded-md border border-slate-200/60 dark:border-slate-700">
+                            {item.baseScore}đ
+                          </span>
+                          <span
+                            className={`px-2 py-0.5 rounded-md text-[11px] font-bold font-mono ${
+                              item.earnedDelta > 0
+                                ? 'bg-[#ECFDF5] text-[#059669] border border-[#A7F3D0]'
+                                : item.earnedDelta < 0
+                                ? 'bg-[#FEF2F2] text-[#DC2626] border border-[#FECACA]'
+                                : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700'
+                            }`}
+                          >
+                            {item.earnedDelta > 0 ? `+${item.earnedDelta}đ` : `${item.earnedDelta}đ`}
+                          </span>
+                        </div>
+                        <div className="shrink-0">
+                          {getRatingBadge(item.finalScore)}
+                        </div>
+                      </div>
+                    </div>
+                  )
+                })
+              )}
+            </div>
+
+            {/* Desktop View: Full Leaderboard Table */}
+            <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-left text-xs sm:text-sm text-slate-700 border-collapse">
                 <thead className="bg-[#0284C7] text-xs font-bold text-white uppercase tracking-wider select-none shadow-xs">
                   <tr className="divide-x divide-white/15">
@@ -1034,7 +1180,7 @@ export function StatsView({ onSelectMember }: StatsViewProps) {
 
             {/* Pagination Controls */}
             {totalPages > 1 && (
-              <div className="p-3.5 sm:p-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+              <div className="p-3.5 sm:p-4 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400 bg-white dark:bg-slate-900">
                 <span>
                   {language === 'vi' ? 'Hiển thị' : 'Showing'} {(currentPage - 1) * pageSize + 1} -{' '}
                   {Math.min(currentPage * pageSize, filtered.length)} {language === 'vi' ? 'trên tổng số' : 'of'}{' '}
@@ -1046,12 +1192,12 @@ export function StatsView({ onSelectMember }: StatsViewProps) {
                     type="button"
                     disabled={currentPage === 1}
                     onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                    className="p-1.5 rounded-lg border border-slate-200 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-50 cursor-pointer"
+                    className="w-10 h-10 sm:w-auto sm:h-auto sm:p-1.5 rounded-xl sm:rounded-lg border border-slate-200 dark:border-slate-700 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer flex items-center justify-center"
                   >
                     <ChevronLeft className="w-4 h-4" />
                   </button>
 
-                  <span className="px-3 font-bold text-[#061651]">
+                  <span className="px-3 font-bold text-[#061651] dark:text-white">
                     {language === 'vi' ? 'Trang' : 'Page'} {currentPage} / {totalPages}
                   </span>
 
@@ -1059,7 +1205,7 @@ export function StatsView({ onSelectMember }: StatsViewProps) {
                     type="button"
                     disabled={currentPage === totalPages}
                     onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-                    className="p-1.5 rounded-lg border border-slate-200 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-50 cursor-pointer"
+                    className="w-10 h-10 sm:w-auto sm:h-auto sm:p-1.5 rounded-xl sm:rounded-lg border border-slate-200 dark:border-slate-700 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer flex items-center justify-center"
                   >
                     <ChevronRight className="w-4 h-4" />
                   </button>

@@ -177,12 +177,13 @@ export default function AppHome() {
   }
 
   return (
-    <div className="h-screen flex flex-col bg-[#E7ECF1] dark:bg-[#0B1120] overflow-hidden transition-colors duration-200">
+    <div className="h-dvh flex flex-col bg-[#E7ECF1] dark:bg-[#0B1120] overflow-hidden transition-colors duration-200">
       {/* Top Header - Full Width spanning the top 100% */}
       <Header
         searchTerm={globalSearch}
         onSearchChange={setGlobalSearch}
         pendingCount={pendingCount}
+        onOpenSidebar={() => setIsSidebarOpen((prev) => !prev)}
         onHomeClick={() => handleSelectTab('dashboard')}
         onNotificationClick={() => {
           if (isBCN || isHR) {
@@ -202,8 +203,8 @@ export default function AppHome() {
           onToggle={() => setIsSidebarOpen(!isSidebarOpen)}
         />
 
-        {/* Main Content Area - Căn đều hai bên đồng bộ với Header 100% */}
-        <main className="flex-1 py-4 sm:py-8 pl-14 pr-3 sm:px-6 md:px-10 lg:px-16 xl:px-20 w-full min-w-0 overflow-x-hidden">
+        {/* Main Content Area - Cân tâm hai bên trên mọi màn hình */}
+        <main className="flex-1 py-4 sm:py-8 px-3 sm:px-6 md:px-10 lg:px-16 xl:px-20 pb-[max(1.25rem,env(safe-area-inset-bottom))] w-full min-w-0 overflow-x-hidden">
           {(cloudSyncError || authSyncError) && (
             <div className="mb-4 px-3.5 py-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800/70 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-800 dark:text-amber-200 shadow-2xs">
               <div className="flex items-center gap-2 min-w-0">
@@ -216,7 +217,7 @@ export default function AppHome() {
                 type="button"
                 onClick={() => void refreshCloudSync()}
                 disabled={isCloudSyncing}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 disabled:opacity-60 text-white font-bold transition-colors cursor-pointer shrink-0"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2.5 min-h-[40px] rounded-lg bg-amber-600 hover:bg-amber-700 disabled:opacity-60 text-white font-bold transition-colors cursor-pointer shrink-0"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${isCloudSyncing ? 'animate-spin' : ''}`} />
                 <span>{isCloudSyncing ? 'Đang đồng bộ...' : 'Thử đồng bộ lại'}</span>

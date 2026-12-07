@@ -497,99 +497,99 @@ export function HistoryView() {
         </div>
       </div>
 
-      {/* 2. Bốn Thẻ Chỉ Số KPI Sổ Điểm Chuẩn Style Ảnh 2 (Pastel Nhạt, Bo góc rounded-xl, Đổ bóng nổi rõ khối box) */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+      {/* 2. Bốn Thẻ Chỉ Số KPI Sổ Điểm */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4">
         {/* Card 1: Tổng số bản ghi (Sky Pastel #F0F9FF) */}
         <div
           onClick={() => setActiveTab('all')}
-          className={`p-3.5 sm:p-4 rounded-xl bg-[#F0F9FF] flex items-center justify-between cursor-pointer transition-all duration-200 shadow-[0_2px_8px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.04)] hover:shadow-[0_4px_14px_rgba(0,0,0,0.1)] hover:-translate-y-0.5 ${
+          className={`h-full p-3 sm:p-4 rounded-xl bg-[#F0F9FF] dark:bg-sky-950/35 flex items-center justify-between gap-2 cursor-pointer transition-all duration-200 shadow-[0_2px_8px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.04)] hover:shadow-[0_4px_14px_rgba(0,0,0,0.1)] sm:hover:-translate-y-0.5 ${
             activeTab === 'all' ? 'ring-2 ring-[#0284C7]' : ''
           }`}
         >
-          <div className="space-y-0.5">
-            <span className="text-xs sm:text-[13px] font-medium text-slate-600 block">
+          <div className="space-y-0.5 min-w-0 flex-1 pr-1">
+            <span className="text-[11px] sm:text-[13px] font-medium text-slate-600 dark:text-slate-300 block leading-snug">
               {t('history.kpi_total')}
             </span>
-            <span className="text-2xl sm:text-[28px] font-black text-[#0284C7] block tracking-tight leading-none py-0.5">
+            <span className="text-xl sm:text-[28px] font-black text-[#0284C7] dark:text-sky-400 block tracking-tight leading-none py-0.5">
               {combinedHistory.length}
             </span>
-            <span className="text-[11.5px] font-semibold text-[#0284C7] block hover:underline">
+            <span className="text-[11px] sm:text-[11.5px] font-semibold text-[#0284C7] dark:text-sky-400 block hover:underline truncate">
               {t('history.kpi_total_desc')}
             </span>
           </div>
-          <div className="w-8.5 h-8.5 sm:w-9 sm:h-9 rounded-full border border-sky-300/70 bg-white/60 flex items-center justify-center text-[#0284C7] shrink-0">
-            <Layers className="w-4.5 h-4.5 stroke-[1.75]" />
+          <div className="w-7.5 h-7.5 sm:w-9 sm:h-9 rounded-full border border-sky-300/70 bg-white/60 dark:bg-slate-800/80 flex items-center justify-center text-[#0284C7] shrink-0">
+            <Layers className="w-4 h-4 sm:w-4.5 sm:h-4.5 stroke-[1.75]" />
           </div>
         </div>
 
         {/* Card 2: Lượt cộng điểm (Emerald Pastel #F0FDF4) */}
         <div
           onClick={() => setActiveTab('add')}
-          className={`p-3.5 sm:p-4 rounded-xl bg-[#F0FDF4] flex items-center justify-between cursor-pointer transition-all duration-200 shadow-[0_2px_8px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.04)] hover:shadow-[0_4px_14px_rgba(0,0,0,0.1)] hover:-translate-y-0.5 ${
+          className={`h-full p-3 sm:p-4 rounded-xl bg-[#F0FDF4] dark:bg-emerald-950/35 flex items-center justify-between gap-2 cursor-pointer transition-all duration-200 shadow-[0_2px_8px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.04)] hover:shadow-[0_4px_14px_rgba(0,0,0,0.1)] sm:hover:-translate-y-0.5 ${
             activeTab === 'add' ? 'ring-2 ring-[#16A34A]' : ''
           }`}
         >
-          <div className="space-y-0.5">
-            <span className="text-xs sm:text-[13px] font-medium text-slate-600 block">
+          <div className="space-y-0.5 min-w-0 flex-1 pr-1">
+            <span className="text-[11px] sm:text-[13px] font-medium text-slate-600 dark:text-slate-300 block leading-snug">
               {t('history.kpi_bonus')}
             </span>
-            <span className="text-2xl sm:text-[28px] font-black text-[#16A34A] block tracking-tight leading-none py-0.5">
+            <span className="text-xl sm:text-[28px] font-black text-[#16A34A] dark:text-emerald-400 block tracking-tight leading-none py-0.5">
               {countAdd}
             </span>
-            <span className="text-[11.5px] font-semibold text-[#16A34A] block hover:underline">
+            <span className="text-[11px] sm:text-[11.5px] font-semibold text-[#16A34A] dark:text-emerald-400 block hover:underline truncate">
               {t('history.kpi_bonus_desc')}
             </span>
           </div>
-          <div className="w-8.5 h-8.5 sm:w-9 sm:h-9 rounded-full border border-emerald-300/70 bg-white/60 flex items-center justify-center text-[#16A34A] shrink-0">
-            <TrendingUp className="w-4.5 h-4.5 stroke-[1.75]" />
+          <div className="w-7.5 h-7.5 sm:w-9 sm:h-9 rounded-full border border-emerald-300/70 bg-white/60 dark:bg-slate-800/80 flex items-center justify-center text-[#16A34A] shrink-0">
+            <TrendingUp className="w-4 h-4 sm:w-4.5 sm:h-4.5 stroke-[1.75]" />
           </div>
         </div>
 
         {/* Card 3: Lượt trừ điểm (Amber Pastel #FFFBEB) */}
         <div
           onClick={() => setActiveTab('deduct')}
-          className={`p-3.5 sm:p-4 rounded-xl bg-[#FFFBEB] flex items-center justify-between cursor-pointer transition-all duration-200 shadow-[0_2px_8px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.04)] hover:shadow-[0_4px_14px_rgba(0,0,0,0.1)] hover:-translate-y-0.5 ${
+          className={`h-full p-3 sm:p-4 rounded-xl bg-[#FFFBEB] dark:bg-amber-950/35 flex items-center justify-between gap-2 cursor-pointer transition-all duration-200 shadow-[0_2px_8px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.04)] hover:shadow-[0_4px_14px_rgba(0,0,0,0.1)] sm:hover:-translate-y-0.5 ${
             activeTab === 'deduct' ? 'ring-2 ring-[#D97706]' : ''
           }`}
         >
-          <div className="space-y-0.5">
-            <span className="text-xs sm:text-[13px] font-medium text-slate-600 block">
+          <div className="space-y-0.5 min-w-0 flex-1 pr-1">
+            <span className="text-[11px] sm:text-[13px] font-medium text-slate-600 dark:text-slate-300 block leading-snug">
               {t('history.kpi_penalty')}
             </span>
-            <span className="text-2xl sm:text-[28px] font-black text-[#D97706] block tracking-tight leading-none py-0.5">
+            <span className="text-xl sm:text-[28px] font-black text-[#D97706] dark:text-amber-400 block tracking-tight leading-none py-0.5">
               {countDeduct}
             </span>
-            <span className="text-[11.5px] font-semibold text-[#D97706] block hover:underline">
+            <span className="text-[11px] sm:text-[11.5px] font-semibold text-[#D97706] dark:text-amber-400 block hover:underline truncate">
               {t('history.kpi_penalty_desc')}
             </span>
           </div>
-          <div className="w-8.5 h-8.5 sm:w-9 sm:h-9 rounded-full border border-amber-300/70 bg-white/60 flex items-center justify-center text-[#D97706] shrink-0">
-            <TrendingDown className="w-4.5 h-4.5 stroke-[1.75]" />
+          <div className="w-7.5 h-7.5 sm:w-9 sm:h-9 rounded-full border border-amber-300/70 bg-white/60 dark:bg-slate-800/80 flex items-center justify-center text-[#D97706] shrink-0">
+            <TrendingDown className="w-4 h-4 sm:w-4.5 sm:h-4.5 stroke-[1.75]" />
           </div>
         </div>
 
         {/* Card 4: Khiếu nại Q06 (Purple Pastel #FAF5FF) */}
         <div
           onClick={() => setActiveTab('disputes')}
-          className={`p-3.5 sm:p-4 rounded-xl bg-[#FAF5FF] flex items-center justify-between cursor-pointer transition-all duration-200 shadow-[0_2px_8px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.04)] hover:shadow-[0_4px_14px_rgba(0,0,0,0.1)] hover:-translate-y-0.5 ${
+          className={`h-full p-3 sm:p-4 rounded-xl bg-[#FAF5FF] dark:bg-purple-950/35 flex items-center justify-between gap-2 cursor-pointer transition-all duration-200 shadow-[0_2px_8px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.04)] hover:shadow-[0_4px_14px_rgba(0,0,0,0.1)] sm:hover:-translate-y-0.5 ${
             activeTab === 'disputes' ? 'ring-2 ring-[#9333EA]' : ''
           }`}
         >
-          <div className="space-y-0.5">
-            <span className="text-xs sm:text-[13px] font-medium text-slate-600 block">
+          <div className="space-y-0.5 min-w-0 flex-1 pr-1">
+            <span className="text-[11px] sm:text-[13px] font-medium text-slate-600 dark:text-slate-300 block leading-snug">
               {t('history.kpi_disputes')}
             </span>
-            <span className="text-2xl sm:text-[28px] font-black text-[#9333EA] block tracking-tight leading-none py-0.5">
+            <span className="text-xl sm:text-[28px] font-black text-[#9333EA] dark:text-purple-400 block tracking-tight leading-none py-0.5">
               {disputes.length}
             </span>
-            <span className="text-[11.5px] font-semibold text-[#9333EA] block hover:underline">
+            <span className="text-[11px] sm:text-[11.5px] font-semibold text-[#9333EA] dark:text-purple-400 block hover:underline truncate">
               {pendingDisputesCount > 0
                 ? (language === 'vi' ? `${pendingDisputesCount} đơn cần xử lý` : `${pendingDisputesCount} pending review`)
                 : t('history.kpi_disputes_desc')}
             </span>
           </div>
-          <div className="w-8.5 h-8.5 sm:w-9 sm:h-9 rounded-full border border-purple-300/70 bg-white/60 flex items-center justify-center text-[#9333EA] shrink-0">
-            <MessageSquare className="w-4.5 h-4.5 stroke-[1.75]" />
+          <div className="w-7.5 h-7.5 sm:w-9 sm:h-9 rounded-full border border-purple-300/70 bg-white/60 dark:bg-slate-800/80 flex items-center justify-center text-[#9333EA] shrink-0">
+            <MessageSquare className="w-4 h-4 sm:w-4.5 sm:h-4.5 stroke-[1.75]" />
           </div>
         </div>
       </div>
@@ -793,13 +793,13 @@ export function HistoryView() {
           </div>
 
           {/* Period & Month Controls */}
-          <div className="flex items-center gap-2.5 shrink-0 flex-wrap lg:flex-nowrap">
+          <div className="flex items-center gap-2 sm:gap-2.5 shrink-0 flex-wrap lg:flex-nowrap max-w-full">
             {/* Semester selector */}
-            <div className="relative shrink-0">
+            <div className="relative max-w-full">
               <select
                 value={selectedSemester}
                 onChange={(e) => setSelectedSemester(e.target.value)}
-                className="appearance-none pl-3.5 pr-8 py-1.5 bg-white hover:bg-slate-50/80 border border-slate-200 rounded-xl text-xs font-bold text-[#061651] focus:outline-none focus:border-[#0284C7] focus:ring-1 focus:ring-[#0284C7]/20 transition shadow-2xs cursor-pointer whitespace-nowrap"
+                className="appearance-none max-w-full pl-3 pr-7 py-2 sm:py-1.5 bg-white dark:bg-slate-800 hover:bg-slate-50/80 border border-slate-200 dark:border-slate-700 rounded-xl text-base sm:text-xs font-bold text-[#061651] dark:text-slate-100 focus:outline-none focus:border-[#0284C7] focus:ring-1 focus:ring-[#0284C7]/20 transition shadow-2xs cursor-pointer"
               >
                 <option value="ky1_2026_2027">
                   {language === 'vi' ? 'Kỳ 1 năm học 2026 - 2027' : 'Semester 1 AY 2026 - 2027'}
@@ -814,12 +814,12 @@ export function HistoryView() {
               <ChevronDown className="w-3.5 h-3.5 text-slate-500 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             </div>
 
-            {/* Month selector using periods - Clean name without redundant text */}
-            <div className="relative shrink-0">
+            {/* Month selector using periods */}
+            <div className="relative max-w-full">
               <select
                 value={selectedPeriodId}
                 onChange={(e) => setSelectedPeriodId(e.target.value)}
-                className="appearance-none pl-3.5 pr-8 py-1.5 bg-white hover:bg-slate-50/80 border border-slate-200 rounded-xl text-xs font-bold text-[#061651] focus:outline-none focus:border-[#0284C7] focus:ring-1 focus:ring-[#0284C7]/20 transition shadow-2xs cursor-pointer whitespace-nowrap"
+                className="appearance-none max-w-full pl-3 pr-7 py-2 sm:py-1.5 bg-white dark:bg-slate-800 hover:bg-slate-50/80 border border-slate-200 dark:border-slate-700 rounded-xl text-base sm:text-xs font-bold text-[#061651] dark:text-slate-100 focus:outline-none focus:border-[#0284C7] focus:ring-1 focus:ring-[#0284C7]/20 transition shadow-2xs cursor-pointer"
               >
                 <option value="ALL">
                   {language === 'vi' ? 'Tất cả chu kỳ' : 'All Periods'}
@@ -864,7 +864,7 @@ export function HistoryView() {
                   setSearchQuery(e.target.value)
                   setCurrentPage(1)
                 }}
-                className="w-full pl-9.5 pr-8 py-2 bg-white border border-slate-200 rounded-full text-xs font-medium text-slate-900 placeholder-slate-400 focus:outline-none focus:border-[#0284C7] focus:ring-1 focus:ring-[#0284C7]/20 transition shadow-2xs"
+                className="w-full pl-9.5 pr-8 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-full text-base sm:text-xs font-medium text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:border-[#0284C7] focus:ring-1 focus:ring-[#0284C7]/20 transition shadow-2xs"
               />
               {searchQuery && (
                 <button
@@ -878,8 +878,8 @@ export function HistoryView() {
             </div>
 
             {/* Chip filter theo Ban & Dropdown Số bản ghi/trang */}
-            <div className="flex items-center gap-2 overflow-x-auto pb-1 lg:pb-0 text-xs flex-wrap lg:flex-nowrap">
-              <div className="flex items-center gap-1.5">
+            <div className="flex flex-col sm:flex-row sm:items-center gap-2 text-xs min-w-0 max-w-full">
+              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar max-w-full pb-1 sm:pb-0">
                 <span className="text-slate-500 font-bold text-[11px] whitespace-nowrap flex items-center gap-1 pr-1">
                   <Filter className="w-3.5 h-3.5 text-slate-400" />
                   <span>{language === 'vi' ? 'Tiêu chí:' : 'Criteria:'}</span>
@@ -913,14 +913,14 @@ export function HistoryView() {
               </div>
 
               {/* Page size dropdown */}
-              <div className="relative shrink-0 ml-1">
+              <div className="relative shrink-0 self-start sm:self-auto">
                 <select
                   value={pageSize}
                   onChange={(e) => {
                     setPageSize(Number(e.target.value))
                     setCurrentPage(1)
                   }}
-                  className="appearance-none pl-3 pr-7 py-1.5 bg-white hover:bg-slate-50 border border-slate-200 rounded-lg text-xs font-bold text-[#061651] focus:outline-none focus:border-[#0284C7] transition shadow-2xs cursor-pointer whitespace-nowrap"
+                  className="appearance-none pl-3 pr-7 py-2 sm:py-1.5 bg-white dark:bg-slate-800 hover:bg-slate-50 border border-slate-200 dark:border-slate-700 rounded-lg text-base sm:text-xs font-bold text-[#061651] dark:text-slate-100 focus:outline-none focus:border-[#0284C7] transition shadow-2xs cursor-pointer whitespace-nowrap"
                 >
                   <option value={10}>10 {t('history.records_per_page')}</option>
                   <option value={15}>15 {t('history.records_per_page')}</option>
@@ -953,7 +953,7 @@ export function HistoryView() {
                   </p>
                 </div>
               </div>
-              <p className="text-xs text-purple-900/85 leading-relaxed pl-10.5">
+              <p className="text-xs text-purple-900/85 dark:text-purple-200 leading-relaxed pl-0 sm:pl-10.5">
                 Thành viên có quyền khiếu nại điểm trong vòng 7 ngày kể từ khi có biến động điểm. Ban Nhân sự thẩm định sơ bộ hoặc Ban Chủ nhiệm có toàn quyền trực tiếp kiểm tra và ra phán quyết cuối cùng (Hoàn trả điểm hoặc Bác khiếu nại).
               </p>
             </div>
@@ -1006,12 +1006,12 @@ export function HistoryView() {
               disputes.map((disp) => (
                 <div
                   key={disp.id}
-                  className="bg-white rounded-2xl p-5 border border-slate-200/90 space-y-4 shadow-2xs hover:border-slate-300 transition-all"
+                  className="bg-white dark:bg-slate-900 rounded-2xl p-4 sm:p-5 border border-slate-200/90 dark:border-slate-800 space-y-4 shadow-2xs hover:border-slate-300 transition-all"
                 >
-                <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 pb-3 border-b border-slate-100">
+                <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
                   <div>
                     <div className="flex items-center gap-2 flex-wrap">
-                      <span className="font-bold text-sm text-slate-900 whitespace-nowrap">{disp.memberName}</span>
+                      <span className="font-bold text-sm text-slate-900 dark:text-white">{disp.memberName}</span>
                       <span className="text-xs text-slate-500 font-medium">({disp.memberDept})</span>
                       <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-rose-50 text-rose-700 border border-rose-200/80 shadow-2xs">
                         {disp.criterionCode} ({disp.pointsContested}đ)
@@ -1138,7 +1138,7 @@ export function HistoryView() {
                       Quyền Ban Chủ nhiệm: Trực tiếp kiểm tra &amp; ra quyết định
                     </span>
 
-                    <div className="flex items-center gap-2 self-end sm:self-auto">
+                    <div className="flex items-center flex-wrap gap-2 w-full sm:w-auto justify-end sm:self-auto">
                       <button
                         type="button"
                         onClick={() => openBcnVerdictModal(disp, false)}
@@ -1241,12 +1241,12 @@ export function HistoryView() {
                       <span className="leading-snug">{item.title}</span>
                     </div>
 
-                    <div className="flex items-center justify-between text-[11px] text-slate-500 pt-0.5">
-                      <span>
-                        {t('history.th_scorer')}: <strong className="text-slate-700">{item.scorer}</strong>
+                    <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500 pt-0.5">
+                      <span className="min-w-0 truncate">
+                        {t('history.th_scorer')}: <strong className="text-slate-700 dark:text-slate-200">{item.scorer}</strong>
                       </span>
                       <span
-                        className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                        className={`px-2 py-0.5 rounded text-[10px] font-bold shrink-0 ${
                           item.points > 0 ? 'text-[#16A34A]' : item.points < 0 ? 'text-rose-700' : 'text-slate-600'
                         }`}
                       >
@@ -1459,32 +1459,33 @@ export function HistoryView() {
                 )}
               </tbody>
             </table>
+            </div>
           </div>
 
-          {/* Pagination footer chuẩn hóa đầy đủ */}
-          <div className="bg-slate-50/80 px-5 py-3.5 border-t border-slate-200/80 flex flex-col sm:flex-row items-center justify-between gap-3">
-            <span className="text-xs font-medium text-slate-500">
+          {/* Pagination footer hiển thị cho cả Mobile (< lg) và Desktop (>= lg) */}
+          <div className="bg-slate-50/80 dark:bg-slate-900/90 px-4 sm:px-5 py-3.5 rounded-2xl border border-slate-200/80 dark:border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-3 shadow-2xs">
+            <span className="text-xs font-medium text-slate-500 text-center sm:text-left">
               {language === 'vi' ? (
                 <>
-                  Hiển thị <span className="font-bold text-[#061651]">{filteredHistory.length > 0 ? (currentPage - 1) * (pageSize || filteredHistory.length) + 1 : 0}</span> - <span className="font-bold text-[#061651]">{pageSize ? Math.min(currentPage * pageSize, filteredHistory.length) : filteredHistory.length}</span> trên tổng số <span className="font-bold text-[#061651]">{filteredHistory.length}</span> bản ghi
+                  Hiển thị <span className="font-bold text-[#061651] dark:text-white">{filteredHistory.length > 0 ? (currentPage - 1) * (pageSize || filteredHistory.length) + 1 : 0}</span> - <span className="font-bold text-[#061651] dark:text-white">{pageSize ? Math.min(currentPage * pageSize, filteredHistory.length) : filteredHistory.length}</span> trên tổng số <span className="font-bold text-[#061651] dark:text-white">{filteredHistory.length}</span> bản ghi
                 </>
               ) : (
                 <>
-                  Showing <span className="font-bold text-[#061651]">{filteredHistory.length > 0 ? (currentPage - 1) * (pageSize || filteredHistory.length) + 1 : 0}</span> - <span className="font-bold text-[#061651]">{pageSize ? Math.min(currentPage * pageSize, filteredHistory.length) : filteredHistory.length}</span> of <span className="font-bold text-[#061651]">{filteredHistory.length}</span> records
+                  Showing <span className="font-bold text-[#061651] dark:text-white">{filteredHistory.length > 0 ? (currentPage - 1) * (pageSize || filteredHistory.length) + 1 : 0}</span> - <span className="font-bold text-[#061651] dark:text-white">{pageSize ? Math.min(currentPage * pageSize, filteredHistory.length) : filteredHistory.length}</span> of <span className="font-bold text-[#061651] dark:text-white">{filteredHistory.length}</span> records
                 </>
               )}
             </span>
 
             {totalPages > 1 && (
-              <div className="flex items-center gap-1">
+              <div className="flex items-center flex-wrap justify-center gap-1">
                 <button
                   type="button"
                   disabled={currentPage === 1}
                   onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                  className={`p-1.5 rounded-lg border border-slate-200/90 transition shadow-2xs ${
+                  className={`w-9 h-9 sm:w-8 sm:h-8 flex items-center justify-center rounded-lg border border-slate-200/90 dark:border-slate-700 transition shadow-2xs ${
                     currentPage === 1
-                      ? 'text-slate-300 bg-slate-50 cursor-not-allowed'
-                      : 'text-slate-600 bg-white hover:bg-slate-50 hover:text-slate-900 cursor-pointer'
+                      ? 'text-slate-300 bg-slate-50 dark:bg-slate-800 cursor-not-allowed'
+                      : 'text-slate-600 dark:text-slate-200 bg-white dark:bg-slate-800 hover:bg-slate-50 hover:text-slate-900 cursor-pointer'
                   }`}
                   title={language === 'vi' ? 'Trang trước' : 'Previous page'}
                 >
@@ -1502,10 +1503,10 @@ export function HistoryView() {
                         key={page}
                         type="button"
                         onClick={() => setCurrentPage(page)}
-                        className={`w-7 h-7 rounded-lg text-xs font-bold transition shadow-2xs cursor-pointer ${
+                        className={`w-9 h-9 sm:w-8 sm:h-8 rounded-lg text-xs font-bold transition shadow-2xs cursor-pointer ${
                           currentPage === page
                             ? 'bg-[#0284C7] text-white shadow-xs'
-                            : 'bg-white text-slate-700 hover:bg-slate-50 border border-slate-200/90'
+                            : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 border border-slate-200/90 dark:border-slate-700'
                         }`}
                       >
                         {page}
@@ -1525,10 +1526,10 @@ export function HistoryView() {
                   type="button"
                   disabled={currentPage === totalPages}
                   onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-                  className={`p-1.5 rounded-lg border border-slate-200/90 transition shadow-2xs ${
+                  className={`w-9 h-9 sm:w-8 sm:h-8 flex items-center justify-center rounded-lg border border-slate-200/90 dark:border-slate-700 transition shadow-2xs ${
                     currentPage === totalPages
-                      ? 'text-slate-300 bg-slate-50 cursor-not-allowed'
-                      : 'text-slate-600 bg-white hover:bg-slate-50 hover:text-slate-900 cursor-pointer'
+                      ? 'text-slate-300 bg-slate-50 dark:bg-slate-800 cursor-not-allowed'
+                      : 'text-slate-600 dark:text-slate-200 bg-white dark:bg-slate-800 hover:bg-slate-50 hover:text-slate-900 cursor-pointer'
                   }`}
                   title={language === 'vi' ? 'Trang kế tiếp' : 'Next page'}
                 >
@@ -1537,7 +1538,6 @@ export function HistoryView() {
               </div>
             )}
           </div>
-        </div>
       </>
     )}
 
@@ -1552,8 +1552,8 @@ export function HistoryView() {
 
       {/* Modal Sửa Điểm Nhầm cho BCN */}
       {editingProposal && (
-        <div className="fixed inset-0 z-50 bg-[#0B1E48]/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-5 sm:p-6 shadow-2xl border border-slate-200/90 space-y-4 animate-in fade-in zoom-in-95 duration-150">
+        <div className="fixed inset-0 z-50 bg-[#0B1E48]/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
+          <div className="bg-white dark:bg-slate-900 rounded-3xl max-w-lg w-full max-h-[90dvh] overflow-y-auto p-4 sm:p-6 shadow-2xl border border-slate-200/90 dark:border-slate-700 space-y-4 animate-in fade-in zoom-in-95 duration-150">
             <div className="flex items-center justify-between pb-3.5 border-b border-slate-100">
               <div className="flex items-center gap-2.5">
                 <div className="w-9 h-9 rounded-xl bg-blue-50 text-[#1351D8] flex items-center justify-center border border-blue-200/80 shadow-2xs">
@@ -1593,7 +1593,7 @@ export function HistoryView() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block font-bold text-slate-700 mb-1">
                     Tiêu chí:
@@ -1687,19 +1687,19 @@ export function HistoryView() {
                 />
               </div>
 
-              <div className="pt-2 flex justify-end gap-2.5 border-t border-slate-100">
+              <div className="pt-2 flex flex-col-reverse sm:flex-row sm:justify-end gap-2 sm:gap-2.5 border-t border-slate-100">
                 <button
                   type="button"
                   disabled={isEditSaving}
                   onClick={() => setEditingProposal(null)}
-                  className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 border border-slate-200/80 transition cursor-pointer disabled:opacity-50"
+                  className="w-full sm:w-auto px-4 py-2.5 min-h-[42px] rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 border border-slate-200/80 transition cursor-pointer disabled:opacity-50"
                 >
                   Huỷ
                 </button>
                 <button
                   type="submit"
                   disabled={isEditSaving}
-                  className="px-5 py-2.5 rounded-xl text-xs font-bold text-white bg-gradient-to-r from-blue-600 to-indigo-600 hover:brightness-110 shadow-sm shadow-blue-600/25 transition-all active:scale-95 cursor-pointer disabled:opacity-50"
+                  className="w-full sm:w-auto px-5 py-2.5 min-h-[42px] rounded-xl text-xs font-bold text-white bg-gradient-to-r from-blue-600 to-indigo-600 hover:brightness-110 shadow-sm shadow-blue-600/25 transition-all active:scale-95 cursor-pointer disabled:opacity-50"
                 >
                   {isEditSaving ? 'Đang lưu vào Database...' : 'Lưu thay đổi & Cập nhật điểm'}
                 </button>
@@ -1747,12 +1747,12 @@ export function HistoryView() {
               ⚠️ <strong>Cảnh báo:</strong> Thao tác này sẽ xóa bản ghi khỏi sổ cái và tự động hoàn tác điểm của thành viên: {deletingProposal.points > 0 ? `Trừ lại ${deletingProposal.points} điểm` : deletingProposal.points < 0 ? `Cộng hoàn trả lại ${Math.abs(deletingProposal.points)} điểm` : 'Không ảnh hưởng tổng điểm'}.
             </div>
 
-            <div className="pt-2 flex justify-end gap-2.5 border-t border-slate-100">
+            <div className="pt-2 flex flex-col-reverse sm:flex-row sm:justify-end gap-2 sm:gap-2.5 border-t border-slate-100">
               <button
                 type="button"
                 disabled={isDeletingProposal}
                 onClick={() => setDeletingProposal(null)}
-                className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 border border-slate-200/80 transition cursor-pointer disabled:opacity-50"
+                className="w-full sm:w-auto px-4 py-2.5 min-h-[42px] rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 border border-slate-200/80 transition cursor-pointer disabled:opacity-50"
               >
                 Hủy bỏ
               </button>
@@ -1760,7 +1760,7 @@ export function HistoryView() {
                 type="button"
                 disabled={isDeletingProposal}
                 onClick={handleConfirmDelete}
-                className="px-5 py-2.5 rounded-xl text-xs font-bold text-white bg-gradient-to-r from-rose-600 to-red-600 hover:from-rose-700 hover:to-red-700 shadow-sm shadow-rose-600/25 transition-all active:scale-95 cursor-pointer disabled:opacity-50"
+                className="w-full sm:w-auto px-5 py-2.5 min-h-[42px] rounded-xl text-xs font-bold text-white bg-gradient-to-r from-rose-600 to-red-600 hover:from-rose-700 hover:to-red-700 shadow-sm shadow-rose-600/25 transition-all active:scale-95 cursor-pointer disabled:opacity-50"
               >
                 {isDeletingProposal ? 'Đang xóa khỏi Database...' : 'Xác nhận xóa & Hoàn tác'}
               </button>
@@ -1809,30 +1809,30 @@ export function HistoryView() {
             </div>
 
             {/* Chi tiết đơn khiếu nại */}
-            <div className="p-3.5 bg-slate-50/80 rounded-2xl border border-slate-200/70 space-y-2 text-xs">
-              <div className="flex justify-between items-center">
+            <div className="p-3.5 bg-slate-50/80 dark:bg-slate-800/80 rounded-2xl border border-slate-200/70 dark:border-slate-700 space-y-2 text-xs">
+              <div className="flex flex-wrap justify-between items-center gap-1.5">
                 <span className="text-slate-500 font-medium">Thành viên:</span>
-                <span className="font-bold text-slate-900">
+                <span className="font-bold text-slate-900 dark:text-white text-right">
                   {selectedDispute.memberName} ({selectedDispute.memberDept})
                 </span>
               </div>
-              <div className="flex justify-between items-center">
+              <div className="flex flex-wrap justify-between items-center gap-1.5">
                 <span className="text-slate-500 font-medium">Điểm &amp; Tiêu chí:</span>
                 <span className="font-black text-rose-600 bg-rose-50 px-2 py-0.5 rounded-lg border border-rose-200/60">
                   {selectedDispute.criterionCode} ({selectedDispute.pointsContested > 0 ? `+${selectedDispute.pointsContested}` : selectedDispute.pointsContested} điểm)
                 </span>
               </div>
-              <div className="flex justify-between items-center border-t border-slate-200/60 pt-1.5">
+              <div className="flex flex-wrap justify-between items-center gap-1.5 border-t border-slate-200/60 dark:border-slate-700 pt-1.5">
                 <span className="text-slate-500 font-medium">Thời gian tiếp nhận đơn:</span>
-                <span className="font-bold text-slate-800 flex items-center gap-1">
+                <span className="font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1">
                   <Clock className="w-3.5 h-3.5 text-slate-400" />
                   {normalizeHistoryTimestamp(selectedDispute.createdAt)}
                 </span>
               </div>
               {selectedDispute.hrReviewedAt && (
-                <div className="flex justify-between items-center border-t border-slate-200/60 pt-1.5">
+                <div className="flex flex-wrap justify-between items-center gap-1.5 border-t border-slate-200/60 dark:border-slate-700 pt-1.5">
                   <span className="text-slate-500 font-medium">Ban Nhân sự thẩm định lúc:</span>
-                  <span className="font-bold text-blue-700 flex items-center gap-1">
+                  <span className="font-bold text-blue-700 dark:text-blue-400 flex items-center gap-1">
                     <FileCheck className="w-3.5 h-3.5 text-blue-500" />
                     {normalizeHistoryTimestamp(selectedDispute.hrReviewedAt)}
                   </span>
@@ -1900,7 +1900,7 @@ export function HistoryView() {
             )}
 
             {/* Action buttons */}
-            <div className="pt-2 flex justify-end gap-2.5 border-t border-slate-100">
+            <div className="pt-2 flex flex-col-reverse sm:flex-row sm:justify-end gap-2 sm:gap-2.5 border-t border-slate-100">
               <button
                 type="button"
                 onClick={() => {
@@ -1908,7 +1908,7 @@ export function HistoryView() {
                   setSelectedDispute(null)
                 }}
                 disabled={verdictActionLoading}
-                className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 border border-slate-200/80 transition cursor-pointer"
+                className="w-full sm:w-auto px-4 py-2.5 min-h-[42px] rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 border border-slate-200/80 transition cursor-pointer"
               >
                 Hủy bỏ
               </button>
@@ -1916,7 +1916,7 @@ export function HistoryView() {
                 type="button"
                 onClick={handleConfirmBcnVerdict}
                 disabled={verdictActionLoading}
-                className={`px-5 py-2.5 rounded-xl text-xs font-bold text-white transition-all shadow-sm active:scale-95 cursor-pointer flex items-center gap-1.5 ${
+                className={`w-full sm:w-auto justify-center px-5 py-2.5 min-h-[42px] rounded-xl text-xs font-bold text-white transition-all shadow-sm active:scale-95 cursor-pointer flex items-center gap-1.5 ${
                   isApproveVerdict
                     ? 'bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 shadow-emerald-600/25'
                     : 'bg-gradient-to-r from-rose-600 to-red-600 hover:from-rose-700 hover:to-red-700 shadow-rose-600/25'
@@ -2028,7 +2028,7 @@ export function HistoryView() {
               />
             </div>
 
-            <div className="pt-2 flex justify-end gap-2.5 border-t border-slate-100">
+            <div className="pt-2 flex flex-col-reverse sm:flex-row sm:justify-end gap-2 sm:gap-2.5 border-t border-slate-100">
               <button
                 type="button"
                 disabled={isHrReviewSubmitting}
@@ -2036,7 +2036,7 @@ export function HistoryView() {
                   setHrReviewModalOpen(false)
                   setSelectedDispute(null)
                 }}
-                className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 border border-slate-200/80 transition cursor-pointer disabled:opacity-50"
+                className="w-full sm:w-auto px-4 py-2.5 min-h-[42px] rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 border border-slate-200/80 transition cursor-pointer disabled:opacity-50"
               >
                 Hủy bỏ
               </button>
@@ -2044,7 +2044,7 @@ export function HistoryView() {
                 type="button"
                 disabled={isHrReviewSubmitting}
                 onClick={handleConfirmHrReview}
-                className="px-5 py-2.5 rounded-xl text-xs font-bold text-white bg-gradient-to-r from-sky-600 to-blue-600 hover:from-sky-700 hover:to-blue-700 shadow-sm shadow-sky-600/25 transition-all active:scale-95 cursor-pointer flex items-center gap-1.5 disabled:opacity-50"
+                className="w-full sm:w-auto justify-center px-5 py-2.5 min-h-[42px] rounded-xl text-xs font-bold text-white bg-gradient-to-r from-sky-600 to-blue-600 hover:from-sky-700 hover:to-blue-700 shadow-sm shadow-sky-600/25 transition-all active:scale-95 cursor-pointer flex items-center gap-1.5 disabled:opacity-50"
               >
                 <Check className="w-4 h-4" />
                 <span>{isHrReviewSubmitting ? 'Đang lưu DB...' : 'Chuyển Ban Chủ nhiệm phê duyệt'}</span>

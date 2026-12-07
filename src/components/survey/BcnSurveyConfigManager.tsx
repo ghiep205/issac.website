@@ -552,11 +552,11 @@ export function BcnSurveyConfigManager({
 
           {/* 2. Default General Feedback Questions (Không Viền, Nền Sắc Nét Đậm Hơn Rõ Khối Box) */}
           <div className="p-4 sm:p-4.5 rounded-2xl bg-[#F1F5F9] dark:bg-slate-800/70 border-0 shadow-[0_2px_8px_rgba(0,0,0,0.05),0_1px_2px_rgba(0,0,0,0.03)] hover:shadow-[0_4px_12px_rgba(0,0,0,0.08)] flex flex-wrap items-center justify-between gap-3 transition-all">
-            <div className="flex items-center gap-3">
-              <div className="w-7 h-7 rounded-lg bg-slate-200/90 text-slate-700 dark:bg-slate-700 dark:text-slate-200 flex items-center justify-center font-bold text-xs border-0 shadow-2xs">
+            <div className="flex items-center gap-3 min-w-0 flex-1">
+              <div className="w-7 h-7 rounded-lg bg-slate-200/90 text-slate-700 dark:bg-slate-700 dark:text-slate-200 flex items-center justify-center font-bold text-xs border-0 shadow-2xs shrink-0">
                 5
               </div>
-              <div>
+              <div className="min-w-0 flex-1">
                 <h5 className="font-extrabold text-[#061651] dark:text-white text-xs sm:text-sm">
                   Vài lời nhận xét về thành viên sau sự kiện
                 </h5>
@@ -565,17 +565,17 @@ export function BcnSurveyConfigManager({
                 </p>
               </div>
             </div>
-            <span className="px-2.5 py-1 rounded-md text-[10px] font-bold bg-white dark:bg-slate-700/80 text-slate-600 dark:text-slate-300 border-0 shadow-[0_1px_3px_rgba(0,0,0,0.06)]">
+            <span className="px-2.5 py-1 rounded-md text-[10px] font-bold bg-white dark:bg-slate-700/80 text-slate-600 dark:text-slate-300 border-0 shadow-[0_1px_3px_rgba(0,0,0,0.06)] shrink-0">
               Mặc định
             </span>
           </div>
 
           <div className="p-4 sm:p-4.5 rounded-2xl bg-[#F1F5F9] dark:bg-slate-800/70 border-0 shadow-[0_2px_8px_rgba(0,0,0,0.05),0_1px_2px_rgba(0,0,0,0.03)] hover:shadow-[0_4px_12px_rgba(0,0,0,0.08)] flex flex-wrap items-center justify-between gap-3 transition-all">
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-3 min-w-0 flex-1">
               <div className="w-7 h-7 rounded-lg bg-slate-200/90 text-slate-700 dark:bg-slate-700 dark:text-slate-200 flex items-center justify-center font-bold text-xs border-0 shadow-2xs shrink-0">
                 6
               </div>
-              <div>
+              <div className="min-w-0 flex-1">
                 <h5 className="font-extrabold text-[#061651] dark:text-white text-xs sm:text-sm">
                   Mong muốn cải thiện gì trong các sự kiện tới?
                 </h5>
@@ -584,7 +584,7 @@ export function BcnSurveyConfigManager({
                 </p>
               </div>
             </div>
-            <span className="px-2.5 py-1 rounded-md text-[10px] font-bold bg-white dark:bg-slate-700/80 text-slate-600 dark:text-slate-300 border-0 shadow-[0_1px_3px_rgba(0,0,0,0.06)]">
+            <span className="px-2.5 py-1 rounded-md text-[10px] font-bold bg-white dark:bg-slate-700/80 text-slate-600 dark:text-slate-300 border-0 shadow-[0_1px_3px_rgba(0,0,0,0.06)] shrink-0">
               Mặc định
             </span>
           </div>
@@ -595,8 +595,8 @@ export function BcnSurveyConfigManager({
               key={q.id}
               className="p-4 sm:p-4.5 rounded-2xl bg-[#F1F5F9] dark:bg-slate-800/80 border-0 shadow-[0_2px_8px_rgba(0,0,0,0.05),0_1px_2px_rgba(0,0,0,0.03)] hover:shadow-[0_4px_12px_rgba(0,0,0,0.08)] flex flex-wrap items-center justify-between gap-3 transition-all"
             >
-              <div className="flex items-center gap-3">
-                <div className="w-7 h-7 rounded-lg bg-emerald-100 text-emerald-700 dark:bg-emerald-950/80 dark:text-emerald-300 flex items-center justify-center font-bold text-xs border-0 shadow-2xs">
+              <div className="flex items-center gap-3 min-w-0 flex-1">
+                <div className="w-7 h-7 rounded-lg bg-emerald-100 text-emerald-700 dark:bg-emerald-950/80 dark:text-emerald-300 flex items-center justify-center font-bold text-xs border-0 shadow-2xs shrink-0">
                   {7 + qIdx}
                 </div>
                 <div>
@@ -645,9 +645,9 @@ export function BcnSurveyConfigManager({
             if (e.target === e.currentTarget) setShowCreateEventModal(false)
           }}
         >
-          <div className="bg-white dark:bg-slate-900 rounded-3xl sm:rounded-[28px] max-w-xl w-full border border-slate-100 dark:border-slate-800 shadow-2xl flex flex-col max-h-[90vh] overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+          <div className="bg-white dark:bg-slate-900 rounded-3xl sm:rounded-[28px] max-w-xl w-full border border-slate-100 dark:border-slate-800 shadow-2xl flex flex-col max-h-[92dvh] overflow-hidden animate-in fade-in zoom-in-95 duration-150">
             {/* Modal Header (Fixed / Shrink-0) */}
-            <div className="p-4 sm:p-5 sm:pb-3.5 border-b border-slate-100 dark:border-slate-800 flex items-start justify-between bg-white dark:bg-slate-900 shrink-0">
+            <div className="p-4 sm:p-5 sm:pb-3.5 border-b border-slate-100 dark:border-slate-800 flex items-start justify-between bg-white dark:bg-slate-900 shrink-0 gap-2">
               <div className="flex items-center gap-3 min-w-0">
                 <div className="w-9.5 h-9.5 sm:w-10 sm:h-10 rounded-full flex items-center justify-center shrink-0 transition-colors shadow-2xs border bg-[#F0F9FF] dark:bg-sky-950/60 border-sky-200/80 dark:border-sky-800 text-[#0284C7] dark:text-sky-400">
                   <Calendar className="w-5 h-5 stroke-[1.8]" />
@@ -664,7 +664,7 @@ export function BcnSurveyConfigManager({
               <button
                 type="button"
                 onClick={() => setShowCreateEventModal(false)}
-                className="w-8 h-8 rounded-full border border-slate-200 dark:border-slate-700 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition flex items-center justify-center cursor-pointer shrink-0 ml-2"
+                className="w-10 h-10 sm:w-8 sm:h-8 rounded-full border border-slate-200 dark:border-slate-700 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition flex items-center justify-center cursor-pointer shrink-0"
                 title="Đóng modal"
               >
                 <X className="w-4 h-4 stroke-[2]" />
@@ -691,7 +691,7 @@ export function BcnSurveyConfigManager({
                     value={newEventName}
                     onChange={(e) => setNewEventName(e.target.value)}
                     placeholder="VD: 2nd Meeting, Workshop Sharing Gen 3..."
-                    className="w-full h-[42px] bg-white dark:bg-slate-800 hover:border-[#0284C7]/60 focus:bg-white dark:focus:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl px-3.5 text-xs sm:text-[13px] font-semibold text-[#061651] dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-[#0284C7] focus:ring-2 focus:ring-[#0284C7]/15 transition shadow-2xs"
+                    className="w-full h-[44px] sm:h-[42px] bg-white dark:bg-slate-800 hover:border-[#0284C7]/60 focus:bg-white dark:focus:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl px-3.5 text-base sm:text-[13px] font-semibold text-[#061651] dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-[#0284C7] focus:ring-2 focus:ring-[#0284C7]/15 transition shadow-2xs"
                     required
                   />
                   <p className="text-[10.5px] text-slate-400 mt-1 font-medium truncate">
@@ -709,7 +709,7 @@ export function BcnSurveyConfigManager({
                       type="date"
                       value={newEventDate}
                       onChange={(e) => setNewEventDate(e.target.value)}
-                      className="w-full h-[42px] bg-white dark:bg-slate-800 hover:border-[#0284C7]/60 focus:bg-white dark:focus:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl px-3.5 text-xs sm:text-[13px] font-semibold text-[#061651] dark:text-white focus:outline-none focus:border-[#0284C7] focus:ring-2 focus:ring-[#0284C7]/15 transition shadow-2xs cursor-pointer"
+                      className="w-full h-[44px] sm:h-[42px] bg-white dark:bg-slate-800 hover:border-[#0284C7]/60 focus:bg-white dark:focus:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl px-3.5 text-base sm:text-[13px] font-semibold text-[#061651] dark:text-white focus:outline-none focus:border-[#0284C7] focus:ring-2 focus:ring-[#0284C7]/15 transition shadow-2xs cursor-pointer"
                     />
                     <p className="text-[10.5px] text-slate-400 mt-1 font-medium truncate">
                       Thời điểm chính thức mở cổng tiếp nhận đánh giá
@@ -724,7 +724,7 @@ export function BcnSurveyConfigManager({
                       type="date"
                       value={newEventEndDate}
                       onChange={(e) => setNewEventEndDate(e.target.value)}
-                      className="w-full h-[42px] bg-white dark:bg-slate-800 hover:border-[#0284C7]/60 focus:bg-white dark:focus:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl px-3.5 text-xs sm:text-[13px] font-semibold text-[#061651] dark:text-white focus:outline-none focus:border-[#0284C7] focus:ring-2 focus:ring-[#0284C7]/15 transition shadow-2xs cursor-pointer"
+                      className="w-full h-[44px] sm:h-[42px] bg-white dark:bg-slate-800 hover:border-[#0284C7]/60 focus:bg-white dark:focus:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl px-3.5 text-base sm:text-[13px] font-semibold text-[#061651] dark:text-white focus:outline-none focus:border-[#0284C7] focus:ring-2 focus:ring-[#0284C7]/15 transition shadow-2xs cursor-pointer"
                       required
                     />
                     <p className="text-[10.5px] text-slate-400 mt-1 font-medium truncate">
@@ -743,7 +743,7 @@ export function BcnSurveyConfigManager({
                       <select
                         value={newEventStatus}
                         onChange={(e) => setNewEventStatus(e.target.value as 'active' | 'closed')}
-                        className="w-full h-[42px] appearance-none bg-white dark:bg-slate-800 hover:border-[#0284C7]/60 focus:bg-white dark:focus:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl px-3.5 pr-10 text-xs sm:text-[13px] font-semibold text-[#061651] dark:text-white focus:outline-none focus:border-[#0284C7] focus:ring-2 focus:ring-[#0284C7]/15 transition shadow-2xs cursor-pointer"
+                        className="w-full h-[44px] sm:h-[42px] appearance-none bg-white dark:bg-slate-800 hover:border-[#0284C7]/60 focus:bg-white dark:focus:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl px-3.5 pr-10 text-base sm:text-[13px] font-semibold text-[#061651] dark:text-white focus:outline-none focus:border-[#0284C7] focus:ring-2 focus:ring-[#0284C7]/15 transition shadow-2xs cursor-pointer"
                       >
                         <option value="active">Đang mở khảo sát</option>
                         <option value="closed">Đã đóng khảo sát</option>
@@ -764,7 +764,7 @@ export function BcnSurveyConfigManager({
                       value={newEventTarget}
                       onChange={(e) => setNewEventTarget(e.target.value)}
                       placeholder="Toàn bộ Core Team (trừ BCN)"
-                      className="w-full h-[42px] bg-white dark:bg-slate-800 hover:border-[#0284C7]/60 focus:bg-white dark:focus:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl px-3.5 text-xs sm:text-[13px] font-semibold text-[#061651] dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-[#0284C7] focus:ring-2 focus:ring-[#0284C7]/15 transition shadow-2xs"
+                      className="w-full h-[44px] sm:h-[42px] bg-white dark:bg-slate-800 hover:border-[#0284C7]/60 focus:bg-white dark:focus:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl px-3.5 text-base sm:text-[13px] font-semibold text-[#061651] dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-[#0284C7] focus:ring-2 focus:ring-[#0284C7]/15 transition shadow-2xs"
                     />
                     <p className="text-[10.5px] text-slate-400 mt-1 font-medium truncate">
                       Phạm vi các thành viên tham gia đánh giá chéo
@@ -782,7 +782,7 @@ export function BcnSurveyConfigManager({
                     onChange={(e) => setNewEventDesc(e.target.value)}
                     placeholder="Mô tả cụ thể bối cảnh sự kiện, lưu ý chấm điểm hoặc hướng dẫn thành viên Core Team..."
                     rows={3}
-                    className="w-full bg-white dark:bg-slate-800 hover:border-[#0284C7]/60 focus:bg-white dark:focus:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl p-3 text-xs sm:text-[13px] font-medium text-[#061651] dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-[#0284C7] focus:ring-2 focus:ring-[#0284C7]/15 transition shadow-2xs leading-relaxed resize-none"
+                    className="w-full bg-white dark:bg-slate-800 hover:border-[#0284C7]/60 focus:bg-white dark:focus:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl p-3 text-base sm:text-[13px] font-medium text-[#061651] dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-[#0284C7] focus:ring-2 focus:ring-[#0284C7]/15 transition shadow-2xs leading-relaxed resize-none"
                   />
                 </div>
 
@@ -800,17 +800,17 @@ export function BcnSurveyConfigManager({
               </div>
 
               {/* Sticky Modal Footer Action Buttons (Chuẩn Image 1) */}
-              <div className="p-3.5 sm:p-4 border-t border-slate-100 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur-xs flex items-center gap-2.5 sm:gap-3 sm:justify-end shrink-0">
+              <div className="p-3.5 sm:p-4 border-t border-slate-100 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur-xs flex flex-col-reverse sm:flex-row items-stretch sm:items-center gap-2.5 sm:gap-3 sm:justify-end shrink-0">
                 <button
                   type="button"
                   onClick={() => setShowCreateEventModal(false)}
-                  className="flex-1 sm:flex-initial px-5 py-2.5 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-750 text-slate-700 dark:text-slate-200 font-bold text-xs sm:text-[13px] text-center transition active:scale-95 cursor-pointer shadow-2xs"
+                  className="w-full sm:w-auto px-5 py-2.5 min-h-[44px] rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-750 text-slate-700 dark:text-slate-200 font-bold text-xs sm:text-[13px] text-center transition active:scale-95 cursor-pointer shadow-2xs"
                 >
                   Hủy bỏ
                 </button>
                 <button
                   type="submit"
-                  className="flex-1 sm:flex-initial px-6 py-2.5 rounded-2xl text-xs sm:text-[13px] font-bold text-white bg-[#0284C7] hover:bg-[#0369A1] text-center shadow-sm shadow-[#0284C7]/25 transition active:scale-95 cursor-pointer flex items-center justify-center gap-1.5"
+                  className="w-full sm:w-auto px-6 py-2.5 min-h-[44px] rounded-2xl text-xs sm:text-[13px] font-bold text-white bg-[#0284C7] hover:bg-[#0369A1] text-center shadow-sm shadow-[#0284C7]/25 transition active:scale-95 cursor-pointer flex items-center justify-center gap-1.5"
                 >
                   <Check className="w-4 h-4 stroke-[2.5]" />
                   <span>Lưu sự kiện khảo sát</span>
@@ -824,14 +824,14 @@ export function BcnSurveyConfigManager({
       {/* MODAL 2: THÊM CÂU HỎI MỞ RỘNG (CHUẨN STYLE CHÍNH XÁC NHƯ ẢNH 1 - RULESVIEW) */}
       {showAddQuestionModal && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-[#0B1E48]/60 backdrop-blur-xs animate-fadeIn"
+          className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-[#0B1E48]/60 backdrop-blur-xs animate-fadeIn"
           onClick={(e) => {
             if (e.target === e.currentTarget) setShowAddQuestionModal(false)
           }}
         >
-          <div className="bg-white dark:bg-slate-900 rounded-3xl sm:rounded-[28px] max-w-xl w-full border border-slate-100 dark:border-slate-800 shadow-2xl flex flex-col max-h-[90vh] overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+          <div className="bg-white dark:bg-slate-900 rounded-3xl sm:rounded-[28px] max-w-xl w-full border border-slate-100 dark:border-slate-800 shadow-2xl flex flex-col max-h-[92dvh] overflow-hidden animate-in fade-in zoom-in-95 duration-150">
             {/* Modal Header (Fixed / Shrink-0) */}
-            <div className="p-4 sm:p-5 sm:pb-3.5 border-b border-slate-100 dark:border-slate-800 flex items-start justify-between bg-white dark:bg-slate-900 shrink-0">
+            <div className="p-4 sm:p-5 sm:pb-3.5 border-b border-slate-100 dark:border-slate-800 flex items-start justify-between bg-white dark:bg-slate-900 shrink-0 gap-2">
               <div className="flex items-center gap-3 min-w-0">
                 <div className="w-9.5 h-9.5 sm:w-10 sm:h-10 rounded-full flex items-center justify-center shrink-0 transition-colors shadow-2xs border bg-[#FAF5FF] dark:bg-purple-950/60 border-purple-200/80 dark:border-purple-800 text-[#7026ED] dark:text-purple-400">
                   <FileText className="w-5 h-5 stroke-[1.8]" />
@@ -848,7 +848,7 @@ export function BcnSurveyConfigManager({
               <button
                 type="button"
                 onClick={() => setShowAddQuestionModal(false)}
-                className="w-8 h-8 rounded-full border border-slate-200 dark:border-slate-700 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition flex items-center justify-center cursor-pointer shrink-0 ml-2"
+                className="w-10 h-10 sm:w-8 sm:h-8 rounded-full border border-slate-200 dark:border-slate-700 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition flex items-center justify-center cursor-pointer shrink-0"
                 title="Đóng modal"
               >
                 <X className="w-4 h-4 stroke-[2]" />
@@ -875,7 +875,7 @@ export function BcnSurveyConfigManager({
                     value={newQuestionTitle}
                     onChange={(e) => setNewQuestionTitle(e.target.value)}
                     placeholder="VD: Điểm cần phát huy tốt nhất của thành viên trong sự kiện này?"
-                    className="w-full h-[42px] bg-white dark:bg-slate-800 hover:border-[#7026ED]/60 focus:bg-white dark:focus:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl px-3.5 text-xs sm:text-[13px] font-semibold text-[#061651] dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-[#7026ED] focus:ring-2 focus:ring-[#7026ED]/15 transition shadow-2xs"
+                    className="w-full h-[44px] sm:h-[42px] bg-white dark:bg-slate-800 hover:border-[#7026ED]/60 focus:bg-white dark:focus:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl px-3.5 text-base sm:text-[13px] font-semibold text-[#061651] dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-[#7026ED] focus:ring-2 focus:ring-[#7026ED]/15 transition shadow-2xs"
                     required
                   />
                   <p className="text-[10.5px] text-slate-400 mt-1 font-medium truncate">
@@ -892,7 +892,7 @@ export function BcnSurveyConfigManager({
                     <select
                       value={newQuestionType}
                       onChange={(e) => setNewQuestionType(e.target.value as 'rating_stars' | 'textarea' | 'text')}
-                      className="w-full h-[42px] appearance-none bg-white dark:bg-slate-800 hover:border-[#7026ED]/60 focus:bg-white dark:focus:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl px-3.5 pr-10 text-xs sm:text-[13px] font-semibold text-[#061651] dark:text-white focus:outline-none focus:border-[#7026ED] focus:ring-2 focus:ring-[#7026ED]/15 transition shadow-2xs cursor-pointer"
+                      className="w-full h-[44px] sm:h-[42px] appearance-none bg-white dark:bg-slate-800 hover:border-[#7026ED]/60 focus:bg-white dark:focus:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl px-3.5 pr-10 text-base sm:text-[13px] font-semibold text-[#061651] dark:text-white focus:outline-none focus:border-[#7026ED] focus:ring-2 focus:ring-[#7026ED]/15 transition shadow-2xs cursor-pointer"
                     >
                       <option value="textarea">Đoạn văn tự luận (Nhiều dòng góp ý)</option>
                       <option value="rating_stars">Đánh giá thang điểm (Thang điểm 1 - 10)</option>
@@ -915,7 +915,7 @@ export function BcnSurveyConfigManager({
                     value={newQuestionDesc}
                     onChange={(e) => setNewQuestionDesc(e.target.value)}
                     placeholder="VD: Nêu ngắn gọn 1-2 hành động cụ thể bạn đánh giá cao..."
-                    className="w-full h-[42px] bg-white dark:bg-slate-800 hover:border-[#7026ED]/60 focus:bg-white dark:focus:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl px-3.5 text-xs sm:text-[13px] font-medium text-[#061651] dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-[#7026ED] focus:ring-2 focus:ring-[#7026ED]/15 transition shadow-2xs"
+                    className="w-full h-[44px] sm:h-[42px] bg-white dark:bg-slate-800 hover:border-[#7026ED]/60 focus:bg-white dark:focus:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl px-3.5 text-base sm:text-[13px] font-medium text-[#061651] dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-[#7026ED] focus:ring-2 focus:ring-[#7026ED]/15 transition shadow-2xs"
                   />
                   <p className="text-[10.5px] text-slate-400 mt-1 font-medium truncate">
                     Lời nhắc gợi ý giúp thành viên trả lời đúng trọng tâm
@@ -948,17 +948,17 @@ export function BcnSurveyConfigManager({
               </div>
 
               {/* Sticky Modal Footer Action Buttons (Chuẩn Image 1) */}
-              <div className="p-3.5 sm:p-4 border-t border-slate-100 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur-xs flex items-center gap-2.5 sm:gap-3 sm:justify-end shrink-0">
+              <div className="p-3.5 sm:p-4 border-t border-slate-100 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur-xs flex flex-col-reverse sm:flex-row items-stretch sm:items-center gap-2.5 sm:gap-3 sm:justify-end shrink-0">
                 <button
                   type="button"
                   onClick={() => setShowAddQuestionModal(false)}
-                  className="flex-1 sm:flex-initial px-5 py-2.5 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-750 text-slate-700 dark:text-slate-200 font-bold text-xs sm:text-[13px] text-center transition active:scale-95 cursor-pointer shadow-2xs"
+                  className="w-full sm:w-auto px-5 py-2.5 min-h-[44px] rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-750 text-slate-700 dark:text-slate-200 font-bold text-xs sm:text-[13px] text-center transition active:scale-95 cursor-pointer shadow-2xs"
                 >
                   Hủy bỏ
                 </button>
                 <button
                   type="submit"
-                  className="flex-1 sm:flex-initial px-6 py-2.5 rounded-2xl text-xs sm:text-[13px] font-bold text-white bg-[#7026ED] hover:bg-[#621fde] text-center shadow-sm shadow-[#7026ED]/25 transition active:scale-95 cursor-pointer flex items-center justify-center gap-1.5"
+                  className="w-full sm:w-auto px-6 py-2.5 min-h-[44px] rounded-2xl text-xs sm:text-[13px] font-bold text-white bg-[#7026ED] hover:bg-[#621fde] text-center shadow-sm shadow-[#7026ED]/25 transition active:scale-95 cursor-pointer flex items-center justify-center gap-1.5"
                 >
                   <Check className="w-4 h-4 stroke-[2.5]" />
                   <span>Lưu câu hỏi mới</span>

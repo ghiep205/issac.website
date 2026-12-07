@@ -33,8 +33,8 @@ export function Navbar() {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between h-16">
           {/* Logo & Brand */}
-          <Link href="/" className="flex items-center gap-3 group">
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#1E63D6] to-[#0B1F4B] p-0.5 shadow-md shadow-[#1E63D6]/20 group-hover:scale-105 transition-transform">
+          <Link href="/" className="flex items-center gap-2.5 sm:gap-3 group min-w-0">
+            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#1E63D6] to-[#0B1F4B] p-0.5 shadow-md shadow-[#1E63D6]/20 group-hover:scale-105 transition-transform shrink-0">
               <div className="w-full h-full bg-[#070D1E] rounded-[10px] flex items-center justify-center">
                 <Shield className="w-5 h-5 text-[#F5B301]" />
               </div>
@@ -213,7 +213,7 @@ export function Navbar() {
             <select
               value={currentUser?.id || ''}
               onChange={(e) => switchUser(e.target.value)}
-              className="w-full bg-[#0B1530] border border-white/10 rounded-xl px-3 py-2 text-xs text-white"
+              className="w-full bg-[#0B1530] border border-white/10 rounded-xl px-3 py-2.5 min-h-[44px] text-base sm:text-xs text-white"
             >
               {PRESET_USERS.map((u) => (
                 <option key={u.id} value={u.id}>
@@ -227,7 +227,7 @@ export function Navbar() {
             <Link
               href="/"
               onClick={() => setMobileMenuOpen(false)}
-              className="flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium text-slate-200 hover:bg-white/5"
+              className="flex items-center gap-3 px-3 py-3 min-h-[44px] rounded-lg text-sm font-medium text-slate-200 hover:bg-white/5"
             >
               <Trophy className="w-4 h-4 text-[#F5B301]" />
               <span>Bảng xếp hạng thi đua</span>
@@ -236,7 +236,7 @@ export function Navbar() {
             <Link
               href="/#departments"
               onClick={() => setMobileMenuOpen(false)}
-              className="flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium text-slate-200 hover:bg-white/5"
+              className="flex items-center gap-3 px-3 py-3 min-h-[44px] rounded-lg text-sm font-medium text-slate-200 hover:bg-white/5"
             >
               <Users className="w-4 h-4 text-[#38BDF8]" />
               <span>4 Ban chuyên môn</span>
@@ -245,7 +245,7 @@ export function Navbar() {
             <Link
               href="/#rules"
               onClick={() => setMobileMenuOpen(false)}
-              className="flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium text-slate-200 hover:bg-white/5"
+              className="flex items-center gap-3 px-3 py-3 min-h-[44px] rounded-lg text-sm font-medium text-slate-200 hover:bg-white/5"
             >
               <BookOpen className="w-4 h-4 text-[#A78BFA]" />
               <span>Quy chế tính điểm</span>
@@ -254,7 +254,7 @@ export function Navbar() {
             <Link
               href="/me"
               onClick={() => setMobileMenuOpen(false)}
-              className="flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium text-slate-200 hover:bg-white/5"
+              className="flex items-center gap-3 px-3 py-3 min-h-[44px] rounded-lg text-sm font-medium text-slate-200 hover:bg-white/5"
             >
               <UserCheck className="w-4 h-4 text-[#34D399]" />
               <span>Tra cứu điểm cá nhân</span>
@@ -263,7 +263,7 @@ export function Navbar() {
             <Link
               href="/checkin"
               onClick={() => setMobileMenuOpen(false)}
-              className="flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium text-slate-200 hover:bg-white/5"
+              className="flex items-center gap-3 px-3 py-3 min-h-[44px] rounded-lg text-sm font-medium text-slate-200 hover:bg-white/5"
             >
               <Sparkles className="w-4 h-4 text-[#F43F5E]" />
               <span>Đăng ký &amp; Check-in</span>

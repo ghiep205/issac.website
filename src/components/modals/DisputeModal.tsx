@@ -261,22 +261,22 @@ export function DisputeModal({
       }}
       className="fixed inset-0 z-50 bg-[#0B1E48]/55 backdrop-blur-xs flex items-center justify-center p-2.5 sm:p-4 animate-in fade-in duration-200"
     >
-      <div className="bg-white rounded-3xl sm:rounded-[28px] max-w-[540px] w-full p-4 sm:p-6 shadow-[0_20px_60px_-15px_rgba(0,0,0,0.22)] border border-slate-100/90 space-y-3.5 sm:space-y-4 animate-in zoom-in-95 duration-150 max-h-[92vh] overflow-y-auto no-scrollbar">
+      <div className="bg-white dark:bg-slate-900 rounded-3xl sm:rounded-[28px] max-w-[540px] w-full p-4 sm:p-6 shadow-[0_20px_60px_-15px_rgba(0,0,0,0.22)] border border-slate-100/90 dark:border-slate-800 space-y-3.5 sm:space-y-4 animate-in zoom-in-95 duration-150 max-h-[92dvh] overflow-y-auto overscroll-contain no-scrollbar">
         
         {/* ============================================================== */}
         {/* HEADER: Icon tròn tím + Tiêu đề + Nút Đóng X tròn viền mỏng    */}
         {/* ============================================================== */}
-        <div className="flex items-center justify-between pb-1">
+        <div className="flex items-center justify-between pb-1 gap-2">
           <div className="flex items-center gap-2.5 sm:gap-3.5 min-w-0">
             <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-[#FAF5FF] text-[#7026ED] flex items-center justify-center border border-purple-200/50 shadow-2xs shrink-0">
               <AlertCircle className="w-4.5 h-4.5 sm:w-5 sm:h-5 text-[#7026ED]" />
             </div>
 
             <div className="min-w-0">
-              <h3 className="text-sm sm:text-[17px] font-extrabold text-[#061651] tracking-tight leading-tight truncate">
+              <h3 className="text-sm sm:text-[17px] font-extrabold text-[#061651] dark:text-white tracking-tight leading-tight truncate">
                 Gửi đơn khiếu nại điểm (Q06)
               </h3>
-              <p className="text-[11px] sm:text-xs text-[#64748B] font-normal mt-0.5 truncate">
+              <p className="text-[11px] sm:text-xs text-[#64748B] dark:text-slate-400 font-normal mt-0.5 truncate">
                 Quy chuẩn bảo vệ quyền lợi thành viên CLB iSSAC
               </p>
             </div>
@@ -285,10 +285,10 @@ export function DisputeModal({
           <button
             type="button"
             onClick={onClose}
-            className="w-7 h-7 sm:w-8 sm:h-8 rounded-full border border-slate-200 text-slate-400 hover:text-slate-600 hover:bg-slate-50 transition flex items-center justify-center cursor-pointer shrink-0 ml-2"
+            className="w-10 h-10 sm:w-8 sm:h-8 rounded-full border border-slate-200 dark:border-slate-700 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition flex items-center justify-center cursor-pointer shrink-0"
             title="Đóng modal"
           >
-            <X className="w-3.5 h-3.5 stroke-[2]" />
+            <X className="w-4 h-4 sm:w-3.5 sm:h-3.5 stroke-[2]" />
           </button>
         </div>
 
@@ -666,15 +666,15 @@ export function DisputeModal({
               </div>
 
               {/* Hộp Stepper Tăng/Giảm điểm gọn gàng, nút nhỏ tinh tế */}
-              <div className="flex items-center justify-between bg-white border border-slate-200 rounded-2xl px-2.5 py-2 sm:py-2.5 shadow-2xs focus-within:border-[#7026ED] focus-within:ring-2 focus-within:ring-[#7026ED]/15 transition">
+              <div className="flex items-center justify-between bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl px-2 py-1.5 sm:px-2.5 sm:py-2.5 shadow-2xs focus-within:border-[#7026ED] focus-within:ring-2 focus-within:ring-[#7026ED]/15 transition">
                 {/* Nút Giảm điểm (-) nhỏ gọn */}
                 <button
                   type="button"
                   onClick={() => setPoints((prev) => prev - 1)}
-                  className="w-6 h-6 sm:w-6.5 sm:h-6.5 rounded-lg bg-slate-100 hover:bg-rose-50 hover:text-rose-600 text-slate-500 flex items-center justify-center transition active:scale-90 shrink-0 cursor-pointer"
+                  className="w-10 h-10 sm:w-6.5 sm:h-6.5 rounded-xl sm:rounded-lg bg-slate-100 dark:bg-slate-700 hover:bg-rose-50 hover:text-rose-600 text-slate-500 dark:text-slate-200 flex items-center justify-center transition active:scale-90 shrink-0 cursor-pointer"
                   title="Giảm 1 điểm"
                 >
-                  <Minus className="w-3 h-3 stroke-[2.5]" />
+                  <Minus className="w-3.5 h-3.5 sm:w-3 sm:h-3 stroke-[2.5]" />
                 </button>
 
                 {/* Ô nhập số điểm trung tâm */}
@@ -684,7 +684,7 @@ export function DisputeModal({
                     step="1"
                     value={points}
                     onChange={(e) => setPoints(Number(e.target.value))}
-                    className="w-12 text-center text-xs sm:text-[13px] font-extrabold text-rose-600 bg-transparent focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                    className="w-14 text-center text-base sm:text-[13px] font-extrabold text-rose-600 dark:text-rose-400 bg-transparent focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                   />
                   <span className="text-[11px] sm:text-xs font-bold text-slate-400 select-none">
                     điểm
@@ -695,23 +695,23 @@ export function DisputeModal({
                 <button
                   type="button"
                   onClick={() => setPoints((prev) => prev + 1)}
-                  className="w-6 h-6 sm:w-6.5 sm:h-6.5 rounded-lg bg-slate-100 hover:bg-emerald-50 hover:text-emerald-600 text-slate-500 flex items-center justify-center transition active:scale-90 shrink-0 cursor-pointer"
+                  className="w-10 h-10 sm:w-6.5 sm:h-6.5 rounded-xl sm:rounded-lg bg-slate-100 dark:bg-slate-700 hover:bg-emerald-50 hover:text-emerald-600 text-slate-500 dark:text-slate-200 flex items-center justify-center transition active:scale-90 shrink-0 cursor-pointer"
                   title="Tăng 1 điểm"
                 >
-                  <Plus className="w-3 h-3 stroke-[2.5]" />
+                  <Plus className="w-3.5 h-3.5 sm:w-3 sm:h-3 stroke-[2.5]" />
                 </button>
               </div>
             </div>
 
             {/* Ô TỰ NHẬP TIÊU CHÍ KHÁC KHI CHỌN 'MỤC KHÁC' */}
             {criterion === 'OTHER' && (
-              <div className="sm:col-span-2 p-3 bg-purple-50/70 border border-purple-200/90 rounded-2xl animate-in fade-in zoom-in-95 duration-150">
-                <div className="flex items-center justify-between mb-1.5">
-                  <label className="text-[12.5px] font-bold text-[#061651] block flex items-center gap-1.5">
+              <div className="sm:col-span-2 p-3 bg-purple-50/70 dark:bg-purple-950/30 border border-purple-200/90 dark:border-purple-800/70 rounded-2xl animate-in fade-in zoom-in-95 duration-150">
+                <div className="flex items-center justify-between gap-2 mb-1.5 flex-wrap">
+                  <label className="text-[12.5px] font-bold text-[#061651] dark:text-white flex items-center gap-1.5">
                     <span>Tên tiêu chí / Nội dung bị trừ cần khiếu nại:</span>
                     <span className="text-rose-500">*</span>
                   </label>
-                  <span className="text-[10px] text-purple-700 font-semibold bg-white/80 border border-purple-200/80 px-2 py-0.5 rounded-lg shadow-2xs">
+                  <span className="text-[10px] text-purple-700 font-semibold bg-white/80 border border-purple-200/80 px-2 py-0.5 rounded-lg shadow-2xs shrink-0">
                     Tự do thêm thắt
                   </span>
                 </div>
@@ -721,7 +721,7 @@ export function DisputeModal({
                   placeholder="Ví dụ: Trừ nhầm điểm hoạt động GenFest, trừ nhầm buổi trực phòng máy..."
                   value={customCriterionName}
                   onChange={(e) => setCustomCriterionName(e.target.value)}
-                  className="w-full px-3.5 py-2.5 bg-white border border-purple-200 rounded-xl text-xs sm:text-[13px] text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-[#7026ED] focus:ring-2 focus:ring-[#7026ED]/15 transition shadow-2xs font-medium"
+                  className="w-full px-3.5 py-2.5 bg-white dark:bg-slate-800 border border-purple-200 dark:border-purple-700 rounded-xl text-base sm:text-[13px] text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-[#7026ED] focus:ring-2 focus:ring-[#7026ED]/15 transition shadow-2xs font-medium"
                 />
               </div>
             )}
@@ -731,7 +731,7 @@ export function DisputeModal({
           {/* FIELD 4: LÝ DO CHI TIẾT & GIẢI TRÌNH                           */}
           {/* ============================================================== */}
           <div>
-            <label className="text-[13px] font-bold text-[#061651] mb-1.5 block">
+            <label className="text-[13px] font-bold text-[#061651] dark:text-slate-200 mb-1.5 block">
               Lý do chi tiết &amp; Giải trình:
             </label>
             <textarea
@@ -740,7 +740,7 @@ export function DisputeModal({
               placeholder="Nêu rõ hoàn cảnh, lý do bất khả kháng hoặc minh chứng đã nộp..."
               value={reason}
               onChange={(e) => setReason(e.target.value)}
-              className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-2xl text-xs sm:text-[13px] text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-[#7026ED] focus:ring-2 focus:ring-[#7026ED]/15 transition shadow-2xs resize-y min-h-[85px]"
+              className="w-full px-3.5 py-2.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl text-base sm:text-[13px] text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-[#7026ED] focus:ring-2 focus:ring-[#7026ED]/15 transition shadow-2xs resize-y min-h-[85px]"
             />
           </div>
 
@@ -748,7 +748,7 @@ export function DisputeModal({
           {/* FIELD 5: ĐƯỜNG DẪN MINH CHỨNG                                  */}
           {/* ============================================================== */}
           <div>
-            <label className="text-[13px] font-bold text-[#061651] mb-1.5 block">
+            <label className="text-[13px] font-bold text-[#061651] dark:text-slate-200 mb-1.5 block">
               Đường dẫn minh chứng (Google Drive / Ảnh):
             </label>
             <input
@@ -756,46 +756,46 @@ export function DisputeModal({
               placeholder="https://drive.google.com/..."
               value={evidence}
               onChange={(e) => setEvidence(e.target.value)}
-              className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-2xl text-xs sm:text-[13px] text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-[#7026ED] focus:ring-2 focus:ring-[#7026ED]/15 transition shadow-2xs"
+              className="w-full px-3.5 py-2.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl text-base sm:text-[13px] text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-[#7026ED] focus:ring-2 focus:ring-[#7026ED]/15 transition shadow-2xs"
             />
           </div>
 
           {/* ============================================================== */}
           {/* THẺ TÓM TẮT XÁC NHẬN (TRÁNH GỬI NHẦM 100%)                    */}
           {/* ============================================================== */}
-          <div className="p-3 bg-purple-50/70 rounded-2xl border border-purple-200/70 text-xs text-purple-950 leading-relaxed space-y-1">
+          <div className="p-3 bg-purple-50/70 dark:bg-purple-950/30 rounded-2xl border border-purple-200/70 dark:border-purple-800/70 text-xs text-purple-950 dark:text-purple-100 leading-relaxed space-y-1">
             <div>
               <span>Đang tạo đơn khiếu nại cho: </span>
-              <strong className="text-[#061651] font-bold">{selectedMember.full_name || '...'}</strong>
-              <span className="text-slate-500"> ({selectedMember.department_name || ''})</span>
+              <strong className="text-[#061651] dark:text-white font-bold">{selectedMember.full_name || '...'}</strong>
+              <span className="text-slate-500 dark:text-slate-400"> ({selectedMember.department_name || ''})</span>
               <span> - Tiêu chí: </span>
-              <strong className="text-purple-900 font-bold">[{selectedCriterionObj.code}] {selectedCriterionObj.name}</strong>
-              <span className="text-rose-600 font-black"> ({points} điểm)</span>.
+              <strong className="text-purple-900 dark:text-purple-300 font-bold">[{selectedCriterionObj.code}] {selectedCriterionObj.name}</strong>
+              <span className="text-rose-600 dark:text-rose-400 font-black"> ({points} điểm)</span>.
             </div>
-            <div className="flex items-center gap-1.5 text-[11px] text-purple-800/80 pt-0.5 border-t border-purple-200/60">
-              <Clock className="w-3.5 h-3.5 text-purple-600 shrink-0" />
+            <div className="flex items-center gap-1.5 flex-wrap text-[11px] text-purple-800/80 dark:text-purple-300 pt-0.5 border-t border-purple-200/60 dark:border-purple-800/60">
+              <Clock className="w-3.5 h-3.5 text-purple-600 dark:text-purple-400 shrink-0" />
               <span>Thời gian tiếp nhận dự kiến: </span>
-              <strong className="font-bold text-purple-950">{getVietnamNowFormatted()}</strong>
-              <span className="text-slate-500">(Giờ Việt Nam)</span>
+              <strong className="font-bold text-purple-950 dark:text-white">{getVietnamNowFormatted()}</strong>
+              <span className="text-slate-500 dark:text-slate-400">(Giờ Việt Nam)</span>
             </div>
           </div>
 
           {/* ============================================================== */}
           {/* FOOTER ACTION BUTTONS: HUỶ & GỬI KHIẾU NẠI                     */}
           {/* ============================================================== */}
-          <div className="pt-2 flex items-center gap-2.5 sm:gap-3 sm:justify-end">
+          <div className="pt-2 flex flex-col-reverse sm:flex-row items-stretch sm:items-center gap-2.5 sm:gap-3 sm:justify-end">
             <button
               type="button"
               onClick={onClose}
               disabled={submitting}
-              className="flex-1 sm:flex-initial px-5 py-2.5 rounded-2xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs sm:text-[13px] text-center transition active:scale-95 cursor-pointer shadow-2xs"
+              className="w-full sm:w-auto px-5 py-2.5 min-h-[44px] rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold text-xs sm:text-[13px] text-center transition active:scale-95 cursor-pointer shadow-2xs"
             >
               Huỷ
             </button>
             <button
               type="submit"
               disabled={submitting}
-              className="flex-1 sm:flex-initial px-6 py-2.5 rounded-2xl text-xs sm:text-[13px] font-bold text-white bg-[#7026ED] hover:bg-[#621fde] text-center shadow-sm shadow-[#7026ED]/25 transition active:scale-95 cursor-pointer disabled:opacity-50"
+              className="w-full sm:w-auto px-6 py-2.5 min-h-[44px] rounded-2xl text-xs sm:text-[13px] font-bold text-white bg-[#7026ED] hover:bg-[#621fde] text-center shadow-sm shadow-[#7026ED]/25 transition active:scale-95 cursor-pointer disabled:opacity-50"
             >
               {submitting ? 'Đang gửi...' : 'Gửi khiếu nại'}
             </button>

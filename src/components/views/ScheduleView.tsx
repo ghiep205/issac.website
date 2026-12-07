@@ -1433,7 +1433,7 @@ export function ScheduleView() {
         </div>
 
         {/* Thanh công cụ hành động phía trên (Khớp 100% Ảnh 1 & Phân quyền BCN / Core Team / Member) */}
-        <div className="flex items-center gap-2.5 flex-shrink-0 self-start md:self-center">
+        <div className="flex items-center gap-2 sm:gap-2.5 flex-wrap flex-shrink-0 self-start md:self-center">
           {/* Nút In lịch (nền trắng viền nhạt như Xuất file) */}
           <button
             type="button"
@@ -1450,7 +1450,7 @@ export function ScheduleView() {
             <button
               type="button"
               onClick={() => setIsApprovalModalOpen(true)}
-              className="relative px-4 py-2.5 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] text-white font-bold text-xs sm:text-[13px] transition shadow-xs hover:shadow flex items-center gap-1.5 active:scale-95 cursor-pointer"
+              className="relative px-3.5 sm:px-4 py-2.5 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] text-white font-bold text-xs sm:text-[13px] transition shadow-xs hover:shadow flex items-center gap-1.5 active:scale-95 cursor-pointer"
               title="Xem và phê duyệt các đề xuất tạo sự kiện / chỉnh sửa từ Core Team"
             >
               <Bell className="w-4 h-4 text-white shrink-0" />
@@ -1468,7 +1468,7 @@ export function ScheduleView() {
             <button
               type="button"
               onClick={() => setIsAddModalOpen(true)}
-              className="px-4 py-2.5 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] text-white font-bold text-xs sm:text-[13px] transition shadow-xs hover:shadow flex items-center gap-1.5 active:scale-95 cursor-pointer"
+              className="px-3.5 sm:px-4 py-2.5 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] text-white font-bold text-xs sm:text-[13px] transition shadow-xs hover:shadow flex items-center gap-1.5 active:scale-95 cursor-pointer"
               title={isBCN ? 'Thêm hoạt động mới vào lịch' : 'Đề xuất tạo sự kiện mới gửi Ban Chủ nhiệm phê duyệt'}
             >
               <span>{isBCN ? 'Thêm Hoạt Động' : 'Đề xuất Sự Kiện'}</span>
@@ -1487,79 +1487,79 @@ export function ScheduleView() {
             setCategoryFilter('all')
             setStatusFilter('all')
           }}
-          className={`p-4 sm:p-5 rounded-2xl bg-[#F0F9FF] dark:bg-sky-950/30 flex items-center justify-between cursor-pointer transition-all duration-200 shadow-[0_2px_8px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.04)] hover:shadow-[0_4px_14px_rgba(0,0,0,0.1)] hover:-translate-y-0.5 ${statusFilter === 'all' && categoryFilter === 'all' ? '' : 'hover:opacity-90'
+          className={`h-full p-3 sm:p-5 rounded-2xl bg-[#F0F9FF] dark:bg-sky-950/30 flex items-center justify-between gap-2 cursor-pointer transition-all duration-200 shadow-[0_2px_8px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.04)] hover:shadow-[0_4px_14px_rgba(0,0,0,0.1)] hover:-translate-y-0.5 ${statusFilter === 'all' && categoryFilter === 'all' ? '' : 'hover:opacity-90'
             }`}
           title="Bấm để xem tất cả hoạt động"
         >
-          <div className="space-y-1">
-            <span className="text-xs sm:text-[13px] font-medium text-slate-600 dark:text-slate-400 block">
+          <div className="space-y-1 min-w-0 flex-1">
+            <span className="text-[11px] sm:text-[13px] font-medium text-slate-600 dark:text-slate-400 block leading-tight">
               Tổng số hoạt động
             </span>
-            <span className="text-2xl sm:text-[28px] font-black text-[#0284C7] block tracking-tight leading-none py-0.5">
+            <span className="text-xl sm:text-[28px] font-black text-[#0284C7] block tracking-tight leading-none py-0.5">
               {totalCount}
             </span>
           </div>
-          <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-full border border-sky-300/70 bg-white/70 dark:bg-slate-900 flex items-center justify-center text-[#0284C7] shrink-0">
-            <Users className="w-4.5 h-4.5 stroke-[1.75]" />
+          <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-full border border-sky-300/70 bg-white/70 dark:bg-slate-900 flex items-center justify-center text-[#0284C7] shrink-0">
+            <Users className="w-4 h-4 sm:w-4.5 sm:h-4.5 stroke-[1.75]" />
           </div>
         </div>
 
         {/* Card 2: Hoạt động trong tuần (Pastel vàng #FFFBEB - #D97706, Dữ liệu thật chuẩn) */}
         <div
           onClick={() => setViewMode('week')}
-          className="p-4 sm:p-5 rounded-2xl bg-[#FFFBEB] dark:bg-amber-950/30 flex items-center justify-between cursor-pointer transition-all duration-200 shadow-[0_2px_8px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.04)] hover:shadow-[0_4px_14px_rgba(0,0,0,0.1)] hover:-translate-y-0.5"
+          className="h-full p-3 sm:p-5 rounded-2xl bg-[#FFFBEB] dark:bg-amber-950/30 flex items-center justify-between gap-2 cursor-pointer transition-all duration-200 shadow-[0_2px_8px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.04)] hover:shadow-[0_4px_14px_rgba(0,0,0,0.1)] hover:-translate-y-0.5"
           title="Bấm để xem thời khóa biểu tuần này"
         >
-          <div className="space-y-1">
-            <span className="text-xs sm:text-[13px] font-medium text-slate-600 dark:text-slate-400 block">
+          <div className="space-y-1 min-w-0 flex-1">
+            <span className="text-[11px] sm:text-[13px] font-medium text-slate-600 dark:text-slate-400 block leading-tight">
               Hoạt động trong tuần
             </span>
-            <span className="text-2xl sm:text-[28px] font-black text-[#D97706] block tracking-tight leading-none py-0.5">
+            <span className="text-xl sm:text-[28px] font-black text-[#D97706] block tracking-tight leading-none py-0.5">
               {weekActivitiesCount}
             </span>
           </div>
-          <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-full border border-amber-300/70 bg-white/70 dark:bg-slate-900 flex items-center justify-center text-[#D97706] shrink-0">
-            <CalendarDays className="w-4.5 h-4.5 stroke-[1.75]" />
+          <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-full border border-amber-300/70 bg-white/70 dark:bg-slate-900 flex items-center justify-center text-[#D97706] shrink-0">
+            <CalendarDays className="w-4 h-4 sm:w-4.5 sm:h-4.5 stroke-[1.75]" />
           </div>
         </div>
 
         {/* Card 3: Đã hoàn thành (Pastel xanh lá #F0FDF4 - #16A34A) */}
         <div
           onClick={() => setStatusFilter((prev) => (prev === 'done' ? 'all' : 'done'))}
-          className={`p-4 sm:p-5 rounded-2xl bg-[#F0FDF4] dark:bg-emerald-950/30 flex items-center justify-between cursor-pointer transition-all duration-200 shadow-[0_2px_8px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.04)] hover:shadow-[0_4px_14px_rgba(0,0,0,0.1)] hover:-translate-y-0.5 ${statusFilter === 'done' ? 'ring-2 ring-emerald-500 shadow-[0_4px_14px_rgba(22,163,74,0.2)]' : ''
+          className={`h-full p-3 sm:p-5 rounded-2xl bg-[#F0FDF4] dark:bg-emerald-950/30 flex items-center justify-between gap-2 cursor-pointer transition-all duration-200 shadow-[0_2px_8px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.04)] hover:shadow-[0_4px_14px_rgba(0,0,0,0.1)] hover:-translate-y-0.5 ${statusFilter === 'done' ? 'ring-2 ring-emerald-500 shadow-[0_4px_14px_rgba(22,163,74,0.2)]' : ''
             }`}
           title="Bấm để lọc hoạt động đã hoàn thành"
         >
-          <div className="space-y-1">
-            <span className="text-xs sm:text-[13px] font-medium text-slate-600 dark:text-slate-400 block">
+          <div className="space-y-1 min-w-0 flex-1">
+            <span className="text-[11px] sm:text-[13px] font-medium text-slate-600 dark:text-slate-400 block leading-tight">
               Đã hoàn thành (Done)
             </span>
-            <span className="text-2xl sm:text-[28px] font-black text-[#16A34A] block tracking-tight leading-none py-0.5">
+            <span className="text-xl sm:text-[28px] font-black text-[#16A34A] block tracking-tight leading-none py-0.5">
               {doneCount}
             </span>
           </div>
-          <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-full border border-emerald-300/70 bg-white/70 dark:bg-slate-900 flex items-center justify-center text-[#16A34A] shrink-0">
-            <Award className="w-4.5 h-4.5 stroke-[1.75]" />
+          <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-full border border-emerald-300/70 bg-white/70 dark:bg-slate-900 flex items-center justify-center text-[#16A34A] shrink-0">
+            <Award className="w-4 h-4 sm:w-4.5 sm:h-4.5 stroke-[1.75]" />
           </div>
         </div>
 
         {/* Card 4: Chưa hoàn thành (Pastel tím #FAF5FF - #9333EA) */}
         <div
           onClick={() => setStatusFilter((prev) => (prev === 'pending' ? 'all' : 'pending'))}
-          className={`p-4 sm:p-5 rounded-2xl bg-[#FAF5FF] dark:bg-purple-950/30 flex items-center justify-between cursor-pointer transition-all duration-200 shadow-[0_2px_8px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.04)] hover:shadow-[0_4px_14px_rgba(0,0,0,0.1)] hover:-translate-y-0.5 ${statusFilter === 'pending' ? 'ring-2 ring-purple-500 shadow-[0_4px_14px_rgba(147,51,234,0.2)]' : ''
+          className={`h-full p-3 sm:p-5 rounded-2xl bg-[#FAF5FF] dark:bg-purple-950/30 flex items-center justify-between gap-2 cursor-pointer transition-all duration-200 shadow-[0_2px_8px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.04)] hover:shadow-[0_4px_14px_rgba(0,0,0,0.1)] hover:-translate-y-0.5 ${statusFilter === 'pending' ? 'ring-2 ring-purple-500 shadow-[0_4px_14px_rgba(147,51,234,0.2)]' : ''
             }`}
           title="Bấm để lọc hoạt động chưa hoàn thành"
         >
-          <div className="space-y-1">
-            <span className="text-xs sm:text-[13px] font-medium text-slate-600 dark:text-slate-400 block">
+          <div className="space-y-1 min-w-0 flex-1">
+            <span className="text-[11px] sm:text-[13px] font-medium text-slate-600 dark:text-slate-400 block leading-tight">
               Chưa hoàn thành
             </span>
-            <span className="text-2xl sm:text-[28px] font-black text-[#9333EA] block tracking-tight leading-none py-0.5">
+            <span className="text-xl sm:text-[28px] font-black text-[#9333EA] block tracking-tight leading-none py-0.5">
               {pendingCount}
             </span>
           </div>
-          <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-full border border-purple-300/70 bg-white/70 dark:bg-slate-900 flex items-center justify-center text-[#9333EA] shrink-0">
-            <Clock className="w-4.5 h-4.5 stroke-[1.75]" />
+          <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-full border border-purple-300/70 bg-white/70 dark:bg-slate-900 flex items-center justify-center text-[#9333EA] shrink-0">
+            <Clock className="w-4 h-4 sm:w-4.5 sm:h-4.5 stroke-[1.75]" />
           </div>
         </div>
       </div>
@@ -1570,7 +1570,7 @@ export function ScheduleView() {
       <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-[0_2px_12px_rgba(0,0,0,0.04)] p-4 sm:p-5 space-y-4">
         {/* Hàng 1: Subtabs Chế độ xem (Dạng Pill bo tròn mềm mại) + Quick Counter */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto max-w-full pb-1 sm:pb-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar max-w-full pb-1 sm:pb-0">
             <button
               type="button"
               onClick={() => setViewMode('week')}
@@ -1645,7 +1645,7 @@ export function ScheduleView() {
           </div>
 
           {/* Quick Counter */}
-          <div className="text-xs text-slate-500 font-medium whitespace-nowrap flex items-center gap-1.5 self-end sm:self-auto px-1">
+          <div className="text-xs text-slate-500 font-medium flex flex-wrap items-center gap-1.5 self-start sm:self-auto px-1">
             <span>Hiển thị:</span>
             <strong className="text-[#061651] dark:text-white font-bold">
               {viewMode === 'week' ? filteredActivities.length : planActivities.length}
@@ -1680,21 +1680,21 @@ export function ScheduleView() {
               placeholder="Tìm kiếm hoạt động, người phụ trách (Lead), phòng học..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-9.5 pr-8 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-full text-xs font-medium text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:border-[#0284C7] focus:ring-1 focus:ring-[#0284C7]/20 transition shadow-2xs"
+              className="w-full pl-9.5 pr-9 py-2.5 sm:py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-full text-base sm:text-xs font-medium text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:border-[#0284C7] focus:ring-1 focus:ring-[#0284C7]/20 transition shadow-2xs min-h-[42px]"
             />
             {searchQuery && (
               <button
                 type="button"
                 onClick={() => setSearchQuery('')}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 w-7 h-7 flex items-center justify-center text-slate-400 hover:text-slate-600 cursor-pointer"
               >
-                <XCircle className="w-3.5 h-3.5" />
+                <XCircle className="w-4 h-4" />
               </button>
             )}
           </div>
 
           {/* Chip filter danh mục chuẩn CLB */}
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 lg:pb-0 text-xs">
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1 lg:pb-0 text-xs">
             <span className="text-slate-500 font-bold text-[11px] whitespace-nowrap flex items-center gap-1 pr-1">
               <Filter className="w-3.5 h-3.5 text-slate-400" />
               <span>Lọc:</span>
@@ -1783,7 +1783,121 @@ export function ScheduleView() {
         {/* ======================================================== */}
         {viewMode === 'week' ? (
           <div className="space-y-3">
-            <div className="rounded-2xl overflow-hidden border border-slate-200/90 dark:border-slate-800 shadow-2xs bg-white dark:bg-slate-900">
+            {/* Mobile View: Weekly Agenda by Day (< md) */}
+            <div className="md:hidden space-y-2.5">
+              {weekDays.map((w) => {
+                const morningItems = cellMap[`morning-${w.isoDate}`] || []
+                const afternoonItems = cellMap[`afternoon-${w.isoDate}`] || []
+                const eveningItems = cellMap[`evening-${w.isoDate}`] || []
+                const totalDayItems = morningItems.length + afternoonItems.length + eveningItems.length
+
+                return (
+                  <div
+                    key={w.isoDate}
+                    className={`rounded-2xl border overflow-hidden shadow-2xs ${
+                      w.isToday
+                        ? 'border-[#0284C7] bg-sky-50/20 dark:bg-sky-950/20'
+                        : 'border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900'
+                    }`}
+                  >
+                    <div
+                      className={`px-3.5 py-2.5 flex items-center justify-between gap-2 ${
+                        w.isToday
+                          ? 'bg-[#0284C7] text-white'
+                          : 'bg-slate-100/90 dark:bg-slate-800 text-[#061651] dark:text-white'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2">
+                        <span className="font-extrabold text-xs uppercase tracking-wide">{w.dayName}</span>
+                        <span className={`text-[11px] font-medium ${w.isToday ? 'text-sky-100' : 'text-slate-500 dark:text-slate-400'}`}>
+                          {w.dateString}
+                        </span>
+                      </div>
+                      {w.isToday ? (
+                        <span className="px-2 py-0.5 rounded-full bg-amber-300 text-[#061651] text-[10px] font-black">
+                          Hôm nay
+                        </span>
+                      ) : (
+                        <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                          {totalDayItems} hoạt động
+                        </span>
+                      )}
+                    </div>
+
+                    {totalDayItems === 0 ? (
+                      <div className="px-3.5 py-3 text-[11px] text-slate-400 dark:text-slate-500 italic">
+                        Không có lịch hoạt động trong ngày
+                      </div>
+                    ) : (
+                      <div className="p-3 space-y-3">
+                        {morningItems.length > 0 && (
+                          <div className="space-y-1.5">
+                            <span className="inline-block px-2 py-0.5 rounded-md bg-[#F0F9FF] dark:bg-sky-950/50 text-[#0284C7] dark:text-sky-300 text-[10px] font-extrabold uppercase">
+                              Ca Sáng
+                            </span>
+                            <div className="space-y-2">
+                              {morningItems.map((item) => (
+                                <ActivityCard
+                                  key={item.id}
+                                  item={item}
+                                  isBCN={isBCN}
+                                  hasPendingEdit={pendingEditIds.has(item.id)}
+                                  onClick={() => handleOpenActivity(item, false)}
+                                  onToggleDone={(e) => handleToggleDone(item.id, e)}
+                                />
+                              ))}
+                            </div>
+                          </div>
+                        )}
+
+                        {afternoonItems.length > 0 && (
+                          <div className="space-y-1.5">
+                            <span className="inline-block px-2 py-0.5 rounded-md bg-[#F0FDF4] dark:bg-emerald-950/50 text-[#16A34A] dark:text-emerald-300 text-[10px] font-extrabold uppercase">
+                              Ca Chiều
+                            </span>
+                            <div className="space-y-2">
+                              {afternoonItems.map((item) => (
+                                <ActivityCard
+                                  key={item.id}
+                                  item={item}
+                                  isBCN={isBCN}
+                                  hasPendingEdit={pendingEditIds.has(item.id)}
+                                  onClick={() => handleOpenActivity(item, false)}
+                                  onToggleDone={(e) => handleToggleDone(item.id, e)}
+                                />
+                              ))}
+                            </div>
+                          </div>
+                        )}
+
+                        {eveningItems.length > 0 && (
+                          <div className="space-y-1.5">
+                            <span className="inline-block px-2 py-0.5 rounded-md bg-[#FFFBEB] dark:bg-amber-950/50 text-[#D97706] dark:text-amber-300 text-[10px] font-extrabold uppercase">
+                              Ca Tối
+                            </span>
+                            <div className="space-y-2">
+                              {eveningItems.map((item) => (
+                                <ActivityCard
+                                  key={item.id}
+                                  item={item}
+                                  isBCN={isBCN}
+                                  hasPendingEdit={pendingEditIds.has(item.id)}
+                                  onClick={() => handleOpenActivity(item, false)}
+                                  onToggleDone={(e) => handleToggleDone(item.id, e)}
+                                />
+                              ))}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )
+              })}
+            </div>
+
+            {/* Desktop View: Weekly Grid Table (md+) */}
+            <div className="hidden md:block rounded-2xl overflow-hidden border border-slate-200/90 dark:border-slate-800 shadow-2xs bg-white dark:bg-slate-900">
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[950px] border-collapse">
                   {/* Table Header: Xanh CLB #0284C7 */}
@@ -1939,7 +2053,154 @@ export function ScheduleView() {
           </div>
         ) : (
           <div className="space-y-3">
-            <div className="rounded-2xl overflow-hidden border border-slate-200/90 dark:border-slate-800 shadow-2xs bg-white dark:bg-slate-900">
+            {/* Mobile View: Plan Cards (< md) */}
+            <div className="md:hidden space-y-2.5">
+              {planActivities.length === 0 ? (
+                <div className="py-12 px-4 text-center text-slate-400 rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-2">
+                  <Search className="w-8 h-8 text-slate-300 mx-auto" />
+                  <p className="font-semibold text-xs sm:text-sm">
+                    Chưa có hoạt động nào trong {selectedQuarter === 'all' ? 'kế hoạch' : selectedQuarter}
+                  </p>
+                  <p className="text-xs text-slate-400">
+                    Bấm nút &ldquo;Thêm Hoạt Động&rdquo; phía trên để thêm hoạt động cho {selectedQuarter === 'all' ? 'CLB' : selectedQuarter}
+                  </p>
+                </div>
+              ) : (
+                planActivities.map((act) => {
+                  const cat = getActivityCategory(act)
+                  const style = CATEGORY_STYLES[cat]
+                  let displayDate = act.timeEnd || act.timeStart || ''
+                  if (act.date) {
+                    const d = new Date(act.date)
+                    if (!isNaN(d.getTime())) {
+                      displayDate = `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`
+                    }
+                  }
+
+                  return (
+                    <div
+                      key={act.id}
+                      onClick={() => handleOpenActivity(act, false)}
+                      className={`p-3.5 rounded-2xl border border-slate-200/90 dark:border-slate-800 space-y-2.5 shadow-2xs cursor-pointer ${
+                        act.done ? 'bg-slate-50/70 dark:bg-slate-900/50' : 'bg-white dark:bg-slate-900'
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+                          {selectedQuarter === 'all' && (
+                            <span className="text-[10px] px-2 py-0.5 rounded-full font-black bg-sky-100 text-[#0284C7] dark:bg-sky-950 dark:text-sky-300">
+                              {getClubQuarter(act.date, act.month)}
+                            </span>
+                          )}
+                          <span className="text-[11px] font-bold text-slate-600 dark:text-slate-300">{act.month}</span>
+                          <span className={`text-[10px] px-1.5 py-0.5 rounded-md font-mono font-bold border leading-none ${style.codeBadge}`}>
+                            {act.code}
+                          </span>
+                          {displayDate && (
+                            <span className="text-[11px] font-bold text-[#0284C7] bg-sky-50 dark:bg-sky-950/40 px-2 py-0.5 rounded-md">
+                              {displayDate}
+                            </span>
+                          )}
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            handleToggleDone(act.id, e)
+                          }}
+                          className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 cursor-pointer hover:bg-sky-50 dark:hover:bg-slate-800"
+                          title={!isBCN ? 'Chỉ BCN mới có quyền xác nhận' : act.done ? 'Chưa hoàn thành' : 'Đã hoàn thành'}
+                        >
+                          {act.done ? (
+                            <div className="w-5 h-5 rounded-md bg-[#0284C7] flex items-center justify-center text-white shadow-xs">
+                              <span className="font-black text-xs leading-none">✓</span>
+                            </div>
+                          ) : (
+                            <div className="w-5 h-5 rounded-md border-2 border-slate-300 dark:border-slate-600" />
+                          )}
+                        </button>
+                      </div>
+
+                      <div>
+                        <h4 className="text-sm font-bold text-[#061651] dark:text-white leading-snug">{act.title}</h4>
+                        {act.notes && (
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 line-clamp-2">{act.notes}</p>
+                        )}
+                      </div>
+
+                      <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-slate-600 dark:text-slate-300">
+                        <span className="inline-flex items-center gap-1 font-semibold">
+                          <User className="w-3.5 h-3.5 text-[#0284C7] shrink-0" />
+                          {act.lead} ({act.department})
+                        </span>
+                        <span className="inline-flex items-center gap-1">
+                          <MapPin className="w-3.5 h-3.5 text-rose-500 shrink-0" />
+                          {act.room} • {act.time}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800 flex-wrap">
+                        {pendingEditIds.has(act.id) ? (
+                          <span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-700 bg-amber-50 border border-amber-300 px-2 py-0.5 rounded-md">
+                            <Clock className="w-3 h-3 animate-pulse" />
+                            Đang chờ duyệt sửa
+                          </span>
+                        ) : (
+                          <span className={`text-[11px] font-bold ${act.done ? 'text-emerald-600' : 'text-amber-600'}`}>
+                            {act.done ? '✓ Đã hoàn thành' : '○ Sắp diễn ra'}
+                          </span>
+                        )}
+
+                        <div className="flex items-center gap-1.5 ml-auto">
+                          {isBCN ? (
+                            <>
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation()
+                                  handleOpenActivity(act, true)
+                                }}
+                                className="px-2.5 py-1.5 rounded-lg font-bold text-xs bg-amber-50 text-amber-900 border border-amber-300 flex items-center gap-1 cursor-pointer"
+                              >
+                                <Pencil className="w-3 h-3 text-amber-700" />
+                                <span>Sửa</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation()
+                                  handleDeleteActivity(act.id)
+                                }}
+                                className="px-2.5 py-1.5 rounded-lg font-bold text-xs bg-rose-50 text-rose-800 border border-rose-300 flex items-center gap-1 cursor-pointer"
+                              >
+                                <Trash2 className="w-3 h-3 text-rose-700" />
+                                <span>Xóa</span>
+                              </button>
+                            </>
+                          ) : isCoreTeam ? (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                handleOpenActivity(act, true)
+                              }}
+                              className="px-2.5 py-1.5 rounded-lg font-bold text-xs bg-sky-50 text-sky-900 border border-sky-300 flex items-center gap-1 cursor-pointer"
+                            >
+                              <Pencil className="w-3 h-3 text-[#0284C7]" />
+                              <span>Đề xuất sửa</span>
+                            </button>
+                          ) : null}
+                        </div>
+                      </div>
+                    </div>
+                  )
+                })
+              )}
+            </div>
+
+            {/* Desktop View: Plan Table (md+) */}
+            <div className="hidden md:block rounded-2xl overflow-hidden border border-slate-200/90 dark:border-slate-800 shadow-2xs bg-white dark:bg-slate-900">
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[1050px] border-collapse text-xs">
                   {/* Header: Xanh CLB #0284C7 */}
@@ -2189,12 +2450,12 @@ export function ScheduleView() {
       {/* MODAL 1: CHI TIẾT & CHỈNH SỬA HOẠT ĐỘNG (FULL EDITABLE) */}
       {/* ======================================================== */}
       {selectedActivity && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm animate-in fade-in duration-150">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-black/50 backdrop-blur-sm animate-in fade-in duration-150">
           <div className={`bg-white dark:bg-slate-900 rounded-3xl ${isEditingSelected ? 'max-w-xl sm:max-w-2xl' : 'max-w-lg'
-            } w-full max-h-[90vh] overflow-y-auto p-5 sm:p-6 shadow-2xl border border-slate-100 dark:border-slate-800 animate-in zoom-in-95 duration-150`}>
+            } w-full max-h-[92dvh] flex flex-col overflow-hidden p-4 sm:p-6 shadow-2xl border border-slate-100 dark:border-slate-800 animate-in zoom-in-95 duration-150`}>
             {!isEditingSelected ? (
               /* CHẾ ĐỘ XEM CHI TIẾT - GỌN GÀNG TINH TẾ (BÉ GỌN CHUẨN YÊU CẦU) */
-              <div className="space-y-2.5 sm:space-y-3">
+              <div className="space-y-2.5 sm:space-y-3 overflow-y-auto overscroll-contain flex-1 pr-0.5">
                 {/* Header bé gọn */}
                 <div className="flex items-center justify-between gap-2.5 pb-2.5 border-b border-slate-100 dark:border-slate-800">
                   <div className="flex items-center gap-2.5 sm:gap-3 flex-1 min-w-0">
@@ -2361,11 +2622,11 @@ export function ScheduleView() {
                 )}
 
                 {/* Footer Actions */}
-                <div className="flex items-center justify-between gap-2.5 pt-2 border-t border-slate-100 dark:border-slate-800">
+                <div className="flex flex-wrap items-center justify-between gap-2.5 pt-2.5 border-t border-slate-100 dark:border-slate-800">
                   <button
                     type="button"
                     onClick={() => handleToggleDone(selectedActivity.id)}
-                    className={`px-3 py-2 rounded-xl font-bold text-xs flex items-center gap-1.5 transition cursor-pointer active:scale-95 shadow-2xs ${!isBCN
+                    className={`px-3 py-2 min-h-[40px] rounded-xl font-bold text-xs flex items-center gap-1.5 transition cursor-pointer active:scale-95 shadow-2xs ${!isBCN
                         ? 'bg-slate-100/80 dark:bg-slate-800/80 text-slate-500 border border-slate-200 hover:border-rose-300 hover:text-rose-600 hover:bg-rose-50/50'
                         : selectedActivity.done
                           ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 hover:bg-emerald-100'
@@ -2397,12 +2658,12 @@ export function ScheduleView() {
                     )}
                   </button>
 
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 ml-auto">
                     {(isBCN || isCoreTeam) && (
                       <button
                         type="button"
                         onClick={handleStartEdit}
-                        className="px-3.5 py-2 rounded-xl border border-slate-200/90 dark:border-slate-700 text-[#061651] dark:text-white hover:bg-slate-100 dark:hover:bg-slate-800 font-bold text-xs flex items-center gap-1.5 transition cursor-pointer active:scale-95"
+                        className="px-3.5 py-2 min-h-[40px] rounded-xl border border-slate-200/90 dark:border-slate-700 text-[#061651] dark:text-white hover:bg-slate-100 dark:hover:bg-slate-800 font-bold text-xs flex items-center gap-1.5 transition cursor-pointer active:scale-95"
                         title={isBCN ? 'Chỉnh sửa trực tiếp thông tin hoạt động' : 'Gửi đề xuất chỉnh sửa thông tin cho Ban Chủ nhiệm duyệt'}
                       >
                         <Pencil className="w-3.5 h-3.5 text-[#0284C7]" />
@@ -2413,7 +2674,7 @@ export function ScheduleView() {
                     <button
                       type="button"
                       onClick={() => setSelectedActivity(null)}
-                      className="px-5 py-2 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] text-white font-bold text-xs shadow-md shadow-sky-500/20 transition cursor-pointer active:scale-95"
+                      className="px-5 py-2 min-h-[40px] rounded-xl bg-[#0284C7] hover:bg-[#0369A1] text-white font-bold text-xs shadow-md shadow-sky-500/20 transition cursor-pointer active:scale-95"
                     >
                       Đóng
                     </button>
@@ -2422,18 +2683,18 @@ export function ScheduleView() {
               </div>
             ) : (
               /* CHẾ ĐỘ CHỈNH SỬA (EDIT FORM) - CHUẨN STYLE ẢNH 1 */
-              <form onSubmit={handleSaveEdit} className="space-y-4">
+              <form onSubmit={handleSaveEdit} className="flex flex-col flex-1 min-h-0 overflow-hidden gap-3">
                 {/* Header chuẩn Style Ảnh 1 */}
-                <div className="flex items-center justify-between pb-3.5 border-b border-slate-100 dark:border-slate-800">
-                  <div className="flex items-center gap-3">
-                    <div className="w-11 h-11 rounded-2xl bg-sky-50 dark:bg-sky-950/60 text-[#0284C7] flex items-center justify-center shrink-0 border border-sky-100 dark:border-sky-900/50 shadow-2xs">
+                <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800 shrink-0 gap-2">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl bg-sky-50 dark:bg-sky-950/60 text-[#0284C7] flex items-center justify-center shrink-0 border border-sky-100 dark:border-sky-900/50 shadow-2xs">
                       <CalendarDays className="w-5 h-5 text-[#0284C7]" />
                     </div>
-                    <div>
-                      <h3 className="text-lg font-black text-[#061651] dark:text-white leading-tight">
+                    <div className="min-w-0">
+                      <h3 className="text-base sm:text-lg font-black text-[#061651] dark:text-white leading-tight truncate">
                         {isBCN ? 'Chỉnh sửa hoạt động CLB' : 'Đề xuất chỉnh sửa hoạt động (Core Team)'}
                       </h3>
-                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 font-normal">
+                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 font-normal truncate">
                         {isBCN
                           ? 'Cập nhật nội dung, thời gian và phân công người phụ trách CLB.'
                           : 'Gửi đề xuất thay đổi lên Ban Chủ nhiệm phê duyệt trước khi cập nhật chính thức.'}
@@ -2443,14 +2704,16 @@ export function ScheduleView() {
                   <button
                     type="button"
                     onClick={() => setIsEditingSelected(false)}
-                    className="w-8 h-8 rounded-full border border-slate-200/80 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition cursor-pointer"
+                    className="w-10 h-10 sm:w-8 sm:h-8 rounded-full border border-slate-200/80 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition cursor-pointer shrink-0"
                   >
                     <X className="w-4 h-4" />
                   </button>
                 </div>
 
-                {/* Danh mục phân loại hoạt động (Tab cards lớn chuẩn Ảnh 1) */}
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-0.5">
+                {/* Form Scroll Container */}
+                <div className="flex-1 overflow-y-auto overscroll-contain pr-1 space-y-3.5 text-xs">
+                  {/* Danh mục phân loại hoạt động (Tab cards lớn chuẩn Ảnh 1) */}
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-0.5">
                   {(
                     [
                       { key: 'training', label: 'Workshop Đào tạo' },
@@ -2477,10 +2740,8 @@ export function ScheduleView() {
                       </button>
                     )
                   })}
-                </div>
+                  </div>
 
-                {/* Form Fields Body */}
-                <div className="max-h-[58vh] overflow-y-auto pr-1 space-y-3.5 text-xs">
                   {/* Hàng 1: Mã hoạt động & Ca hoạt động (Khớp 100% Style Ảnh người dùng yêu cầu) */}
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
@@ -2491,7 +2752,7 @@ export function ScheduleView() {
                         type="text"
                         readOnly
                         value={selectedActivity.code}
-                        className="w-full h-11 px-3.5 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 text-sky-800 dark:text-sky-300 font-mono font-bold text-xs sm:text-sm cursor-not-allowed select-none"
+                        className="w-full h-11 px-3.5 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 text-sky-800 dark:text-sky-300 font-mono font-bold text-base sm:text-sm cursor-not-allowed select-none"
                       />
                       <p className="text-[11px] text-slate-400 mt-1 font-normal">
                         Mã nhận diện chính thức trong kế hoạch CLB
@@ -2522,7 +2783,7 @@ export function ScheduleView() {
                               setEditTime('18:30 - 21:30')
                             }
                           }}
-                          className="w-full h-11 pl-4 pr-10 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-semibold text-xs sm:text-sm focus:ring-2 focus:ring-[#0284C7] focus:border-transparent outline-none transition cursor-pointer appearance-none shadow-2xs"
+                          className="w-full h-11 pl-4 pr-10 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-semibold text-base sm:text-sm focus:ring-2 focus:ring-[#0284C7] focus:border-transparent outline-none transition cursor-pointer appearance-none shadow-2xs"
                         >
                           <option value="morning">Ca Sáng</option>
                           <option value="afternoon">Ca Chiều</option>
@@ -2558,7 +2819,7 @@ export function ScheduleView() {
                           required
                           value={editStartTime}
                           onChange={(e) => handleEditStartTimeChange(e.target.value)}
-                          className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-semibold text-xs sm:text-sm focus:ring-2 focus:ring-[#0284C7] focus:border-transparent outline-none transition cursor-pointer"
+                          className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-semibold text-base sm:text-sm focus:ring-2 focus:ring-[#0284C7] focus:border-transparent outline-none transition cursor-pointer"
                         />
                       </div>
                       <div>
@@ -2570,14 +2831,14 @@ export function ScheduleView() {
                           required
                           value={editEndTime}
                           onChange={(e) => handleEditEndTimeChange(e.target.value)}
-                          className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-semibold text-xs sm:text-sm focus:ring-2 focus:ring-[#0284C7] focus:border-transparent outline-none transition cursor-pointer"
+                          className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-semibold text-base sm:text-sm focus:ring-2 focus:ring-[#0284C7] focus:border-transparent outline-none transition cursor-pointer"
                         />
                       </div>
                     </div>
 
-                    <div className="flex items-center justify-between pt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px] text-slate-500 dark:text-slate-400">
                       <span>Chọn nhanh theo ca chuẩn:</span>
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex items-center gap-1.5 flex-wrap">
                         <button
                           type="button"
                           onClick={() => {
@@ -2629,7 +2890,7 @@ export function ScheduleView() {
                       value={editTitle}
                       onChange={(e) => setEditTitle(e.target.value)}
                       placeholder="VD: Workshop Training Ban Truyền thông (Design & Content)..."
-                      className="w-full h-11 px-3.5 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-semibold text-xs sm:text-sm focus:ring-2 focus:ring-[#0284C7] focus:border-transparent outline-none transition placeholder:text-slate-400 placeholder:font-normal"
+                      className="w-full h-11 px-3.5 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-semibold text-base sm:text-sm focus:ring-2 focus:ring-[#0284C7] focus:border-transparent outline-none transition placeholder:text-slate-400 placeholder:font-normal"
                     />
                   </div>
 
@@ -2645,7 +2906,7 @@ export function ScheduleView() {
                         value={editLead}
                         onChange={(e) => setEditLead(e.target.value)}
                         placeholder="VD: Giang Lê Hiệp / Lê Trần Thuỷ Nguyên..."
-                        className="w-full h-11 px-3.5 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-semibold text-xs sm:text-sm focus:ring-2 focus:ring-[#0284C7] focus:border-transparent outline-none transition placeholder:text-slate-400 placeholder:font-normal"
+                        className="w-full h-11 px-3.5 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-semibold text-base sm:text-sm focus:ring-2 focus:ring-[#0284C7] focus:border-transparent outline-none transition placeholder:text-slate-400 placeholder:font-normal"
                       />
                     </div>
 
@@ -2657,7 +2918,7 @@ export function ScheduleView() {
                         <select
                           value={editDepartment}
                           onChange={(e) => setEditDepartment(e.target.value)}
-                          className="w-full h-11 pl-4 pr-10 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-semibold text-xs sm:text-sm focus:ring-2 focus:ring-[#0284C7] focus:border-transparent outline-none transition cursor-pointer appearance-none shadow-2xs"
+                          className="w-full h-11 pl-4 pr-10 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-semibold text-base sm:text-sm focus:ring-2 focus:ring-[#0284C7] focus:border-transparent outline-none transition cursor-pointer appearance-none shadow-2xs"
                         >
                           <option value="Ban Chủ nhiệm">Ban Chủ nhiệm</option>
                           <option value="Ban Truyền thông">Ban Truyền thông</option>
@@ -2681,7 +2942,7 @@ export function ScheduleView() {
                         required
                         value={editDate}
                         onChange={(e) => setEditDate(e.target.value)}
-                        className="w-full h-11 px-3.5 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-semibold text-xs sm:text-sm focus:ring-2 focus:ring-[#0284C7] focus:border-transparent outline-none transition"
+                        className="w-full h-11 px-3.5 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-semibold text-base sm:text-sm focus:ring-2 focus:ring-[#0284C7] focus:border-transparent outline-none transition"
                       />
                     </div>
 
@@ -2695,7 +2956,7 @@ export function ScheduleView() {
                         value={editRoom}
                         onChange={(e) => setEditRoom(e.target.value)}
                         placeholder="VD: Phòng 514, số 1 Phan Tây Nhạc / Hội trường 101, Tòa C..."
-                        className="w-full h-11 px-3.5 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-semibold text-xs sm:text-sm focus:ring-2 focus:ring-[#0284C7] focus:border-transparent outline-none transition placeholder:text-slate-400 placeholder:font-normal"
+                        className="w-full h-11 px-3.5 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-semibold text-base sm:text-sm focus:ring-2 focus:ring-[#0284C7] focus:border-transparent outline-none transition placeholder:text-slate-400 placeholder:font-normal"
                       />
                     </div>
                   </div>
@@ -2710,7 +2971,7 @@ export function ScheduleView() {
                       value={editNotes}
                       onChange={(e) => setEditNotes(e.target.value)}
                       placeholder="Mô tả cụ thể trường hợp áp dụng, căn cứ phân công, nội dung chuyên môn cần chuẩn bị..."
-                      className="w-full px-3.5 py-2.5 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-normal text-xs sm:text-sm focus:ring-2 focus:ring-[#0284C7] focus:border-transparent outline-none transition resize-none placeholder:text-slate-400"
+                      className="w-full px-3.5 py-2.5 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-normal text-base sm:text-sm focus:ring-2 focus:ring-[#0284C7] focus:border-transparent outline-none transition resize-none placeholder:text-slate-400"
                     />
                   </div>
 
@@ -2739,32 +3000,32 @@ export function ScheduleView() {
                 </div>
 
                 {/* Footer Actions chuẩn Style Ảnh 1 */}
-                <div className="flex items-center justify-between gap-3 pt-3.5 border-t border-slate-100 dark:border-slate-800">
+                <div className="flex flex-col-reverse sm:flex-row sm:items-center justify-between gap-2.5 pt-3 border-t border-slate-100 dark:border-slate-800 shrink-0">
                   {isBCN ? (
                     <button
                       type="button"
                       onClick={() => handleDeleteActivity(selectedActivity.id)}
-                      className="px-3.5 py-2.5 rounded-2xl text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 border border-transparent hover:border-rose-200/80 font-bold text-xs sm:text-[13px] flex items-center gap-1.5 transition cursor-pointer active:scale-95"
+                      className="w-full sm:w-auto px-3.5 py-2.5 min-h-[42px] rounded-2xl text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 border border-rose-200/80 sm:border-transparent hover:border-rose-200/80 font-bold text-xs sm:text-[13px] flex items-center justify-center gap-1.5 transition cursor-pointer active:scale-95"
                     >
                       <Trash2 className="w-4 h-4" />
                       <span>Xóa hoạt động</span>
                     </button>
                   ) : (
-                    <div />
+                    <div className="hidden sm:block" />
                   )}
 
-                  <div className="flex items-center gap-2.5">
+                  <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center gap-2 sm:gap-2.5">
                     <button
                       type="button"
                       onClick={() => setIsEditingSelected(false)}
-                      className="px-5 py-2.5 rounded-2xl border border-slate-200/90 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 font-bold text-xs sm:text-[13px] transition cursor-pointer active:scale-95"
+                      className="w-full sm:w-auto px-5 py-2.5 min-h-[42px] rounded-2xl border border-slate-200/90 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 font-bold text-xs sm:text-[13px] transition cursor-pointer active:scale-95"
                     >
                       Hủy bỏ
                     </button>
 
                     <button
                       type="submit"
-                      className="px-6 py-2.5 rounded-2xl bg-[#0284C7] hover:bg-[#0369A1] text-white font-bold text-xs sm:text-[13px] shadow-md shadow-sky-500/20 flex items-center gap-2 transition active:scale-95 cursor-pointer"
+                      className="w-full sm:w-auto px-6 py-2.5 min-h-[42px] rounded-2xl bg-[#0284C7] hover:bg-[#0369A1] text-white font-bold text-xs sm:text-[13px] shadow-md shadow-sky-500/20 flex items-center justify-center gap-2 transition active:scale-95 cursor-pointer"
                     >
                       {isBCN ? (
                         <>
@@ -2790,19 +3051,19 @@ export function ScheduleView() {
       {/* MODAL 2: THÊM HOẠT ĐỘNG MỚI - CHUẨN STYLE ẢNH 1 */}
       {/* ======================================================== */}
       {isAddModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm animate-in fade-in duration-150">
-          <div className="bg-white dark:bg-slate-900 rounded-3xl max-w-xl sm:max-w-2xl w-full max-h-[90vh] overflow-y-auto p-6 sm:p-7 shadow-2xl border border-slate-100 dark:border-slate-800 animate-in zoom-in-95 duration-150 space-y-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-black/50 backdrop-blur-sm animate-in fade-in duration-150">
+          <div className="bg-white dark:bg-slate-900 rounded-3xl max-w-xl sm:max-w-2xl w-full max-h-[92dvh] flex flex-col overflow-hidden p-4 sm:p-7 shadow-2xl border border-slate-100 dark:border-slate-800 animate-in zoom-in-95 duration-150 gap-3.5">
             {/* Header chuẩn Style Ảnh 1 */}
-            <div className="flex items-center justify-between pb-3.5 border-b border-slate-100 dark:border-slate-800">
-              <div className="flex items-center gap-3">
-                <div className="w-11 h-11 rounded-2xl bg-sky-50 dark:bg-sky-950/60 text-[#0284C7] flex items-center justify-center shrink-0 border border-sky-100 dark:border-sky-900/50 shadow-2xs">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800 shrink-0 gap-2">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl bg-sky-50 dark:bg-sky-950/60 text-[#0284C7] flex items-center justify-center shrink-0 border border-sky-100 dark:border-sky-900/50 shadow-2xs">
                   <Plus className="w-5 h-5 text-[#0284C7] stroke-[2.5]" />
                 </div>
-                <div>
-                  <h3 className="text-lg font-black text-[#061651] dark:text-white leading-tight">
+                <div className="min-w-0">
+                  <h3 className="text-base sm:text-lg font-black text-[#061651] dark:text-white leading-tight truncate">
                     {isBCN ? 'Thêm hoạt động mới vào Lịch CLB' : 'Đề xuất thêm hoạt động mới (Core Team)'}
                   </h3>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 font-normal">
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 font-normal truncate">
                     {isBCN
                       ? 'Khởi tạo sự kiện, phân công phụ trách và cập nhật vào kế hoạch iSSAC.'
                       : 'Gửi đề xuất sự kiện mới lên Ban Chủ nhiệm phê duyệt trước khi cập nhật vào lịch.'}
@@ -2812,45 +3073,45 @@ export function ScheduleView() {
               <button
                 type="button"
                 onClick={() => setIsAddModalOpen(false)}
-                className="w-8 h-8 rounded-full border border-slate-200/80 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition cursor-pointer"
+                className="w-10 h-10 sm:w-8 sm:h-8 rounded-full border border-slate-200/80 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition cursor-pointer shrink-0"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            {/* Danh mục phân loại hoạt động (Tab cards lớn chuẩn Ảnh 1) */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-0.5">
-              {(
-                [
-                  { key: 'training', label: 'Workshop Đào tạo' },
-                  { key: 'meeting', label: 'Họp & Hội nghị' },
-                  { key: 'recruitment', label: 'Sự kiện Tuyển quân' },
-                  { key: 'gala', label: 'Tổng kết & Gala' },
-                ] as const
-              ).map((cat) => {
-                const isSelected = newCategory === cat.key
-                const style = CATEGORY_STYLES[cat.key]
-                return (
-                  <button
-                    key={cat.key}
-                    type="button"
-                    onClick={() => setNewCategory(cat.key)}
-                    className={`py-2.5 px-2 rounded-2xl border-2 font-bold text-xs transition-all flex items-center justify-center text-center cursor-pointer ${isSelected
-                        ? `${style.cardBg} ${style.border} shadow-2xs scale-[1.01]`
-                        : 'bg-white dark:bg-slate-800/80 border-slate-200/80 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:bg-slate-50'
-                      }`}
-                  >
-                    <span className={isSelected ? 'font-black' : 'font-semibold'}>
-                      {cat.label}
-                    </span>
-                  </button>
-                )
-              })}
-            </div>
-
-            <form onSubmit={handleCreateActivity} className="space-y-4">
+            <form onSubmit={handleCreateActivity} className="flex flex-col flex-1 min-h-0 overflow-hidden gap-3">
               {/* Form Fields Body */}
-              <div className="max-h-[58vh] overflow-y-auto pr-1 space-y-3.5 text-xs">
+              <div className="flex-1 overflow-y-auto overscroll-contain pr-1 space-y-3.5 text-xs">
+                {/* Danh mục phân loại hoạt động (Tab cards lớn chuẩn Ảnh 1) */}
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-0.5">
+                  {(
+                    [
+                      { key: 'training', label: 'Workshop Đào tạo' },
+                      { key: 'meeting', label: 'Họp & Hội nghị' },
+                      { key: 'recruitment', label: 'Sự kiện Tuyển quân' },
+                      { key: 'gala', label: 'Tổng kết & Gala' },
+                    ] as const
+                  ).map((cat) => {
+                    const isSelected = newCategory === cat.key
+                    const style = CATEGORY_STYLES[cat.key]
+                    return (
+                      <button
+                        key={cat.key}
+                        type="button"
+                        onClick={() => setNewCategory(cat.key)}
+                        className={`py-2.5 px-2 rounded-2xl border-2 font-bold text-xs transition-all flex items-center justify-center text-center cursor-pointer ${isSelected
+                            ? `${style.cardBg} ${style.border} shadow-2xs scale-[1.01]`
+                            : 'bg-white dark:bg-slate-800/80 border-slate-200/80 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:bg-slate-50'
+                          }`}
+                      >
+                        <span className={isSelected ? 'font-black' : 'font-semibold'}>
+                          {cat.label}
+                        </span>
+                      </button>
+                    )
+                  })}
+                </div>
+
                 {/* Hàng 1: Mã hoạt động & Ca hoạt động (Khớp 100% Style Ảnh người dùng yêu cầu) */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
@@ -2863,7 +3124,7 @@ export function ScheduleView() {
                       value={newCode}
                       onChange={(e) => setNewCode(e.target.value)}
                       placeholder="VD: iSSAC-WS03"
-                      className="w-full h-11 px-3.5 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sky-800 dark:text-sky-300 font-mono font-bold text-xs sm:text-sm focus:ring-2 focus:ring-[#0284C7] focus:border-transparent outline-none transition placeholder:text-slate-400 placeholder:font-normal"
+                      className="w-full h-11 px-3.5 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sky-800 dark:text-sky-300 font-mono font-bold text-base sm:text-sm focus:ring-2 focus:ring-[#0284C7] focus:border-transparent outline-none transition placeholder:text-slate-400 placeholder:font-normal"
                     />
                     <p className="text-[11px] text-slate-400 mt-1 font-normal">
                       Tự động gợi ý mã kế tiếp
@@ -2894,7 +3155,7 @@ export function ScheduleView() {
                             setNewTime('18:30 - 21:30')
                           }
                         }}
-                        className="w-full h-11 pl-4 pr-10 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-semibold text-xs sm:text-sm focus:ring-2 focus:ring-[#0284C7] focus:border-transparent outline-none transition cursor-pointer appearance-none shadow-2xs"
+                        className="w-full h-11 pl-4 pr-10 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-semibold text-base sm:text-sm focus:ring-2 focus:ring-[#0284C7] focus:border-transparent outline-none transition cursor-pointer appearance-none shadow-2xs"
                       >
                         <option value="morning">Ca Sáng</option>
                         <option value="afternoon">Ca Chiều</option>
@@ -2930,7 +3191,7 @@ export function ScheduleView() {
                         required
                         value={newStartTime}
                         onChange={(e) => handleNewStartTimeChange(e.target.value)}
-                        className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-semibold text-xs sm:text-sm focus:ring-2 focus:ring-[#0284C7] focus:border-transparent outline-none transition cursor-pointer"
+                        className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-semibold text-base sm:text-sm focus:ring-2 focus:ring-[#0284C7] focus:border-transparent outline-none transition cursor-pointer"
                       />
                     </div>
                     <div>
@@ -2942,14 +3203,14 @@ export function ScheduleView() {
                         required
                         value={newEndTime}
                         onChange={(e) => handleNewEndTimeChange(e.target.value)}
-                        className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-semibold text-xs sm:text-sm focus:ring-2 focus:ring-[#0284C7] focus:border-transparent outline-none transition cursor-pointer"
+                        className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-semibold text-base sm:text-sm focus:ring-2 focus:ring-[#0284C7] focus:border-transparent outline-none transition cursor-pointer"
                       />
                     </div>
                   </div>
 
-                  <div className="flex items-center justify-between pt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px] text-slate-500 dark:text-slate-400">
                     <span>Chọn nhanh theo ca chuẩn:</span>
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex items-center gap-1.5 flex-wrap">
                       <button
                         type="button"
                         onClick={() => {
@@ -3001,7 +3262,7 @@ export function ScheduleView() {
                     placeholder="VD: Workshop Training kỹ năng TVTS & Kỹ năng mềm..."
                     value={newTitle}
                     onChange={(e) => setNewTitle(e.target.value)}
-                    className="w-full h-11 px-3.5 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-semibold text-xs sm:text-sm focus:ring-2 focus:ring-[#0284C7] focus:border-transparent outline-none transition placeholder:text-slate-400 placeholder:font-normal"
+                    className="w-full h-11 px-3.5 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-semibold text-base sm:text-sm focus:ring-2 focus:ring-[#0284C7] focus:border-transparent outline-none transition placeholder:text-slate-400 placeholder:font-normal"
                   />
                 </div>
 
@@ -3017,7 +3278,7 @@ export function ScheduleView() {
                       placeholder="VD: Giang Lê Hiệp / Lê Trần Thuỷ Nguyên..."
                       value={newLead}
                       onChange={(e) => setNewLead(e.target.value)}
-                      className="w-full h-11 px-3.5 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-semibold text-xs sm:text-sm focus:ring-2 focus:ring-[#0284C7] focus:border-transparent outline-none transition placeholder:text-slate-400 placeholder:font-normal"
+                      className="w-full h-11 px-3.5 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-semibold text-base sm:text-sm focus:ring-2 focus:ring-[#0284C7] focus:border-transparent outline-none transition placeholder:text-slate-400 placeholder:font-normal"
                     />
                   </div>
 
@@ -3029,7 +3290,7 @@ export function ScheduleView() {
                       <select
                         value={newDepartment}
                         onChange={(e) => setNewDepartment(e.target.value)}
-                        className="w-full h-11 pl-4 pr-10 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-semibold text-xs sm:text-sm focus:ring-2 focus:ring-[#0284C7] focus:border-transparent outline-none transition cursor-pointer appearance-none shadow-2xs"
+                        className="w-full h-11 pl-4 pr-10 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-semibold text-base sm:text-sm focus:ring-2 focus:ring-[#0284C7] focus:border-transparent outline-none transition cursor-pointer appearance-none shadow-2xs"
                       >
                         <option value="Ban Chủ nhiệm">Ban Chủ nhiệm</option>
                         <option value="Ban Truyền thông">Ban Truyền thông</option>
@@ -3053,7 +3314,7 @@ export function ScheduleView() {
                       required
                       value={newDate}
                       onChange={(e) => setNewDate(e.target.value)}
-                      className="w-full h-11 px-3.5 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-semibold text-xs sm:text-sm focus:ring-2 focus:ring-[#0284C7] focus:border-transparent outline-none transition"
+                      className="w-full h-11 px-3.5 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-semibold text-base sm:text-sm focus:ring-2 focus:ring-[#0284C7] focus:border-transparent outline-none transition"
                     />
                   </div>
 
@@ -3067,7 +3328,7 @@ export function ScheduleView() {
                       placeholder="VD: Phòng 514, số 1 Phan Tây Nhạc / Hội trường 101, Tòa C..."
                       value={newRoom}
                       onChange={(e) => setNewRoom(e.target.value)}
-                      className="w-full h-11 px-3.5 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-semibold text-xs sm:text-sm focus:ring-2 focus:ring-[#0284C7] focus:border-transparent outline-none transition placeholder:text-slate-400 placeholder:font-normal"
+                      className="w-full h-11 px-3.5 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-semibold text-base sm:text-sm focus:ring-2 focus:ring-[#0284C7] focus:border-transparent outline-none transition placeholder:text-slate-400 placeholder:font-normal"
                     />
                   </div>
                 </div>
@@ -3082,7 +3343,7 @@ export function ScheduleView() {
                     value={newNotes}
                     onChange={(e) => setNewNotes(e.target.value)}
                     placeholder="Mô tả cụ thể trường hợp áp dụng, căn cứ phân công, nội dung chuyên môn cần chuẩn bị..."
-                    className="w-full px-3.5 py-2.5 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-normal text-xs sm:text-sm focus:ring-2 focus:ring-[#0284C7] focus:border-transparent outline-none transition resize-none placeholder:text-slate-400"
+                    className="w-full px-3.5 py-2.5 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-normal text-base sm:text-sm focus:ring-2 focus:ring-[#0284C7] focus:border-transparent outline-none transition resize-none placeholder:text-slate-400"
                   />
                 </div>
 
@@ -3111,17 +3372,17 @@ export function ScheduleView() {
               </div>
 
               {/* Footer Actions chuẩn Style Ảnh 1 */}
-              <div className="flex items-center justify-end gap-2.5 pt-3.5 border-t border-slate-100 dark:border-slate-800">
+              <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center sm:justify-end gap-2 sm:gap-2.5 pt-3 border-t border-slate-100 dark:border-slate-800 shrink-0">
                 <button
                   type="button"
                   onClick={() => setIsAddModalOpen(false)}
-                  className="px-5 py-2.5 rounded-2xl border border-slate-200/90 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 font-bold text-xs sm:text-[13px] transition cursor-pointer active:scale-95"
+                  className="w-full sm:w-auto px-5 py-2.5 min-h-[42px] rounded-2xl border border-slate-200/90 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 font-bold text-xs sm:text-[13px] transition cursor-pointer active:scale-95"
                 >
                   Hủy bỏ
                 </button>
                 <button
                   type="submit"
-                  className="px-6 py-2.5 rounded-2xl bg-[#0284C7] hover:bg-[#0369A1] text-white font-bold text-xs sm:text-[13px] shadow-md shadow-sky-500/20 flex items-center gap-2 transition active:scale-95 cursor-pointer"
+                  className="w-full sm:w-auto px-6 py-2.5 min-h-[42px] rounded-2xl bg-[#0284C7] hover:bg-[#0369A1] text-white font-bold text-xs sm:text-[13px] shadow-md shadow-sky-500/20 flex items-center justify-center gap-2 transition active:scale-95 cursor-pointer"
                 >
                   {isBCN ? (
                     <>
@@ -3144,22 +3405,22 @@ export function ScheduleView() {
       {/* MODAL 3: DUYỆT ĐỀ XUẤT (ĐẶC QUYỀN DUY NHẤT BAN CHỦ NHIỆM) */}
       {/* ======================================================== */}
       {isApprovalModalOpen && isBCN && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm animate-in fade-in duration-150">
-          <div className="bg-white dark:bg-slate-900 rounded-3xl max-w-3xl lg:max-w-4xl w-full p-6 sm:p-7 shadow-2xl border border-slate-100 dark:border-slate-800 animate-in zoom-in-95 duration-150 space-y-4 max-h-[90vh] flex flex-col">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-black/50 backdrop-blur-sm animate-in fade-in duration-150">
+          <div className="bg-white dark:bg-slate-900 rounded-3xl max-w-3xl lg:max-w-4xl w-full p-4 sm:p-7 shadow-2xl border border-slate-100 dark:border-slate-800 animate-in zoom-in-95 duration-150 space-y-4 max-h-[92dvh] flex flex-col overflow-hidden">
             {/* Modal Header */}
-            <div className="flex items-center justify-between pb-3.5 border-b border-slate-100 dark:border-slate-800 shrink-0">
-              <div className="flex items-center gap-3">
-                <div className="w-11 h-11 rounded-2xl bg-amber-50 dark:bg-amber-950/60 text-amber-600 flex items-center justify-center shrink-0 border border-amber-200 dark:border-amber-900/50 shadow-2xs">
+            <div className="flex items-center justify-between pb-3.5 border-b border-slate-100 dark:border-slate-800 shrink-0 gap-2">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl bg-amber-50 dark:bg-amber-950/60 text-amber-600 flex items-center justify-center shrink-0 border border-amber-200 dark:border-amber-900/50 shadow-2xs">
                   <Bell className="w-5 h-5 text-amber-600" />
                 </div>
-                <div>
-                  <h3 className="text-lg font-black text-[#061651] dark:text-white leading-tight flex items-center gap-2">
+                <div className="min-w-0">
+                  <h3 className="text-base sm:text-lg font-black text-[#061651] dark:text-white leading-tight flex items-center gap-2 flex-wrap">
                     <span>Phê duyệt đề xuất sự kiện & hoạt động</span>
                     <span className="text-xs font-black px-2.5 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-800">
                       {pendingRequests.length} yêu cầu
                     </span>
                   </h3>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 font-normal">
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 font-normal truncate">
                     Duyệt hoặc từ chối các yêu cầu tạo mới và chỉnh sửa hoạt động từ Core Team.
                   </p>
                 </div>
@@ -3167,7 +3428,7 @@ export function ScheduleView() {
               <button
                 type="button"
                 onClick={() => setIsApprovalModalOpen(false)}
-                className="w-8 h-8 rounded-full border border-slate-200/80 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition cursor-pointer"
+                className="w-10 h-10 sm:w-8 sm:h-8 rounded-full border border-slate-200/80 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition cursor-pointer shrink-0"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -3199,7 +3460,7 @@ export function ScheduleView() {
                   return (
                     <div
                       key={req.id}
-                      className="p-5 sm:p-6 rounded-3xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-850 shadow-sm space-y-4 hover:border-slate-300 dark:hover:border-slate-700 transition"
+                      className="p-4 sm:p-6 rounded-3xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-850 shadow-sm space-y-4 hover:border-slate-300 dark:hover:border-slate-700 transition"
                     >
                       {/* 1. THANH TIÊU ĐỀ THẺ: Loại đề xuất, Mã nhận diện, Thời gian & Người gửi (100% nằm trọn trong box) */}
                       <div className="pb-3 border-b border-slate-100 dark:border-slate-800 space-y-2.5">
@@ -3413,11 +3674,11 @@ export function ScheduleView() {
                         </div>
 
                         {/* Dòng nút bấm thao tác căn phải rộng rãi, cân đối */}
-                        <div className="flex items-center justify-end gap-3 pt-0.5">
+                        <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center sm:justify-end gap-2.5 sm:gap-3 pt-0.5">
                           <button
                             type="button"
                             onClick={() => handleRejectRequest(req.id)}
-                            className="px-5 py-2.5 rounded-xl border border-rose-200 dark:border-rose-800 text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 font-bold text-xs sm:text-[13px] flex items-center justify-center gap-1.5 transition active:scale-95 cursor-pointer shadow-2xs"
+                            className="w-full sm:w-auto px-5 py-2.5 min-h-[44px] rounded-xl border border-rose-200 dark:border-rose-800 text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 font-bold text-xs sm:text-[13px] flex items-center justify-center gap-1.5 transition active:scale-95 cursor-pointer shadow-2xs"
                           >
                             <X className="w-4 h-4" />
                             <span>Từ chối</span>
@@ -3425,7 +3686,7 @@ export function ScheduleView() {
                           <button
                             type="button"
                             onClick={() => handleApproveRequest(req.id)}
-                            className="px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs sm:text-[13px] flex items-center justify-center gap-2 shadow-sm shadow-emerald-600/25 transition active:scale-95 cursor-pointer"
+                            className="w-full sm:w-auto px-6 py-2.5 min-h-[44px] rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs sm:text-[13px] flex items-center justify-center gap-2 shadow-sm shadow-emerald-600/25 transition active:scale-95 cursor-pointer"
                           >
                             <Check className="w-4 h-4 stroke-[2.5]" />
                             <span>Chấp nhận & Cập nhật</span>

@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useMemo } from 'react'
 import { useRouter } from 'next/navigation'
+import Link from 'next/link'
 import { useAuth, PRESET_USERS } from '@/lib/auth/AuthContext'
 import { useClub, type ProposalItem } from '@/lib/context/ClubContext'
 import type { RosterMember } from '@/lib/clubData'
@@ -32,6 +33,7 @@ import {
   ChevronDown,
   Check,
   User,
+  ArrowLeft,
 } from 'lucide-react'
 
 export default function AdminPage() {
@@ -164,7 +166,7 @@ export default function AdminPage() {
 
   if (!isAuthChecked) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#FAFBFC]">
+      <div className="min-h-dvh flex items-center justify-center bg-[#070D1E]">
         <div className="w-8 h-8 border-3 border-[#1351D8] border-t-transparent rounded-full animate-spin" />
       </div>
     )
@@ -238,7 +240,7 @@ export default function AdminPage() {
 
   if (!isAuthChecked || !currentUser) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#FAFBFC]">
+      <div className="min-h-dvh flex items-center justify-center bg-[#070D1E]">
         <div className="w-8 h-8 border-3 border-blue-600 border-t-transparent rounded-full animate-spin" />
       </div>
     )
@@ -246,15 +248,15 @@ export default function AdminPage() {
 
   if (!isBCN && !isHR && !canAddOrProposeScore) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#FAFBFC] p-4 text-center">
-        <div className="bg-white p-6 rounded-2xl shadow-md max-w-md">
-          <h3 className="font-bold text-slate-800 mb-2">Không có quyền truy cập</h3>
-          <p className="text-xs text-slate-500 mb-4">
+      <div className="min-h-dvh flex items-center justify-center bg-[#070D1E] p-4 text-center">
+        <div className="bg-[#0B1530] border border-white/10 p-6 rounded-2xl shadow-xl max-w-md text-slate-100">
+          <h3 className="font-bold text-white mb-2">Không có quyền truy cập</h3>
+          <p className="text-xs text-slate-300 mb-4">
             Trang quản trị và chấm điểm chỉ dành cho Ban Chủ nhiệm và Ban Nhân sự. Tài khoản của bạn chỉ có quyền gửi khiếu nại (Q06).
           </p>
           <button
             onClick={() => router.replace('/')}
-            className="px-4 py-2 bg-blue-600 text-white rounded-xl text-xs font-bold cursor-pointer hover:bg-blue-700 transition-colors"
+            className="w-full sm:w-auto min-h-[42px] px-5 py-2 bg-blue-600 text-white rounded-xl text-xs font-bold cursor-pointer hover:bg-blue-700 transition-colors"
           >
             Về Trang chủ
           </button>
@@ -264,125 +266,136 @@ export default function AdminPage() {
   }
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-8">
-      {/* Role Banner Notification */}
-      <div
-        className={`p-4 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
-          isBCN
-            ? 'bg-amber-500/10 border-amber-500/30 text-amber-200'
-            : (isHR || canAddOrProposeScore)
-            ? 'bg-purple-500/10 border-purple-500/30 text-purple-200'
-            : 'bg-blue-500/10 border-blue-500/30 text-blue-200'
-        }`}
-      >
-        <div className="flex items-center gap-3">
-          <div
-            className={`w-10 h-10 rounded-xl flex items-center justify-center font-bold text-white text-base ${currentUser.avatarBg}`}
+    <div className="min-h-dvh bg-[#070D1E] text-slate-100 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+      <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-5 sm:py-10 space-y-6 sm:space-y-8">
+        <div className="flex items-center justify-between gap-2">
+          <Link
+            href="/"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[38px] rounded-xl text-xs font-bold bg-white/5 hover:bg-white/10 text-slate-200 border border-white/10 transition"
           >
-            {isBCN ? <Crown className="w-5 h-5 text-white" /> : <ClipboardList className="w-5 h-5 text-white" />}
-          </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="font-extrabold text-sm text-white">{currentUser.name}</span>
-              <span className="text-[10px] px-2 py-0.2 rounded-full font-bold bg-black/40 border border-white/10 text-white">
-                {currentUser.roleTitle}
-              </span>
+            <ArrowLeft className="w-3.5 h-3.5" />
+            <span>Về Trang chủ</span>
+          </Link>
+        </div>
+
+        {/* Role Banner Notification */}
+        <div
+          className={`p-3.5 sm:p-4 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+            isBCN
+              ? 'bg-amber-500/10 border-amber-500/30 text-amber-200'
+              : (isHR || canAddOrProposeScore)
+              ? 'bg-purple-500/10 border-purple-500/30 text-purple-200'
+              : 'bg-blue-500/10 border-blue-500/30 text-blue-200'
+          }`}
+        >
+          <div className="flex items-start sm:items-center gap-3 min-w-0">
+            <div
+              className={`w-10 h-10 rounded-xl flex items-center justify-center font-bold text-white text-base shrink-0 ${currentUser.avatarBg}`}
+            >
+              {isBCN ? <Crown className="w-5 h-5 text-white" /> : <ClipboardList className="w-5 h-5 text-white" />}
             </div>
-            <p className="text-xs text-slate-300 mt-0.5">
-              {isBCN
-                ? 'Quyền tối cao: Thêm thành viên mới, duyệt điểm trực tiếp và phê duyệt toàn bộ đề xuất của Ban Nhân sự.'
-                : (isHR || canAddOrProposeScore)
-                ? 'Ban Nhân sự: Có quyền ghi nhận trừ điểm và cộng điểm, đề xuất sẽ chuyển tới Ban Chủ nhiệm phê duyệt.'
-                : 'Trưởng ban: Chấm điểm thành viên trong ban chuyên môn.'}
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-extrabold text-sm text-white">{currentUser.name}</span>
+                <span className="text-[10px] px-2 py-0.5 rounded-full font-bold bg-black/40 border border-white/10 text-white">
+                  {currentUser.roleTitle}
+                </span>
+              </div>
+              <p className="text-xs text-slate-300 mt-0.5 leading-relaxed">
+                {isBCN
+                  ? 'Quyền tối cao: Thêm thành viên mới, duyệt điểm trực tiếp và phê duyệt toàn bộ đề xuất của Ban Nhân sự.'
+                  : (isHR || canAddOrProposeScore)
+                  ? 'Ban Nhân sự: Có quyền ghi nhận trừ điểm và cộng điểm, đề xuất sẽ chuyển tới Ban Chủ nhiệm phê duyệt.'
+                  : 'Trưởng ban: Chấm điểm thành viên trong ban chuyên môn.'}
+              </p>
+            </div>
+          </div>
+
+          {/* Quick switcher in page */}
+          <div className="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-2 w-full sm:w-auto shrink-0">
+            <span className="text-[11px] text-slate-400 font-medium whitespace-nowrap">Chuyển vai trò:</span>
+            <select
+              value={currentUser.id}
+              onChange={(e) => switchUser(e.target.value)}
+              className="w-full sm:w-auto bg-[#0B1530] border border-white/15 rounded-xl px-3 py-2 min-h-[40px] text-base sm:text-xs text-white focus:outline-none"
+            >
+              {PRESET_USERS.map((u) => (
+                <option key={u.id} value={u.id}>
+                  {u.name} ({u.role.toUpperCase()})
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        {/* Admin Header with Actions */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-white/10">
+          <div>
+            <h1 className="text-xl sm:text-3xl font-black text-white">
+              Trung Tâm Quản Trị & Phê Duyệt Điểm
+            </h1>
+            <p className="text-xs text-slate-400 mt-1">
+              Quy trình kiểm soát điểm thi đua nghiêm ngặt theo đúng phân quyền CLB
             </p>
           </div>
-        </div>
 
-        {/* Quick switcher in page */}
-        <div className="flex items-center gap-2 self-start sm:self-auto">
-          <span className="text-[11px] text-slate-400 font-medium">Chuyển vai trò:</span>
-          <select
-            value={currentUser.id}
-            onChange={(e) => switchUser(e.target.value)}
-            className="bg-[#0B1530] border border-white/15 rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none"
-          >
-            {PRESET_USERS.map((u) => (
-              <option key={u.id} value={u.id}>
-                {u.name} ({u.role.toUpperCase()})
-              </option>
-            ))}
-          </select>
-        </div>
-      </div>
+          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+            {/* Add member button (Only for BCN) */}
+            {isBCN && (
+              <button
+                type="button"
+                onClick={() => setAddModalOpen(true)}
+                className="w-full sm:w-auto flex items-center justify-center gap-2 px-4 py-2 min-h-[42px] rounded-xl text-xs font-bold bg-gradient-to-r from-amber-500 to-[#1E63D6] text-white hover:opacity-90 shadow-md transition-all cursor-pointer"
+              >
+                <UserPlus className="w-4 h-4 text-white" />
+                <span>Thêm Thành Viên Mới</span>
+              </button>
+            )}
 
-      {/* Admin Header with Actions */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-white/10">
-        <div>
-          <h1 className="text-2xl sm:text-3xl font-black text-white">
-            Trung Tâm Quản Trị & Phê Duyệt Điểm
-          </h1>
-          <p className="text-xs text-slate-400 mt-1">
-            Quy trình kiểm soát điểm thi đua nghiêm ngặt theo đúng phân quyền CLB
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          {/* Add member button (Only for BCN) */}
-          {isBCN && (
-            <button
-              type="button"
-              onClick={() => setAddModalOpen(true)}
-              className="flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold bg-gradient-to-r from-amber-500 to-[#1E63D6] text-white hover:opacity-90 shadow-md transition-all"
-            >
-              <UserPlus className="w-4 h-4 text-white" />
-              <span>Thêm Thành Viên Mới</span>
-            </button>
-          )}
-
-          {/* Tab Navigation */}
-          <div className="flex gap-1 p-1 glass-panel rounded-xl border border-white/10">
-            <button
-              onClick={() => setActiveTab('proposals')}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
-                activeTab === 'proposals'
-                  ? 'bg-[#1E63D6] text-white shadow'
-                  : 'text-slate-400 hover:text-white'
-              }`}
-            >
-              <FileCheck className="w-3.5 h-3.5" />
-              <span>Chấm & Duyệt ({pendingQueue.length})</span>
-            </button>
-            <button
-              onClick={() => setActiveTab('members')}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
-                activeTab === 'members'
-                  ? 'bg-[#1E63D6] text-white shadow'
-                  : 'text-slate-400 hover:text-white'
-              }`}
-            >
-              <Users className="w-3.5 h-3.5" />
-              <span>Thành Viên ({members.length})</span>
-            </button>
-            <button
-              onClick={() => setActiveTab('settings')}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
-                activeTab === 'settings'
-                  ? 'bg-[#1E63D6] text-white shadow'
-                  : 'text-slate-400 hover:text-white'
-              }`}
-            >
-              <Settings className="w-3.5 h-3.5" />
-              <span>Cài Đặt</span>
-            </button>
+            {/* Tab Navigation */}
+            <div className="flex gap-1 p-1 glass-panel rounded-xl border border-white/10 w-full sm:w-auto overflow-x-auto no-scrollbar">
+              <button
+                onClick={() => setActiveTab('proposals')}
+                className={`flex items-center justify-center gap-1.5 px-3 py-2 min-h-[38px] rounded-lg text-xs font-bold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
+                  activeTab === 'proposals'
+                    ? 'bg-[#1E63D6] text-white shadow'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                <FileCheck className="w-3.5 h-3.5" />
+                <span>Chấm & Duyệt ({pendingQueue.length})</span>
+              </button>
+              <button
+                onClick={() => setActiveTab('members')}
+                className={`flex items-center justify-center gap-1.5 px-3 py-2 min-h-[38px] rounded-lg text-xs font-bold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
+                  activeTab === 'members'
+                    ? 'bg-[#1E63D6] text-white shadow'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                <Users className="w-3.5 h-3.5" />
+                <span>Thành Viên ({members.length})</span>
+              </button>
+              <button
+                onClick={() => setActiveTab('settings')}
+                className={`flex items-center justify-center gap-1.5 px-3 py-2 min-h-[38px] rounded-lg text-xs font-bold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
+                  activeTab === 'settings'
+                    ? 'bg-[#1E63D6] text-white shadow'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                <Settings className="w-3.5 h-3.5" />
+                <span>Cài Đặt</span>
+              </button>
+            </div>
           </div>
         </div>
-      </div>
 
-      {/* TAB 1: Proposals & Approval Hub */}
-      {activeTab === 'proposals' && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
-          {/* Left Form: 5 cols */}
-          <div className="lg:col-span-5 glass-panel-glow rounded-3xl p-6 border border-[#1E63D6]/30 space-y-4">
+        {/* TAB 1: Proposals & Approval Hub */}
+        {activeTab === 'proposals' && (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-8">
+            {/* Left Form: 5 cols */}
+            <div className="lg:col-span-5 glass-panel-glow rounded-3xl p-4 sm:p-6 border border-[#1E63D6]/30 space-y-4">
             <div>
               <div className="flex items-center justify-between">
                 <span className="text-[10px] font-bold uppercase tracking-wider text-[#F5B301]">
@@ -459,18 +472,18 @@ export default function AdminPage() {
                   {isMemberDropdownOpen && (
                     <div className="absolute top-full left-0 right-0 mt-1.5 z-50 bg-[#0A1227] rounded-2xl border border-white/20 shadow-2xl p-2 space-y-2 max-h-72 flex flex-col animate-fadeIn">
                       <div className="relative">
-                        <Search className="w-3.5 h-3.5 absolute left-2.5 top-2.5 text-slate-400" />
+                        <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
                         <input
                           type="text"
                           placeholder="Tìm theo tên hoặc mã SV..."
                           value={memberSearchQuery}
                           onChange={(e) => setMemberSearchQuery(e.target.value)}
                           autoFocus
-                          className="w-full bg-white/5 border border-white/10 rounded-xl pl-8 pr-3 py-1.5 text-xs text-white placeholder-slate-400 focus:outline-none focus:border-[#1E63D6]"
+                          className="w-full bg-white/5 border border-white/10 rounded-xl pl-8 pr-3 py-2 text-base sm:text-xs text-white placeholder-slate-400 focus:outline-none focus:border-[#1E63D6]"
                         />
                       </div>
 
-                      <div className="flex gap-1 overflow-x-auto pb-1 shrink-0 no-scrollbar">
+                      <div className="flex gap-1.5 overflow-x-auto pb-1 shrink-0 no-scrollbar">
                         {[
                           { slug: 'all', name: 'Tất cả' },
                           { slug: 'bcn', name: 'BCN' },
@@ -482,7 +495,7 @@ export default function AdminPage() {
                             key={d.slug}
                             type="button"
                             onClick={() => setMemberDeptFilter(d.slug)}
-                            className={`px-2 py-0.5 rounded-lg text-[10px] font-bold whitespace-nowrap transition cursor-pointer ${
+                            className={`px-2.5 py-1.5 min-h-[30px] rounded-lg text-[10px] font-bold whitespace-nowrap transition cursor-pointer ${
                               memberDeptFilter === d.slug
                                 ? 'bg-[#1E63D6] text-white shadow'
                                 : 'bg-white/5 text-slate-400 hover:text-white'
@@ -585,7 +598,7 @@ export default function AdminPage() {
                 <select
                   value={criterionCode}
                   onChange={(e) => handleCriterionChange(e.target.value)}
-                  className="w-full bg-[#070D1E] border border-white/10 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-[#1E63D6]"
+                  className="w-full bg-[#070D1E] border border-white/10 rounded-xl px-3 py-2.5 min-h-[42px] text-base sm:text-xs text-white focus:outline-none focus:border-[#1E63D6]"
                 >
                   <optgroup label="--- ⚡ ĐIỂM TỰ CHO / TÙY CHỈNH ĐIỂM ---">
                     <option value="CUSTOM_POINT_DEDUCT">⚡ Điểm trừ tự cho (Tùy chỉnh số điểm trừ)</option>
@@ -678,14 +691,14 @@ export default function AdminPage() {
                           value={customPoints}
                           onChange={(e) => setCustomPoints(Number(e.target.value))}
                           placeholder="Nhập số điểm (+ hoặc -)..."
-                          className="w-full bg-[#070D1E] border border-[#F5B301]/40 focus:border-[#F5B301] rounded-xl px-3 py-1.5 text-xs font-black text-white focus:outline-none"
+                          className="w-full bg-[#070D1E] border border-[#F5B301]/40 focus:border-[#F5B301] rounded-xl pl-3 pr-14 py-2 min-h-[40px] text-base sm:text-xs font-black text-white focus:outline-none"
                         />
-                        <span className="absolute right-3 top-2 text-[10px] font-bold text-slate-400">
+                        <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] font-bold text-slate-400">
                           điểm
                         </span>
                       </div>
                       <div
-                        className={`px-2.5 py-1.5 rounded-xl text-xs font-black min-w-[60px] text-center ${
+                        className={`px-2.5 py-2 min-h-[40px] flex items-center justify-center rounded-xl text-xs font-black min-w-[60px] text-center ${
                           customPoints > 0
                             ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
                             : customPoints < 0
@@ -698,14 +711,14 @@ export default function AdminPage() {
                     </div>
 
                     {/* Chips */}
-                    <div className="flex items-center gap-1 flex-wrap">
+                    <div className="flex items-center gap-1.5 flex-wrap">
                       <span className="text-[10px] text-slate-400 mr-0.5">Nhanh:</span>
                       {[-10, -5, -4, -3, -2, -1, 1, 2, 3, 4, 5, 10].map((pt) => (
                         <button
                           key={pt}
                           type="button"
                           onClick={() => setCustomPoints(pt)}
-                          className={`px-1.5 py-0.5 rounded text-[10px] font-bold transition ${
+                          className={`min-w-[36px] min-h-[32px] px-2 py-1 rounded text-[11px] font-bold transition cursor-pointer inline-flex items-center justify-center ${
                             customPoints === pt
                               ? pt > 0
                                 ? 'bg-emerald-500 text-white'
@@ -749,8 +762,8 @@ export default function AdminPage() {
 
               {/* Direct Apply Option for BCN */}
               {isBCN && (
-                <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-between">
-                  <div>
+                <label className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-between gap-3 cursor-pointer min-h-[48px]">
+                  <div className="min-w-0">
                     <span className="text-xs font-bold text-white block">Áp dụng trực tiếp (Quyền BCN)</span>
                     <span className="text-[10px] text-amber-300">Cập nhật ngay vào sổ cái không cần chờ</span>
                   </div>
@@ -758,9 +771,9 @@ export default function AdminPage() {
                     type="checkbox"
                     checked={directApply}
                     onChange={(e) => setDirectApply(e.target.checked)}
-                    className="w-4 h-4 rounded text-[#F5B301] focus:ring-[#F5B301] bg-[#070D1E]"
+                    className="w-5 h-5 shrink-0 rounded text-[#F5B301] focus:ring-[#F5B301] bg-[#070D1E]"
                   />
-                </div>
+                </label>
               )}
 
               {/* Reason */}
@@ -774,7 +787,7 @@ export default function AdminPage() {
                   placeholder="Ghi rõ sự vụ vi phạm hoặc đóng góp..."
                   value={reason}
                   onChange={(e) => setReason(e.target.value)}
-                  className="w-full bg-[#070D1E] border border-white/10 rounded-xl p-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-[#1E63D6]"
+                  className="w-full bg-[#070D1E] border border-white/10 rounded-xl p-3 text-base sm:text-xs text-white placeholder-slate-500 focus:outline-none focus:border-[#1E63D6]"
                 />
               </div>
 
@@ -788,7 +801,7 @@ export default function AdminPage() {
                   placeholder="https://drive.google.com/..."
                   value={evidenceUrl}
                   onChange={(e) => setEvidenceUrl(e.target.value)}
-                  className="w-full bg-[#070D1E] border border-white/10 rounded-xl px-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-[#1E63D6]"
+                  className="w-full bg-[#070D1E] border border-white/10 rounded-xl px-3 py-2.5 min-h-[42px] text-base sm:text-xs text-white placeholder-slate-500 focus:outline-none focus:border-[#1E63D6]"
                 />
               </div>
 
@@ -796,7 +809,7 @@ export default function AdminPage() {
               <button
                 type="submit"
                 disabled={isSubmittingScore}
-                className={`w-full flex items-center justify-center gap-2 py-2.5 rounded-xl text-xs font-extrabold text-white shadow-md transition-all disabled:opacity-50 ${
+                className={`w-full flex items-center justify-center gap-2 min-h-[44px] py-2.5 rounded-xl text-sm sm:text-xs font-extrabold text-white shadow-md transition-all disabled:opacity-50 cursor-pointer ${
                   isBCN && directApply
                     ? 'bg-gradient-to-r from-amber-500 to-[#1E63D6] hover:opacity-90'
                     : 'bg-[#1E63D6] hover:bg-[#1E63D6]/90'
@@ -817,8 +830,8 @@ export default function AdminPage() {
           </div>
 
           {/* Right Queue: 7 cols */}
-          <div className="lg:col-span-7 glass-panel rounded-3xl p-6 border border-white/10 space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-white/10">
+          <div className="lg:col-span-7 glass-panel rounded-3xl p-4 sm:p-6 border border-white/10 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-white/10">
               <div>
                 <h3 className="text-base font-black text-white">
                   {isBCN ? 'Hàng Đợi Chờ BCN Phê Duyệt' : 'Danh Sách Đề Xuất Của Ban Nhân Sự'}
@@ -829,7 +842,7 @@ export default function AdminPage() {
                     : 'Theo dõi tiến độ xét duyệt của Ban Chủ nhiệm'}
                 </p>
               </div>
-              <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-[#F5B301]/20 text-[#F5B301] border border-[#F5B301]/30">
+              <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-[#F5B301]/20 text-[#F5B301] border border-[#F5B301]/30 whitespace-nowrap shrink-0">
                 {pendingQueue.length} chờ BCN duyệt
               </span>
             </div>
@@ -892,12 +905,12 @@ export default function AdminPage() {
 
                       {/* Approval buttons (BCN only) */}
                       {isBCN ? (
-                        <div className="flex gap-2">
+                        <div className="flex items-center gap-2 w-full sm:w-auto">
                           <button
                             type="button"
                             disabled={busyProposalId === item.id}
                             onClick={() => void handleAdminProposalDecision(item.id, false)}
-                            className="flex items-center gap-1 px-3 py-1 rounded-lg font-bold bg-rose-500/10 text-rose-400 border border-rose-500/20 hover:bg-rose-500/20 transition-colors disabled:opacity-50"
+                            className="flex-1 sm:flex-none flex items-center justify-center gap-1 px-3 py-2 min-h-[38px] rounded-lg font-bold bg-rose-500/10 text-rose-400 border border-rose-500/20 hover:bg-rose-500/20 transition-colors disabled:opacity-50 cursor-pointer"
                           >
                             <XCircle className="w-3.5 h-3.5" />
                             <span>{busyProposalId === item.id ? 'Đang lưu...' : 'Từ chối'}</span>
@@ -906,7 +919,7 @@ export default function AdminPage() {
                             type="button"
                             disabled={busyProposalId === item.id}
                             onClick={() => void handleAdminProposalDecision(item.id, true)}
-                            className="flex items-center gap-1 px-3 py-1 rounded-lg font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 hover:bg-emerald-500/20 transition-colors disabled:opacity-50"
+                            className="flex-1 sm:flex-none flex items-center justify-center gap-1 px-3 py-2 min-h-[38px] rounded-lg font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 hover:bg-emerald-500/20 transition-colors disabled:opacity-50 cursor-pointer"
                           >
                             <CheckCircle2 className="w-3.5 h-3.5" />
                             <span>{busyProposalId === item.id ? 'Đang lưu DB...' : 'Duyệt điểm'}</span>
@@ -934,14 +947,14 @@ export default function AdminPage() {
                   {historyQueue.slice(0, 3).map((h) => (
                     <div
                       key={h.id}
-                      className="p-2.5 rounded-xl bg-white/[0.02] border border-white/5 flex items-center justify-between text-xs text-slate-300"
+                      className="p-2.5 rounded-xl bg-white/[0.02] border border-white/5 flex items-center justify-between gap-2 text-xs text-slate-300"
                     >
-                      <div className="truncate mr-2">
+                      <div className="truncate min-w-0 flex-1">
                         <span className="font-semibold text-white">{h.memberName}</span>{' '}
                         <span className="text-slate-400">[{h.criterionCode}] {h.reason}</span>
                       </div>
                       <span
-                        className={`text-[10px] font-bold px-2 py-0.5 rounded ${
+                        className={`text-[10px] font-bold px-2 py-0.5 rounded whitespace-nowrap shrink-0 ${
                           h.status === 'approved'
                             ? 'bg-emerald-500/10 text-emerald-400'
                             : 'bg-rose-500/10 text-rose-400'
@@ -960,7 +973,7 @@ export default function AdminPage() {
 
       {/* TAB 2: Members Directory */}
       {activeTab === 'members' && (
-        <div className="glass-panel rounded-3xl p-6 border border-white/10 space-y-4">
+        <div className="glass-panel rounded-3xl p-4 sm:p-6 border border-white/10 space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-white/10">
             <div>
               <h3 className="text-base font-black text-white">
@@ -975,7 +988,7 @@ export default function AdminPage() {
               <button
                 type="button"
                 onClick={() => setAddModalOpen(true)}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-[#1E63D6] text-white hover:bg-[#1E63D6]/90 shadow"
+                className="w-full sm:w-auto flex items-center justify-center gap-1.5 px-3.5 py-2 min-h-[40px] rounded-xl text-xs font-bold bg-[#1E63D6] text-white hover:bg-[#1E63D6]/90 shadow cursor-pointer"
               >
                 <UserPlus className="w-3.5 h-3.5 text-[#F5B301]" />
                 <span>+ Thêm thành viên</span>
@@ -983,7 +996,52 @@ export default function AdminPage() {
             )}
           </div>
 
-          <div className="overflow-x-auto">
+          {/* Mobile Members Cards */}
+          <div className="md:hidden space-y-2.5">
+            {members.map((m) => (
+              <div
+                key={m.member_code}
+                className="rounded-2xl bg-white/[0.04] border border-white/10 p-3.5 space-y-2 text-xs"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="font-mono text-[11px] text-slate-500">#{m.source_stt}</span>
+                      <span className="font-bold text-white text-sm">{m.full_name}</span>
+                      {m.is_core && (
+                        <span className="text-[10px] px-1.5 py-0.5 rounded font-bold badge-core">
+                          Core
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-[11px] text-slate-400 mt-0.5">
+                      {m.department_name} · {m.position}
+                    </p>
+                  </div>
+                  <span className="font-black text-sm text-white px-2.5 py-1 rounded-lg bg-[#1E63D6]/20 border border-[#1E63D6]/30 shrink-0">
+                    {m.current_score}đ
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2 pt-2 border-t border-white/5 text-[11px]">
+                  <div>
+                    <span className="text-slate-500 block">MSSV</span>
+                    <span className="font-mono text-slate-200">{m.student_id || '-'}</span>
+                  </div>
+                  <div>
+                    <span className="text-slate-500 block">SĐT</span>
+                    <span className="font-mono text-slate-200">{m.phone || '-'}</span>
+                  </div>
+                  <div className="col-span-2">
+                    <span className="text-slate-500 block">Email</span>
+                    <span className="text-slate-300 break-all">{m.email}</span>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-left text-xs text-slate-300">
               <thead className="bg-[#0B1530] text-[11px] uppercase tracking-wider text-slate-400 border-b border-white/10">
                 <tr>
@@ -1029,7 +1087,7 @@ export default function AdminPage() {
 
       {/* TAB 3: System Settings */}
       {activeTab === 'settings' && (
-        <div className="glass-panel rounded-3xl p-6 sm:p-8 border border-white/10 max-w-2xl mx-auto space-y-5">
+        <div className="glass-panel rounded-3xl p-4 sm:p-8 border border-white/10 max-w-2xl mx-auto space-y-5">
           <div>
             <h3 className="text-lg font-black text-white">Cấu Hình Quy Chế Điểm</h3>
             <p className="text-xs text-slate-400 mt-0.5">
@@ -1038,44 +1096,44 @@ export default function AdminPage() {
           </div>
 
           <div className="space-y-3 text-xs">
-            <div className="flex items-center justify-between p-3 rounded-xl bg-white/5 border border-white/5">
-              <div>
+            <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-white/5 border border-white/5">
+              <div className="min-w-0 flex-1">
                 <span className="font-bold text-white block">Điểm khởi đầu (initial_score)</span>
                 <span className="text-slate-400">Mức điểm cấp cho thành viên đầu nhiệm kỳ</span>
               </div>
-              <span className="font-mono text-sm font-black text-[#F5B301]">60</span>
+              <span className="font-mono text-sm font-black text-[#F5B301] whitespace-nowrap shrink-0">60</span>
             </div>
 
-            <div className="flex items-center justify-between p-3 rounded-xl bg-white/5 border border-white/5">
-              <div>
+            <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-white/5 border border-white/5">
+              <div className="min-w-0 flex-1">
                 <span className="font-bold text-white block">Thang điểm (score_min / score_max)</span>
                 <span className="text-slate-400">Khoảng giới hạn clamp cứng sau mọi đợt tính toán</span>
               </div>
-              <span className="font-mono text-sm font-black text-[#F5B301]">[0, 100]</span>
+              <span className="font-mono text-sm font-black text-[#F5B301] whitespace-nowrap shrink-0">[0, 100]</span>
             </div>
 
-            <div className="flex items-center justify-between p-3 rounded-xl bg-white/5 border border-white/5">
-              <div>
+            <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-white/5 border border-white/5">
+              <div className="min-w-0 flex-1">
                 <span className="font-bold text-white block">Trần tương tác tháng (interaction_cap)</span>
                 <span className="text-slate-400">Hạn ngạch tối đa cho nhóm C01 + C02 + C03</span>
               </div>
-              <span className="font-mono text-sm font-black text-[#F5B301]">15 đ/tháng</span>
+              <span className="font-mono text-sm font-black text-[#F5B301] whitespace-nowrap shrink-0">15 đ/tháng</span>
             </div>
 
-            <div className="flex items-center justify-between p-3 rounded-xl bg-white/5 border border-white/5">
-              <div>
+            <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-white/5 border border-white/5">
+              <div className="min-w-0 flex-1">
                 <span className="font-bold text-white block">Chế tài Core Team (core_multiplier)</span>
                 <span className="text-slate-400">Hệ số nhân đôi cho điểm trừ vi phạm</span>
               </div>
-              <span className="font-mono text-sm font-black text-[#F5B301]">×2</span>
+              <span className="font-mono text-sm font-black text-[#F5B301] whitespace-nowrap shrink-0">×2</span>
             </div>
 
-            <div className="flex items-center justify-between p-3 rounded-xl bg-white/5 border border-white/5">
-              <div>
+            <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-white/5 border border-white/5">
+              <div className="min-w-0 flex-1">
                 <span className="font-bold text-white block">Số lần T02 dừng tư cách (t02_max_count)</span>
                 <span className="text-slate-400">Vắng họp không phép kích hoạt hồ sơ xem xét</span>
               </div>
-              <span className="font-mono text-sm font-black text-[#F5B301]">3 lần</span>
+              <span className="font-mono text-sm font-black text-[#F5B301] whitespace-nowrap shrink-0">3 lần</span>
             </div>
           </div>
         </div>
@@ -1083,6 +1141,7 @@ export default function AdminPage() {
 
       {/* Add Member Modal */}
       <AddMemberModal isOpen={addModalOpen} onClose={() => setAddModalOpen(false)} />
+      </div>
     </div>
   )
 }

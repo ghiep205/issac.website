@@ -41,7 +41,7 @@ export function RulesGuide() {
       </div>
 
       {/* Tabs */}
-      <div className="flex gap-2 p-1.5 glass-panel rounded-2xl border border-white/10 w-fit">
+      <div className="flex flex-wrap sm:inline-flex gap-2 p-1.5 glass-panel rounded-2xl border border-white/10 w-full sm:w-fit max-w-full">
         <button
           onClick={() => setActiveTab('add')}
           className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all ${

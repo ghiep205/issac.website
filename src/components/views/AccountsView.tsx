@@ -601,7 +601,7 @@ export function AccountsView() {
             </div>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-3 w-full sm:w-auto">
             <div className="relative w-full sm:w-64">
               <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
@@ -609,7 +609,7 @@ export function AccountsView() {
                 placeholder={language === 'vi' ? 'Tìm tên, email, ban...' : 'Search name, email, dept...'}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-8.5 pr-3 py-1.5 text-xs text-slate-800 focus:bg-white focus:outline-none focus:border-[#0284C7] transition shadow-2xs"
+                className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-8.5 pr-3 py-2.5 sm:py-1.5 text-base sm:text-xs text-slate-800 focus:bg-white focus:outline-none focus:border-[#0284C7] transition shadow-2xs min-h-[42px] sm:min-h-0"
               />
             </div>
           </div>
@@ -628,7 +628,7 @@ export function AccountsView() {
                 className="p-3.5 bg-slate-50/70 border border-slate-200/90 rounded-2xl space-y-3 shadow-2xs"
               >
                 <div className="flex items-start justify-between gap-2.5">
-                  <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="flex items-center gap-2.5 min-w-0 flex-1">
                     <div className="w-10 h-10 rounded-full bg-[#F0F9FF] text-[#0284C7] border border-sky-200/80 font-bold flex items-center justify-center text-xs shrink-0 shadow-2xs overflow-hidden">
                       {avatarUrl ? (
                         <img src={avatarUrl} alt={account.fullName} className="w-full h-full object-cover" />
@@ -636,7 +636,7 @@ export function AccountsView() {
                         <span>{account.fullName.charAt(0)}</span>
                       )}
                     </div>
-                    <div className="min-w-0">
+                    <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-1.5 flex-wrap">
                         <span className="font-extrabold text-[#061651] text-sm">
                           {account.fullName}
@@ -647,7 +647,7 @@ export function AccountsView() {
                           </span>
                         )}
                       </div>
-                      <p className="text-[11px] text-slate-500 font-mono truncate">
+                      <p className="text-[11px] text-slate-500 font-mono break-all mt-0.5">
                         {account.email}
                         {account.studentId && account.studentId !== 'STAFF-001' ? ` · MSSV: ${account.studentId}` : ''}
                       </p>
@@ -663,7 +663,8 @@ export function AccountsView() {
                   </span>
                 </div>
 
-                <div className="flex items-center justify-between text-xs pt-1 border-t border-slate-200/60">
+                {/* Role & Status */}
+                <div className="flex items-center justify-between gap-2 flex-wrap text-xs pt-1.5 border-t border-slate-200/60">
                   <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-sky-50 text-[#0284C7] border border-sky-200/70">
                     {account.roleTitle}
                   </span>
@@ -680,12 +681,40 @@ export function AccountsView() {
                   )}
                 </div>
 
+                {/* Password Row on Mobile */}
+                <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-slate-200/60 text-xs">
+                  <span className="text-[11px] font-semibold text-slate-500">
+                    {language === 'vi' ? 'Mật khẩu:' : 'Password:'}
+                  </span>
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <span className="font-mono text-xs font-bold text-slate-800 bg-white px-2.5 py-1 rounded-lg border border-slate-200/80 truncate max-w-[150px]">
+                      {isPasswordRevealed ? account.passwordPlain : '••••••••'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => togglePasswordReveal(account.id)}
+                      className="w-9 h-9 rounded-lg border border-slate-200 bg-white text-slate-500 hover:text-slate-700 flex items-center justify-center cursor-pointer shrink-0"
+                      title={isPasswordRevealed ? (language === 'vi' ? 'Ẩn mật khẩu' : 'Hide password') : (language === 'vi' ? 'Hiển thị mật khẩu' : 'Show password')}
+                    >
+                      {isPasswordRevealed ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleCopyText(account.passwordPlain, `pass-${account.id}`)}
+                      className="w-9 h-9 rounded-lg border border-slate-200 bg-white text-slate-500 hover:text-slate-700 flex items-center justify-center cursor-pointer shrink-0"
+                      title={language === 'vi' ? 'Sao chép mật khẩu' : 'Copy password'}
+                    >
+                      {copiedId === `pass-${account.id}` ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4" />}
+                    </button>
+                  </div>
+                </div>
+
                 {!account.isFixed && canManageAccounts && (
                   <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-200/60">
                     <button
                       type="button"
                       onClick={() => openEditModalForAccount(account)}
-                      className="px-3 py-1.5 rounded-xl border border-slate-200 hover:border-slate-300 bg-white hover:bg-slate-50 text-[#061651] font-bold text-xs transition flex items-center gap-1 shadow-2xs"
+                      className="px-3.5 py-2 rounded-xl border border-slate-200 hover:border-slate-300 bg-white hover:bg-slate-50 text-[#061651] font-bold text-xs transition flex items-center gap-1.5 shadow-2xs cursor-pointer"
                     >
                       <Edit3 className="w-3.5 h-3.5 text-[#0284C7]" />
                       <span>{language === 'vi' ? 'Sửa thông tin' : 'Edit'}</span>
@@ -693,10 +722,10 @@ export function AccountsView() {
                     <button
                       type="button"
                       onClick={() => handleDelete(account.id, account.fullName)}
-                      className="p-1.5 rounded-xl border border-slate-200 text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition cursor-pointer"
+                      className="w-9 h-9 rounded-xl border border-slate-200 bg-white text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition cursor-pointer flex items-center justify-center"
                       title={language === 'vi' ? 'Xóa tài khoản' : 'Delete account'}
                     >
-                      <Trash2 className="w-3.5 h-3.5" />
+                      <Trash2 className="w-4 h-4" />
                     </button>
                   </div>
                 )}
@@ -860,21 +889,21 @@ export function AccountsView() {
       {/* MODAL: CẤP TÀI KHOẢN MỚI                                       */}
       {/* ============================================================== */}
       {isAddModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-200">
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-2.5 sm:p-4 animate-in fade-in duration-200">
           <div
             ref={addModalScrollRef}
-            className="bg-white rounded-2xl max-w-lg w-full p-6 sm:p-7 border border-slate-200 shadow-2xl space-y-5 animate-in zoom-in-95 duration-200 max-h-[90vh] overflow-y-auto"
+            className="bg-white rounded-2xl max-w-lg w-full p-4 sm:p-7 border border-slate-200 shadow-2xl space-y-5 animate-in zoom-in-95 duration-200 max-h-[92dvh] overflow-y-auto overscroll-contain"
           >
-            <div className="flex items-center justify-between pb-3.5 border-b border-slate-100">
-              <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-xl bg-sky-50 text-[#0284C7] flex items-center justify-center font-bold shadow-2xs border border-sky-200/70">
+            <div className="flex items-center justify-between pb-3.5 border-b border-slate-100 gap-2">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-9 h-9 rounded-xl bg-sky-50 text-[#0284C7] flex items-center justify-center font-bold shadow-2xs border border-sky-200/70 shrink-0">
                   <Plus className="w-5 h-5 stroke-[2.5]" />
                 </div>
-                <div>
-                  <h3 className="text-base font-extrabold text-[#061651]">
+                <div className="min-w-0">
+                  <h3 className="text-base font-extrabold text-[#061651] truncate">
                     {language === 'vi' ? 'Cấp Tài Khoản Cán Bộ Mới' : 'Issue New Staff Account'}
                   </h3>
-                  <p className="text-[11px] text-slate-500 font-medium">
+                  <p className="text-[11px] text-slate-500 font-medium truncate">
                     {language === 'vi' ? 'Tài khoản được cấp có thể đăng nhập ngay trên hệ thống' : 'Account will be able to log in immediately'}
                   </p>
                 </div>
@@ -882,7 +911,7 @@ export function AccountsView() {
               <button
                 type="button"
                 onClick={() => setIsAddModalOpen(false)}
-                className="text-slate-400 hover:text-slate-600 text-lg leading-none cursor-pointer"
+                className="w-10 h-10 sm:w-8 sm:h-8 rounded-xl text-slate-400 hover:text-slate-600 hover:bg-slate-100 text-lg leading-none cursor-pointer flex items-center justify-center shrink-0"
               >
                 ✕
               </button>
@@ -933,7 +962,7 @@ export function AccountsView() {
                 <select
                   value={selectedMemberCode}
                   onChange={(e) => handleSelectMemberForAccount(e.target.value)}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs font-semibold text-slate-800 focus:bg-white focus:outline-none focus:border-[#0284C7] shadow-2xs cursor-pointer"
+                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-base sm:text-xs font-semibold text-slate-800 focus:bg-white focus:outline-none focus:border-[#0284C7] shadow-2xs cursor-pointer min-h-[42px]"
                 >
                   <option value="">{language === 'vi' ? '-- Hoặc nhập thủ công bên dưới --' : '-- Or enter manually below --'}</option>
                   {members.map((m) => {
@@ -958,7 +987,7 @@ export function AccountsView() {
                   placeholder="Ví dụ: Nguyễn Văn A"
                   value={newFullName}
                   onChange={(e) => setNewFullName(e.target.value)}
-                  className="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2 text-xs font-semibold text-slate-800 focus:outline-none focus:border-[#0284C7] shadow-2xs"
+                  className="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 sm:py-2 text-base sm:text-xs font-semibold text-slate-800 focus:outline-none focus:border-[#0284C7] shadow-2xs"
                 />
               </div>
 
@@ -973,7 +1002,7 @@ export function AccountsView() {
                   placeholder="Ví dụ: 24070622@vnu.edu.vn"
                   value={newEmail}
                   onChange={(e) => setNewEmail(e.target.value)}
-                  className="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2 text-xs font-semibold text-slate-800 focus:outline-none focus:border-[#0284C7] shadow-2xs"
+                  className="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 sm:py-2 text-base sm:text-xs font-semibold text-slate-800 focus:outline-none focus:border-[#0284C7] shadow-2xs"
                 />
               </div>
 
@@ -985,12 +1014,12 @@ export function AccountsView() {
                   placeholder="Ví dụ: 24070622"
                   value={newStudentId}
                   onChange={(e) => setNewStudentId(e.target.value)}
-                  className="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2 text-xs font-semibold text-slate-800 focus:outline-none focus:border-[#0284C7] shadow-2xs"
+                  className="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 sm:py-2 text-base sm:text-xs font-semibold text-slate-800 focus:outline-none focus:border-[#0284C7] shadow-2xs"
                 />
               </div>
 
               {/* Ban phân công & Quyền hạn */}
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1">
                   <label className="block font-bold text-slate-700">{language === 'vi' ? 'Ban được phân công:' : 'Assigned Department:'}</label>
                   <select
@@ -1011,7 +1040,7 @@ export function AccountsView() {
                         setNewRoleTitle(buildDefaultRoleTitle(nextDept, nextRole))
                       }
                     }}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold text-slate-800 focus:outline-none focus:border-[#0284C7] shadow-2xs"
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 sm:py-2 text-base sm:text-xs font-semibold text-slate-800 focus:outline-none focus:border-[#0284C7] shadow-2xs"
                   >
                     <option value="B04">{language === 'vi' ? 'Ban Chủ nhiệm' : 'Executive Board'}</option>
                     <option value="B01">{language === 'vi' ? 'Ban Truyền thông' : 'Communications Dept'}</option>
@@ -1031,7 +1060,7 @@ export function AccountsView() {
                         setNewRoleTitle(buildDefaultRoleTitle(newDeptCode, nextR))
                       }
                     }}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold text-slate-800 focus:outline-none focus:border-[#0284C7] shadow-2xs"
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 sm:py-2 text-base sm:text-xs font-semibold text-slate-800 focus:outline-none focus:border-[#0284C7] shadow-2xs"
                   >
                     <option value="member">{language === 'vi' ? 'Thành viên' : 'Member'}</option>
                     <option value="dept_head">{language === 'vi' ? 'Trưởng / Phó Ban' : 'Dept Head / Vice'}</option>
@@ -1049,7 +1078,7 @@ export function AccountsView() {
                   placeholder="Ví dụ: Phó ban Tư vấn"
                   value={newRoleTitle}
                   onChange={(e) => setNewRoleTitle(e.target.value)}
-                  className="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2 text-xs font-semibold text-slate-800 focus:outline-none focus:border-[#0284C7] shadow-2xs"
+                  className="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 sm:py-2 text-base sm:text-xs font-semibold text-slate-800 focus:outline-none focus:border-[#0284C7] shadow-2xs"
                 />
               </div>
 
@@ -1073,7 +1102,7 @@ export function AccountsView() {
                     required
                     value={newPassword}
                     onChange={(e) => setNewPassword(e.target.value)}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2 text-xs font-mono font-bold text-slate-800 focus:bg-white focus:outline-none focus:border-[#0284C7] shadow-2xs"
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 sm:py-2 text-base sm:text-xs font-mono font-bold text-slate-800 focus:bg-white focus:outline-none focus:border-[#0284C7] shadow-2xs"
                   />
                 </div>
                 <span className="block text-[10.5px] text-slate-400">
@@ -1098,18 +1127,18 @@ export function AccountsView() {
                 </div>
               )}
 
-              <div className="flex justify-end gap-2.5 pt-3 border-t border-slate-100">
+              <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center sm:justify-end gap-2.5 pt-3 border-t border-slate-100">
                 <button
                   type="button"
                   onClick={() => setIsAddModalOpen(false)}
-                  className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100 transition cursor-pointer"
+                  className="w-full sm:w-auto px-4 py-2.5 min-h-[44px] rounded-xl border border-slate-200 sm:border-transparent text-xs font-semibold text-slate-600 hover:bg-slate-100 transition cursor-pointer"
                 >
                   {language === 'vi' ? 'Hủy bỏ' : 'Cancel'}
                 </button>
                 <button
                   type="submit"
                   disabled={isCreatingAccount}
-                  className="px-5 py-2 rounded-xl text-xs font-bold text-white bg-[#0284C7] hover:bg-[#0369A1] shadow-xs transition active:scale-95 cursor-pointer flex items-center gap-1.5 disabled:opacity-60"
+                  className="w-full sm:w-auto px-5 py-2.5 min-h-[44px] rounded-xl text-xs font-bold text-white bg-[#0284C7] hover:bg-[#0369A1] shadow-xs transition active:scale-95 cursor-pointer flex items-center justify-center gap-1.5 disabled:opacity-60"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>
@@ -1132,19 +1161,19 @@ export function AccountsView() {
       {/* MODAL: SỬA THÔNG TIN & ĐỔI MẬT KHẨU TÀI KHOẢN                   */}
       {/* ============================================================== */}
       {editingAccount && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-200">
-          <div className="bg-white rounded-2xl max-w-md w-full max-h-[90vh] overflow-y-auto p-5 sm:p-6 border border-slate-200 shadow-2xl space-y-4 animate-in zoom-in-95 duration-200">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-              <div className="flex items-center gap-2 text-[#061651]">
-                <Edit3 className="w-5 h-5 text-[#0284C7]" />
-                <h3 className="text-base font-extrabold">
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-2.5 sm:p-4 animate-in fade-in duration-200">
+          <div className="bg-white rounded-2xl max-w-md w-full max-h-[92dvh] overflow-y-auto overscroll-contain p-4 sm:p-6 border border-slate-200 shadow-2xl space-y-4 animate-in zoom-in-95 duration-200">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100 gap-2">
+              <div className="flex items-center gap-2 text-[#061651] min-w-0">
+                <Edit3 className="w-5 h-5 text-[#0284C7] shrink-0" />
+                <h3 className="text-base font-extrabold truncate">
                   {language === 'vi' ? 'Sửa Thông Tin Tài Khoản' : 'Edit Account Info'}
                 </h3>
               </div>
               <button
                 type="button"
                 onClick={() => setEditingAccount(null)}
-                className="text-slate-400 hover:text-slate-600 text-lg leading-none cursor-pointer"
+                className="w-10 h-10 sm:w-8 sm:h-8 rounded-xl text-slate-400 hover:text-slate-600 hover:bg-slate-100 text-lg leading-none cursor-pointer flex items-center justify-center shrink-0"
               >
                 ✕
               </button>
@@ -1181,7 +1210,7 @@ export function AccountsView() {
                 </p>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1">
                   <label className="block font-bold text-slate-700">
                     {language === 'vi' ? 'Ban phân công:' : 'Department:'}
@@ -1204,7 +1233,7 @@ export function AccountsView() {
                         setEditRoleTitle(buildDefaultRoleTitle(nextDept, nextRole))
                       }
                     }}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold text-slate-800 focus:outline-none focus:border-[#0284C7]"
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 sm:py-2 text-base sm:text-xs font-semibold text-slate-800 focus:outline-none focus:border-[#0284C7]"
                   >
                     <option value="B04">{language === 'vi' ? 'Ban Chủ nhiệm' : 'Executive Board'}</option>
                     <option value="B01">{language === 'vi' ? 'Ban Truyền thông' : 'Communications Dept'}</option>
@@ -1226,7 +1255,7 @@ export function AccountsView() {
                         setEditRoleTitle(buildDefaultRoleTitle(editDeptCode, nextR))
                       }
                     }}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold text-slate-800 focus:outline-none focus:border-[#0284C7]"
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 sm:py-2 text-base sm:text-xs font-semibold text-slate-800 focus:outline-none focus:border-[#0284C7]"
                   >
                     <option value="member">{language === 'vi' ? 'Thành viên' : 'Member'}</option>
                     <option value="dept_head">{language === 'vi' ? 'Trưởng / Phó Ban' : 'Dept Head / Vice'}</option>
@@ -1244,7 +1273,7 @@ export function AccountsView() {
                   type="text"
                   value={editRoleTitle}
                   onChange={(e) => setEditRoleTitle(e.target.value)}
-                  className="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2 text-xs font-semibold text-slate-800 focus:outline-none focus:border-[#0284C7]"
+                  className="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 sm:py-2 text-base sm:text-xs font-semibold text-slate-800 focus:outline-none focus:border-[#0284C7]"
                 />
               </div>
 
@@ -1257,7 +1286,7 @@ export function AccountsView() {
                   placeholder={language === 'vi' ? 'Nhập mật khẩu mới' : 'Enter new password'}
                   value={editPassword}
                   onChange={(e) => setEditPassword(e.target.value)}
-                  className="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2 text-xs font-mono font-bold text-slate-800 focus:outline-none focus:border-[#0284C7]"
+                  className="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 sm:py-2 text-base sm:text-xs font-mono font-bold text-slate-800 focus:outline-none focus:border-[#0284C7]"
                 />
               </div>
 
@@ -1268,25 +1297,25 @@ export function AccountsView() {
                 <select
                   value={editStatus}
                   onChange={(e) => setEditStatus(e.target.value as 'active' | 'suspended')}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold text-slate-800 focus:outline-none focus:border-[#0284C7]"
+                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 sm:py-2 text-base sm:text-xs font-semibold text-slate-800 focus:outline-none focus:border-[#0284C7]"
                 >
                   <option value="active">{language === 'vi' ? '🟢 Hoạt động bình thường' : '🟢 Active'}</option>
                   <option value="suspended">{language === 'vi' ? '🔴 Tạm khóa (không cho phép đăng nhập)' : '🔴 Suspended'}</option>
                 </select>
               </div>
 
-              <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+              <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center sm:justify-end gap-2 pt-2 border-t border-slate-100">
                 <button
                   type="button"
                   onClick={() => setEditingAccount(null)}
-                  className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100 transition cursor-pointer"
+                  className="w-full sm:w-auto px-4 py-2.5 min-h-[44px] rounded-xl border border-slate-200 sm:border-transparent text-xs font-semibold text-slate-600 hover:bg-slate-100 transition cursor-pointer"
                 >
                   {language === 'vi' ? 'Đóng' : 'Close'}
                 </button>
                 <button
                   type="submit"
                   disabled={isSavingEdit}
-                  className="px-5 py-2 rounded-xl text-xs font-bold text-white bg-[#0284C7] hover:bg-[#0369A1] transition shadow-xs cursor-pointer flex items-center gap-1.5 disabled:opacity-60"
+                  className="w-full sm:w-auto px-5 py-2.5 min-h-[44px] rounded-xl text-xs font-bold text-white bg-[#0284C7] hover:bg-[#0369A1] transition shadow-xs cursor-pointer flex items-center justify-center gap-1.5 disabled:opacity-60"
                 >
                   <Check className="w-3.5 h-3.5" />
                   <span>
