@@ -81,7 +81,7 @@ function isNextRequestConnectionSafe(): boolean {
   return typeof process === 'undefined' || (!process.env.VITEST && process.env.NODE_ENV !== 'test')
 }
 
-async function broadcastClubRealtimeEvent(action?: string): Promise<void> {
+async function broadcastClubRealtimeEvent(action?: string, senderId?: string): Promise<void> {
   if (!hasSupabaseConfig()) return
   const supabase = createAdminClient()
   const channel = supabase.channel('issac-club-realtime')
@@ -90,6 +90,7 @@ async function broadcastClubRealtimeEvent(action?: string): Promise<void> {
       'club_sync',
       {
         action: action || 'sync',
+        ...(senderId ? { senderId } : {}),
         timestamp: new Date().toISOString(),
       },
       { timeout: 1200 }
@@ -103,17 +104,39 @@ async function broadcastClubRealtimeEvent(action?: string): Promise<void> {
   }
 }
 
-function scheduleBroadcastClubRealtimeEvent(action?: string): Promise<void> | void {
+function scheduleBroadcastClubRealtimeEvent(action?: string, senderId?: string): Promise<void> | void {
   if (isNextRequestConnectionSafe()) {
     try {
-      after(() => broadcastClubRealtimeEvent(action))
+      after(() => broadcastClubRealtimeEvent(action, senderId))
       return
     } catch {
-      void broadcastClubRealtimeEvent(action)
+      void broadcastClubRealtimeEvent(action, senderId)
       return
     }
   }
-  return broadcastClubRealtimeEvent(action)
+  return broadcastClubRealtimeEvent(action, senderId)
+}
+
+function arePeriodScoresEqual(
+  a: Record<string, Record<string, number>> | null | undefined,
+  b: Record<string, Record<string, number>> | null | undefined
+): boolean {
+  if (!a || !b) return false
+  const keysA = Object.keys(a)
+  const keysB = Object.keys(b)
+  if (keysA.length !== keysB.length) return false
+  for (const pid of keysA) {
+    const mapA = a[pid]
+    const mapB = b[pid]
+    if (!mapA || !mapB) return false
+    const membersA = Object.keys(mapA)
+    const membersB = Object.keys(mapB)
+    if (membersA.length !== membersB.length) return false
+    for (const mc of membersA) {
+      if (Number(mapA[mc]) !== Number(mapB[mc])) return false
+    }
+  }
+  return true
 }
 
 function compactMembersForNarrowPost(membersList: any[]): any[] {
@@ -211,7 +234,61 @@ async function loadSettingJson<T>(supabase: ReturnType<typeof createAdminClient>
   return null
 }
 
-// GET /api/db/sync — Lấy dữ liệu sự kiện & điểm danh mới nhất từ Supabase
+const SYNC_SETTING_KEYS = [
+  'issac_events_cloud',
+  'issac_active_event_id',
+  'issac_proposals_cloud',
+  'issac_members_cloud',
+  'issac_disputes_cloud',
+  'issac_periods_cloud',
+  'issac_active_period_id',
+  'issac_custom_period_scores',
+  'issac_deleted_proposal_ids',
+  'issac_deleted_event_ids',
+  'issac_deleted_period_ids',
+  'issac_custom_rules_cloud',
+  'issac_issued_accounts_cloud',
+  'issac_deleted_account_ids',
+  'issac_deleted_member_codes_v2',
+  'issac_activities_cloud',
+  'issac_deleted_activity_ids',
+  'issac_schedule_pending_requests',
+  'issac_survey_events_cloud',
+  'issac_survey_feedbacks_cloud',
+  'issac_deleted_survey_event_ids',
+  'issac_survey_custom_questions_cloud',
+  'issac_bcn_survey_notes_cloud',
+]
+
+function computeCloudVersionFromRows(
+  rows: Array<{ key?: string; updated_at?: string | null }>
+): string | null {
+  if (!Array.isArray(rows) || rows.length === 0) return null
+  const entries: string[] = []
+  let hasTimestamp = false
+  for (const r of rows) {
+    if (!r?.key) continue
+    const ts = r.updated_at ? String(r.updated_at) : ''
+    if (ts) hasTimestamp = true
+    entries.push(`${r.key}:${ts}`)
+  }
+  if (!hasTimestamp || entries.length === 0) return null
+  entries.sort()
+  let h1 = 2166136261
+  let h2 = 33554467
+  for (const entry of entries) {
+    for (let i = 0; i < entry.length; i++) {
+      const ch = entry.charCodeAt(i)
+      h1 ^= ch
+      h1 = Math.imul(h1, 16777619)
+      h2 ^= ch
+      h2 = Math.imul(h2, 1099511)
+    }
+  }
+  return `v1-${entries.length}-${(h1 >>> 0).toString(36)}-${(h2 >>> 0).toString(36)}`
+}
+
+// GET /api/db/sync — Lấy dữ liệu sự kiện & điểm danh mới nhất từ Supabase (hỗ trợ conditional ?v=)
 export async function GET(request: Request) {
   if (isNextRequestConnectionSafe()) {
     try {
@@ -220,36 +297,43 @@ export async function GET(request: Request) {
   }
   try {
     const supabase = createAdminClient()
+    let requestedVersion = ''
+    let forceFull = false
+    try {
+      const url = new URL(request.url)
+      requestedVersion = url.searchParams.get('v')?.trim() || ''
+      forceFull = url.searchParams.get('force') === '1'
+    } catch {}
 
-    // 1. Đọc từ bảng settings trong Supabase
+    // Polling có điều kiện (?v=<cloudVersion>): chỉ đọc 2 cột nhẹ (~1.5KB) để tránh tải 200KB khi DB chưa đổi
+    if (requestedVersion && !forceFull) {
+      const { data: versionRows, error: versionErr } = await supabase
+        .from('settings')
+        .select('key, updated_at')
+        .in('key', SYNC_SETTING_KEYS)
+
+      if (!versionErr && Array.isArray(versionRows)) {
+        const currentVersion = computeCloudVersionFromRows(versionRows)
+        if (currentVersion && currentVersion === requestedVersion) {
+          return NextResponse.json(
+            {
+              success: true,
+              unchanged: true,
+              cloudVersion: currentVersion,
+              serverTimestamp: Date.now(),
+              source: 'supabase_cloud',
+            },
+            { headers: NO_STORE_HEADERS }
+          )
+        }
+      }
+    }
+
+    // 1. Đọc toàn bộ từ bảng settings trong Supabase
     const { data, error } = await supabase
       .from('settings')
-      .select('key, value')
-      .in('key', [
-        'issac_events_cloud',
-        'issac_active_event_id',
-        'issac_proposals_cloud',
-        'issac_members_cloud',
-        'issac_disputes_cloud',
-        'issac_periods_cloud',
-        'issac_active_period_id',
-        'issac_custom_period_scores',
-        'issac_deleted_proposal_ids',
-        'issac_deleted_event_ids',
-        'issac_deleted_period_ids',
-        'issac_custom_rules_cloud',
-        'issac_issued_accounts_cloud',
-        'issac_deleted_account_ids',
-        'issac_deleted_member_codes_v2',
-        'issac_activities_cloud',
-        'issac_deleted_activity_ids',
-        'issac_schedule_pending_requests',
-        'issac_survey_events_cloud',
-        'issac_survey_feedbacks_cloud',
-        'issac_deleted_survey_event_ids',
-        'issac_survey_custom_questions_cloud',
-        'issac_bcn_survey_notes_cloud',
-      ])
+      .select('key, value, updated_at')
+      .in('key', SYNC_SETTING_KEYS)
 
     if (!error && Array.isArray(data)) {
       const eventsRow = data.find((r) => r.key === 'issac_events_cloud')
@@ -600,9 +684,11 @@ export async function GET(request: Request) {
         cachedMembers = finalMembers
       }
 
+      const cloudVersion = computeCloudVersionFromRows(data)
       return NextResponse.json(
         {
           success: true,
+          ...(cloudVersion ? { cloudVersion } : {}),
           events: finalEvents,
           activeEventId: activeEventIdFromDb !== null ? activeEventIdFromDb : (cachedActiveEventId || ''),
           proposals: resolvedProposals,
@@ -791,6 +877,7 @@ export async function POST(request: Request) {
     const serverNowMs = Date.now()
     const serverFormattedTime = formatVietnamDateTime(new Date(serverNowMs))
     const serverTimeOnly = formatVietnamTime(new Date(serverNowMs))
+    const clientSenderId = request.headers.get('x-issac-client-id')?.trim() || undefined
     const body = await request.json()
     const {
       action,
@@ -1051,6 +1138,11 @@ export async function POST(request: Request) {
         failedKeys.push(key)
         console.warn(`Supabase CAS ${key} notice:`, dbErrorMsg)
         return { ok: false }
+      }
+
+      if (res.skipped) {
+        attemptedSaves = Math.max(0, attemptedSaves - 1)
+        return { ok: true, value: res.value }
       }
 
       succeededSaves += 1
@@ -2086,6 +2178,15 @@ export async function POST(request: Request) {
           if (action === 'delete_period' && periodId) {
             delete mergedScores[periodId]
           }
+          if (
+            proposalsWereMutated &&
+            customPeriodScores === undefined &&
+            action !== 'delete_period' &&
+            action !== 'reset_period_scores' &&
+            arePeriodScoresEqual(mergedScores, serverScores)
+          ) {
+            return { skip: true }
+          }
           return { nextValue: mergedScores }
         },
       })
@@ -2326,7 +2427,7 @@ export async function POST(request: Request) {
 
     const allSavesOk = attemptedSaves > 0 ? succeededSaves === attemptedSaves : hasSupabaseConfig() && !dbErrorMsg
     if (allSavesOk && succeededSaves > 0) {
-      await scheduleBroadcastClubRealtimeEvent(action)
+      await scheduleBroadcastClubRealtimeEvent(action, clientSenderId)
     }
 
     const postActivePeriodId =

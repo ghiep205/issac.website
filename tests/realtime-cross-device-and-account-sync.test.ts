@@ -906,4 +906,144 @@ describe('Real-Time Cross-Device Sync, Account Isolation & Cross-Module Parity',
       shouldEnqueueFailedSyncOp('create_proposal', { ok: true })
     ).toBe(false)
   })
+
+  it('14. Conditional GET /api/db/sync?v=<cloudVersion> returns tiny unchanged payload when idle, and reject_proposal skips redundant period-scores write while tagging senderId', async () => {
+    const { GET, POST } = await import('@/app/api/db/sync/route')
+    mockHttpSend.mockClear()
+
+    setMockSetting('issac_active_period_id', 'month-2026-11', '2026-12-07T01:00:00.000Z')
+    setMockSetting(
+      'issac_periods_cloud',
+      JSON.stringify([{ id: 'month-2026-11', scope: 'month', name: 'Tháng 11/2026', status: 'active', isCurrent: true }]),
+      '2026-12-07T01:00:00.000Z'
+    )
+    setMockSetting(
+      'issac_custom_period_scores',
+      JSON.stringify({ 'month-2026-11': {}, 'month-2026-10': { '23070691': 5 } }),
+      '2026-12-07T01:00:00.000Z'
+    )
+    setMockSetting(
+      'issac_proposals_cloud',
+      JSON.stringify([
+        {
+          id: 'prop-reject-fast-1',
+          memberCode: '24070753',
+          memberName: 'Hoàng Thị Khánh Linh',
+          memberDept: 'Ban Truyền thông',
+          isCore: false,
+          criterionCode: 'C02',
+          criterionName: 'Bình luận chất lượng',
+          points: 2,
+          reason: 'Test reject skip',
+          proposedBy: 'HR',
+          proposedByRole: 'hr',
+          status: 'pending_bcn',
+          periodId: 'month-2026-11',
+          updatedAt: 1000,
+        },
+      ]),
+      '2026-12-07T01:00:00.000Z'
+    )
+
+    // 1. Initial full GET returns cloudVersion
+    const fullRes = await GET(new Request('http://localhost/api/db/sync?force=1'))
+    expect(fullRes.status).toBe(200)
+    const fullJson = await fullRes.json()
+    expect(fullJson.cloudVersion).toBeTruthy()
+    expect(Array.isArray(fullJson.proposals)).toBe(true)
+
+    // 2. Conditional GET with matching cloudVersion returns tiny unchanged response
+    const condRes = await GET(
+      new Request(`http://localhost/api/db/sync?v=${encodeURIComponent(fullJson.cloudVersion)}`)
+    )
+    expect(condRes.status).toBe(200)
+    const condJson = await condRes.json()
+    expect(condJson.unchanged).toBe(true)
+    expect(condJson.cloudVersion).toBe(fullJson.cloudVersion)
+    expect(condJson.proposals).toBeUndefined()
+
+    // 3. reject_proposal skips redundant issac_custom_period_scores write (attemptedSaves === 1) & tags senderId
+    const postRes = await POST(
+      new Request('http://localhost/api/db/sync', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-issac-client-id': 'tab-test-sender-99',
+          'x-issac-user-id': 'acc-master',
+          'x-issac-member-code': 'STAFF-001',
+          'x-issac-role': 'bcn',
+          'x-issac-dept': 'B04',
+        },
+        body: JSON.stringify({
+          action: 'reject_proposal',
+          proposalId: 'prop-reject-fast-1',
+          expectedPrevStatus: 'pending_bcn',
+        }),
+      })
+    )
+    expect(postRes.status).toBe(200)
+    const postJson = await postRes.json()
+    expect(postJson.success).toBe(true)
+    expect(postJson.attemptedSaves).toBe(1)
+    expect(postJson.succeededSaves).toBe(1)
+    expect(mockHttpSend).toHaveBeenCalledWith(
+      'club_sync',
+      expect.objectContaining({
+        action: 'reject_proposal',
+        senderId: 'tab-test-sender-99',
+      }),
+      expect.any(Object)
+    )
+
+    // 4. Conditional GET with old cloudVersion detects mutation and returns fresh full payload
+    const staleCondRes = await GET(
+      new Request(`http://localhost/api/db/sync?v=${encodeURIComponent(fullJson.cloudVersion)}`)
+    )
+    const staleCondJson = await staleCondRes.json()
+    expect(staleCondJson.unchanged).toBeUndefined()
+    expect(staleCondJson.cloudVersion).not.toBe(fullJson.cloudVersion)
+    expect(staleCondJson.proposals.find((p: any) => p.id === 'prop-reject-fast-1')?.status).toBe('rejected')
+  })
+
+  it('15. fetchSharedCloudSyncSnapshot coalesces simultaneous GET calls into a single HTTP request', async () => {
+    const {
+      fetchSharedCloudSyncSnapshot,
+      invalidateSharedCloudSyncCache,
+    } = await import('@/lib/supabase/realtimeBus')
+    invalidateSharedCloudSyncCache(null)
+
+    const prevFetch = globalThis.fetch
+    let fetchCalls = 0
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
+      fetchCalls += 1
+      const url = String(input)
+      await new Promise((r) => setTimeout(r, 10))
+      if (url.includes('&v=v1-coalesce')) {
+        return new Response(
+          JSON.stringify({ success: true, unchanged: true, cloudVersion: 'v1-coalesce' }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        )
+      }
+      return new Response(
+        JSON.stringify({ success: true, cloudVersion: 'v1-coalesce', proposals: [], members: [] }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      )
+    }) as any
+
+    try {
+      // Simulate AuthContext, ClubContext, and ScheduleView calling simultaneously
+      const [r1, r2, r3] = await Promise.all([
+        fetchSharedCloudSyncSnapshot({ force: true, includeActorHeaders: true }),
+        fetchSharedCloudSyncSnapshot({ force: true, includeActorHeaders: false }),
+        fetchSharedCloudSyncSnapshot({ force: false, includeActorHeaders: false }),
+      ])
+      expect(fetchCalls).toBe(1)
+      expect(r1.ok).toBe(true)
+      expect(r2.data?.cloudVersion).toBe('v1-coalesce')
+      expect(r3.data?.cloudVersion).toBe('v1-coalesce')
+    } finally {
+      globalThis.fetch = prevFetch
+      invalidateSharedCloudSyncCache(null)
+    }
+  })
 })

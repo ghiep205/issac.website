@@ -1,7 +1,16 @@
 'use client'
 
 import React, { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react'
-import { subscribeClubRealtime, setSyncActorHeaders, getSyncActorHeaders, emitRealtimeSyncSignal } from '@/lib/supabase/realtimeBus'
+import {
+  subscribeClubRealtime,
+  setSyncActorHeaders,
+  getSyncActorHeaders,
+  emitRealtimeSyncSignal,
+  fetchSharedCloudSyncSnapshot,
+  getRealtimeClientId,
+  invalidateSharedCloudSyncCache,
+  isRealtimeChannelHealthy,
+} from '@/lib/supabase/realtimeBus'
 import type { UserRole, DepartmentCode } from '@/types/database'
 import {
   isUserBCN,
@@ -769,6 +778,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         keepalive: bodyStr.length < 56000,
         headers: {
           'Content-Type': 'application/json',
+          'x-issac-client-id': getRealtimeClientId(),
           ...getSyncActorHeaders(),
         },
         body: bodyStr,
@@ -786,6 +796,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           }
 
           setCloudSyncError(null)
+          invalidateSharedCloudSyncCache()
           if (Array.isArray(data.accounts)) {
             const cloudIds = new Set(data.accounts.map((a: any) => a?.id).filter(Boolean))
             let changedUnsynced = false
@@ -819,8 +830,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     []
   )
 
+  const hasHydratedCloudAccountsRef = useRef(false)
+  const lastAccountBroadcastAtRef = useRef(0)
+
   // Tải và hợp nhất tài khoản đám mây (Chống mất tài khoản mới tạo và chống hồi sinh tài khoản đã xóa)
-  const fetchCloudAccounts = useCallback(async (): Promise<{
+  const fetchCloudAccounts = useCallback(async (options?: { force?: boolean }): Promise<{
     accounts: IssuedAccount[]
     members: RosterMember[]
     deletedMemberCodes: string[]
@@ -853,21 +867,28 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
 
       const fetchStartedAt = Date.now()
-      const res = await fetch(`/api/db/sync?_ts=${fetchStartedAt}`, {
-        cache: 'no-store',
-        headers: {
-          'Cache-Control': 'no-cache, no-store, must-revalidate',
-          Pragma: 'no-cache',
-        },
+      const shouldForce = Boolean(options?.force) || !hasHydratedCloudAccountsRef.current
+      const syncRes = await fetchSharedCloudSyncSnapshot({
+        force: shouldForce,
+        includeActorHeaders: false,
       })
-      if (!res.ok) {
+      if (!syncRes.ok || !syncRes.data) {
         return null
       }
       if (lastLocalAccountMutationAtRef.current > fetchStartedAt) {
         // Có thao tác tạo/sửa/xóa tài khoản mới hơn xảy ra trong lúc đang GET -> bỏ qua response cũ này
         return null
       }
-      const data = await res.json()
+      const data = syncRes.data
+      if (data.unchanged) {
+        hasHydratedCloudAccountsRef.current = true
+        return {
+          accounts: issuedAccountsRef.current,
+          members: cloudMembersRef.current,
+          deletedMemberCodes: Array.from(deletedMemberCodesRef.current),
+        }
+      }
+      hasHydratedCloudAccountsRef.current = true
 
       if (Array.isArray(data.deletedMemberCodes)) {
         const nextDelMembers = new Set<string>()
@@ -881,8 +902,30 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
 
       if (data.members && Array.isArray(data.members) && data.members.length > 0) {
-        cloudMembersRef.current = data.members
-        setCloudMembers(data.members)
+        const prevMembers = cloudMembersRef.current
+        const nextMembers = data.members as RosterMember[]
+        let membersChanged = prevMembers.length !== nextMembers.length
+        if (!membersChanged) {
+          for (let i = 0; i < nextMembers.length; i++) {
+            const p = prevMembers[i]
+            const n = nextMembers[i]
+            if (
+              p.member_code !== n.member_code ||
+              p.current_score !== n.current_score ||
+              p.updated_at !== n.updated_at ||
+              p.department_code !== n.department_code ||
+              p.is_core !== n.is_core ||
+              p.position !== n.position
+            ) {
+              membersChanged = true
+              break
+            }
+          }
+        }
+        if (membersChanged) {
+          cloudMembersRef.current = nextMembers
+          setCloudMembers(nextMembers)
+        }
       }
 
       // Thu thập identity của các tài khoản ĐANG HOẠT ĐỘNG trên Cloud
@@ -1385,15 +1428,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   // Lắng nghe visibilitychange, storage, Supabase Realtime và chu kỳ polling để cập nhật tài khoản trên mọi thiết bị
   useEffect(() => {
     let backoffUntil = 0
+    let lastPollAt = 0
     const pollAccounts = async (forceResume = false) => {
       if (!forceResume && typeof document !== 'undefined' && document.hidden) return
+      if (!forceResume && isRealtimeChannelHealthy() && Date.now() - lastPollAt < 20000) {
+        return
+      }
       if (forceResume) {
         backoffUntil = 0
       } else if (Date.now() < backoffUntil) {
         return
       }
+      lastPollAt = Date.now()
       try {
-        const res = await fetchCloudAccounts()
+        const res = await fetchCloudAccounts({ force: forceResume })
         if (!res) {
           backoffUntil = Date.now() + 15000
         } else {
@@ -1463,14 +1511,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       try {
         broadcastChannel = new BroadcastChannel('issac_realtime_bus')
         broadcastChannel.onmessage = (event) => {
+          if (event.data?.senderId && event.data.senderId === getRealtimeClientId()) {
+            return
+          }
           if (event.data?.type === 'SYNC_TRIGGER') {
+            lastAccountBroadcastAtRef.current = Date.now()
             void pollAccounts(true)
           }
         }
       } catch {}
     }
 
-    const unsubscribeRealtime = subscribeClubRealtime(() => {
+    const unsubscribeRealtime = subscribeClubRealtime((info) => {
+      if (info?.source === 'postgres' && Date.now() - lastLocalAccountMutationAtRef.current < 1800) {
+        return
+      }
+      if (info?.source === 'broadcast') {
+        lastAccountBroadcastAtRef.current = Date.now()
+      }
       void pollAccounts(true)
     })
 

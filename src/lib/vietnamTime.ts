@@ -6,6 +6,19 @@
 
 export const VIETNAM_TIMEZONE = 'Asia/Ho_Chi_Minh'
 
+const VIETNAM_PARTS_FORMATTER = new Intl.DateTimeFormat('en-GB', {
+  timeZone: VIETNAM_TIMEZONE,
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+  day: '2-digit',
+  month: '2-digit',
+  year: 'numeric',
+  hour12: false,
+})
+
+const NORMALIZED_HISTORY_TS_CACHE = new Map<string, string>()
+
 export interface VietnamTimeParts {
   hour: string
   minute: string
@@ -75,18 +88,7 @@ export function getVietnamTimeParts(inputDate?: Date | string | number): Vietnam
     d = new Date()
   }
 
-  const formatter = new Intl.DateTimeFormat('en-GB', {
-    timeZone: VIETNAM_TIMEZONE,
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-    hour12: false,
-  })
-
-  const parts = formatter.formatToParts(d)
+  const parts = VIETNAM_PARTS_FORMATTER.formatToParts(d)
   const map: Record<string, string> = {}
   for (const part of parts) {
     map[part.type] = part.value
@@ -188,30 +190,40 @@ export function getVietnamSqlDateTime(inputDate?: Date | string | number): strin
  * Nếu là dạng ISO "2026-10-17T13:30:00Z" thì chuyển về "HH:mm DD/MM/YYYY" theo giờ Việt Nam.
  */
 export function normalizeHistoryTimestamp(timeStr?: string): string {
-  if (!timeStr || timeStr === 'Vừa xong' || timeStr.trim() === '') {
+  if (!timeStr || timeStr === 'Vừa xong') {
     return getVietnamNowFormatted()
   }
-  // Loại bỏ dấu ngoặc đơn bọc ngoài nếu có: "(17:37 09/11/2026)" -> "17:37 09/11/2026"
+  if (/^\d{2}:\d{2} \d{2}\/\d{2}\/\d{4}$/.test(timeStr)) {
+    return timeStr
+  }
+  const cached = NORMALIZED_HISTORY_TS_CACHE.get(timeStr)
+  if (cached !== undefined) {
+    return cached
+  }
   const trimmed = timeStr.trim().replace(/^\(|\)$/g, '').trim()
-  if (!trimmed) {
+  if (!trimmed || trimmed === 'Vừa xong') {
     return getVietnamNowFormatted()
   }
-  // Nếu đã là "HH:mm DD/MM/YYYY"
-  if (/^\d{2}:\d{2}\s+\d{2}\/\d{2}\/\d{4}$/.test(trimmed)) {
-    return trimmed
-  }
-  // Nếu là "DD/MM/YYYY HH:mm" -> đảo thành "HH:mm DD/MM/YYYY"
-  if (/^\d{2}\/\d{2}\/\d{4}\s+\d{2}:\d{2}$/.test(trimmed)) {
-    const parts = trimmed.split(/\s+/)
-    return `${parts[1]} ${parts[0]}`
-  }
-  // Nếu là dạng ISO datetime
-  if (trimmed.includes('T') && (trimmed.includes('Z') || trimmed.includes('+') || trimmed.includes('-'))) {
-    return formatVietnamDateTime(trimmed)
-  }
-  // Nếu chỉ có ngày "DD/MM/YYYY", thêm giờ hiện tại của Việt Nam để lịch sử hiển thị đầy đủ
+  // Nếu chỉ có ngày "DD/MM/YYYY", thêm giờ hiện tại của Việt Nam (không cache theo đồng hồ)
   if (/^\d{2}\/\d{2}\/\d{4}$/.test(trimmed)) {
     return `${getVietnamNowTimeFormatted()} ${trimmed}`
   }
-  return formatVietnamDateTime(trimmed)
+
+  let normalized: string
+  // Nếu đã là "HH:mm DD/MM/YYYY"
+  if (/^\d{2}:\d{2}\s+\d{2}\/\d{2}\/\d{4}$/.test(trimmed)) {
+    normalized = trimmed
+  } else if (/^\d{2}\/\d{2}\/\d{4}\s+\d{2}:\d{2}$/.test(trimmed)) {
+    // Nếu là "DD/MM/YYYY HH:mm" -> đảo thành "HH:mm DD/MM/YYYY"
+    const parts = trimmed.split(/\s+/)
+    normalized = `${parts[1]} ${parts[0]}`
+  } else {
+    normalized = formatVietnamDateTime(trimmed)
+  }
+
+  if (NORMALIZED_HISTORY_TS_CACHE.size >= 2000) {
+    NORMALIZED_HISTORY_TS_CACHE.clear()
+  }
+  NORMALIZED_HISTORY_TS_CACHE.set(timeStr, normalized)
+  return normalized
 }

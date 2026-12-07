@@ -47,6 +47,8 @@ import {
 import { useAuth } from '@/lib/auth/AuthContext'
 import {
   emitRealtimeSyncSignal,
+  fetchSharedCloudSyncSnapshot,
+  getRealtimeClientId,
   getSyncActorHeaders,
   reconcileTombstonesWithCloud,
   subscribeClubRealtime,
@@ -422,7 +424,9 @@ export function ScheduleView() {
   )
 
   // Nạp dữ liệu lịch và các đề xuất phê duyệt mới nhất từ server / Supabase
-  const fetchCloudSchedule = useCallback(async () => {
+  const hasHydratedScheduleRef = useRef(false)
+
+  const fetchCloudSchedule = useCallback(async (force = false) => {
     try {
       if (pendingScheduleSyncRef.current) {
         await pendingScheduleSyncRef.current
@@ -431,16 +435,18 @@ export function ScheduleView() {
         return
       }
       const fetchStartedAt = Date.now()
-      const res = await fetch(`/api/db/sync?_ts=${fetchStartedAt}`, {
-        cache: 'no-store',
-        headers: {
-          'Cache-Control': 'no-cache, no-store, must-revalidate',
-          Pragma: 'no-cache',
-        },
+      const syncRes = await fetchSharedCloudSyncSnapshot({
+        force: force || !hasHydratedScheduleRef.current,
+        includeActorHeaders: false,
       })
-      if (!res.ok) return
+      if (!syncRes.ok || !syncRes.data) return
       if (lastLocalScheduleMutationAtRef.current > fetchStartedAt) return
-      const data = await res.json()
+      const data = syncRes.data
+      if (data.unchanged) {
+        hasHydratedScheduleRef.current = true
+        return
+      }
+      hasHydratedScheduleRef.current = true
       if (data.success) {
         const canTrustCloud =
           data.source === 'supabase_cloud' &&
@@ -492,15 +498,15 @@ export function ScheduleView() {
 
   // Cơ chế Real-time đa thiết bị & đa tài khoản: Polling, Storage event & Window Focus
   useEffect(() => {
-    fetchCloudSchedule()
+    fetchCloudSchedule(true)
 
-    // Polling định kỳ mỗi 20 giây khi tab đang active, giảm tải tối đa cho hệ thống
+    // Polling định kỳ mỗi 20 giây khi tab đang active, giảm tải tối đa cho hệ thống (dùng ?v= nhẹ)
     let backoffUntil = 0
     const pollSchedule = async () => {
       if (typeof document !== 'undefined' && document.hidden) return
       if (Date.now() < backoffUntil) return
       try {
-        await fetchCloudSchedule()
+        await fetchCloudSchedule(false)
       } catch {
         backoffUntil = Date.now() + 30000
       }
@@ -538,11 +544,11 @@ export function ScheduleView() {
     }
 
     const handleFocus = () => {
-      fetchCloudSchedule()
+      void fetchCloudSchedule(true)
     }
     const handleVisibilityChange = () => {
       if (typeof document !== 'undefined' && !document.hidden) {
-        fetchCloudSchedule()
+        void fetchCloudSchedule(true)
       }
     }
 
@@ -551,21 +557,27 @@ export function ScheduleView() {
       try {
         broadcastChannel = new BroadcastChannel('issac_realtime_bus')
         broadcastChannel.onmessage = (event) => {
+          if (event.data?.senderId && event.data.senderId === getRealtimeClientId()) {
+            return
+          }
           if (event.data?.type === 'SYNC_TRIGGER') {
-            fetchCloudSchedule()
+            void fetchCloudSchedule(true)
           }
         }
       } catch {}
     }
 
     const handleOnline = () => {
-      void fetchCloudSchedule()
+      void fetchCloudSchedule(true)
     }
     const handlePageShow = () => {
-      void fetchCloudSchedule()
+      void fetchCloudSchedule(true)
     }
-    const unsubscribeRealtime = subscribeClubRealtime(() => {
-      void fetchCloudSchedule()
+    const unsubscribeRealtime = subscribeClubRealtime((info) => {
+      if (info?.source === 'postgres' && Date.now() - lastLocalScheduleMutationAtRef.current < 1800) {
+        return
+      }
+      void fetchCloudSchedule(true)
     })
 
     window.addEventListener('storage', handleStorageChange)

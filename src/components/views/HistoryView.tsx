@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useState, useEffect, useRef } from 'react'
+import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react'
 import { useAuth } from '@/lib/auth/AuthContext'
 import { useClub } from '@/lib/context/ClubContext'
 import { useLanguage } from '@/lib/context/LanguageContext'
@@ -82,7 +82,10 @@ export function HistoryView() {
     }
   }
 
-  const monthPeriods = periods.filter((p) => p.scope === 'month')
+  const monthPeriods = useMemo(
+    () => periods.filter((p) => p.scope === 'month'),
+    [periods]
+  )
   const [selectedPeriodId, setSelectedPeriodId] = useState(
     () => currentActivePeriodId || monthPeriods.find((p) => p.isCurrent)?.id || monthPeriods[0]?.id || 'month-2026-10'
   )
@@ -199,11 +202,26 @@ export function HistoryView() {
     }
   }
 
-  // Helper avatar đồng bộ với MembersView & StatsView
-  const getMemberAvatar = (name: string, memberCode?: string) => {
-    const found = members.find((m) => m.full_name === name || (memberCode && m.member_code === memberCode))
-    return getMemberAvatarUrl(found || { full_name: name, member_code: memberCode })
-  }
+  // Helper avatar O(1) lookup đồng bộ với MembersView & StatsView
+  const memberLookup = useMemo(() => {
+    const byCode = new Map<string, (typeof members)[number]>()
+    const byName = new Map<string, (typeof members)[number]>()
+    for (const m of members) {
+      if (m.member_code) byCode.set(m.member_code, m)
+      if (m.full_name) byName.set(m.full_name, m)
+    }
+    return { byCode, byName }
+  }, [members])
+
+  const getMemberAvatar = useCallback(
+    (name: string, memberCode?: string) => {
+      const found =
+        (memberCode ? memberLookup.byCode.get(memberCode) : undefined) ||
+        memberLookup.byName.get(name)
+      return getMemberAvatarUrl(found || { full_name: name, member_code: memberCode })
+    },
+    [memberLookup]
+  )
 
   // Helper dịch phòng ban sang tiếng Anh
   const translateDept = (deptName?: string) => {
@@ -251,60 +269,77 @@ export function HistoryView() {
     }, 2800)
   }
 
-  const pendingList = proposals.filter((p) => p.status === 'pending_bcn')
-  const pendingDisputesCount = disputes.filter((d) => d.status === 'pending_bcn' || d.status === 'pending_hr_review').length
+  const pendingList = useMemo(
+    () => proposals.filter((p) => p.status === 'pending_bcn'),
+    [proposals]
+  )
+  const pendingDisputesCount = useMemo(
+    () => disputes.filter((d) => d.status === 'pending_bcn' || d.status === 'pending_hr_review').length,
+    [disputes]
+  )
 
   // Ghép các bản ghi được approved từ context vào danh sách lịch sử sống và lọc theo chu kỳ đã chọn
-  const dynamicHistory = proposals
-    .filter((p) => {
-      if (p.status !== 'approved') return false
-      if (!selectedPeriodId || selectedPeriodId === 'ALL') return true
-      return p.periodId === selectedPeriodId || (!p.periodId && selectedPeriodId === 'month-2026-10')
-    })
-    .map((p) => ({
-      id: p.id,
-      memberCode: p.memberCode,
-      time: normalizeHistoryTimestamp(p.createdAt),
-      name: p.memberName,
-      dept: p.memberDept,
-      code: p.criterionCode,
-      title: `${p.criterionName} - ${p.reason}`,
-      points: p.points,
-      type: p.points > 0 ? 'Cộng' : p.points < 0 ? 'Trừ' : 'Ghi nhận',
-      scorer: p.proposedBy,
-      rawProposal: p,
-    }))
+  const dynamicHistory = useMemo(
+    () =>
+      proposals
+        .filter((p) => {
+          if (p.status !== 'approved') return false
+          if (!selectedPeriodId || selectedPeriodId === 'ALL') return true
+          return p.periodId === selectedPeriodId || (!p.periodId && selectedPeriodId === 'month-2026-10')
+        })
+        .map((p) => ({
+          id: p.id,
+          memberCode: p.memberCode,
+          time: normalizeHistoryTimestamp(p.createdAt),
+          name: p.memberName,
+          dept: p.memberDept,
+          code: p.criterionCode,
+          title: `${p.criterionName} - ${p.reason}`,
+          points: p.points,
+          type: p.points > 0 ? 'Cộng' : p.points < 0 ? 'Trừ' : 'Ghi nhận',
+          scorer: p.proposedBy,
+          rawProposal: p,
+        })),
+    [proposals, selectedPeriodId]
+  )
 
-  const combinedHistory = [...dynamicHistory, ...INITIAL_HISTORY]
+  const combinedHistory = useMemo(
+    () => [...dynamicHistory, ...INITIAL_HISTORY],
+    [dynamicHistory]
+  )
 
   // Filter table data: chuẩn hóa logic điểm cộng > 0, điểm trừ < 0, tất cả = mọi bản ghi
-  const filteredHistory = combinedHistory.filter((item) => {
-    // 1. Lọc theo chuỗi tìm kiếm
-    if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase().trim()
-      const matchesSearch =
-        item.name.toLowerCase().includes(q) ||
-        item.memberCode.toLowerCase().includes(q) ||
-        item.code.toLowerCase().includes(q) ||
-        item.title.toLowerCase().includes(q) ||
-        item.scorer.toLowerCase().includes(q)
-      if (!matchesSearch) return false
-    }
-
-    // 2. Lọc theo Ban trực thuộc
-    if (deptFilter !== 'ALL' && item.dept !== deptFilter) {
-      return false
-    }
-
-    // 3. Lọc theo Tab chuẩn: Điểm cộng (> 0), Điểm trừ (< 0), Tất cả (bao gồm cả ghi nhận 0đ)
-    if (activeTab === 'add') return item.points > 0
-    if (activeTab === 'deduct') return item.points < 0
-    return true
-  })
+  const filteredHistory = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase()
+    return combinedHistory.filter((item) => {
+      if (q) {
+        const matchesSearch =
+          item.name.toLowerCase().includes(q) ||
+          item.memberCode.toLowerCase().includes(q) ||
+          item.code.toLowerCase().includes(q) ||
+          item.title.toLowerCase().includes(q) ||
+          item.scorer.toLowerCase().includes(q)
+        if (!matchesSearch) return false
+      }
+      if (deptFilter !== 'ALL' && item.dept !== deptFilter) {
+        return false
+      }
+      if (activeTab === 'add') return item.points > 0
+      if (activeTab === 'deduct') return item.points < 0
+      return true
+    })
+  }, [combinedHistory, searchQuery, deptFilter, activeTab])
 
   // Đếm đúng chuẩn số lượng: Điểm cộng > 0, Điểm trừ < 0
-  const countAdd = combinedHistory.filter((i) => i.points > 0).length
-  const countDeduct = combinedHistory.filter((i) => i.points < 0).length
+  const { countAdd, countDeduct } = useMemo(() => {
+    let add = 0
+    let deduct = 0
+    for (const item of combinedHistory) {
+      if (item.points > 0) add += 1
+      else if (item.points < 0) deduct += 1
+    }
+    return { countAdd: add, countDeduct: deduct }
+  }, [combinedHistory])
 
   // Tự động nhảy về trang 1 khi chuyển tab hoặc thay đổi tìm kiếm / bộ lọc
   useEffect(() => {
@@ -315,10 +350,13 @@ export function HistoryView() {
     1,
     Math.ceil(filteredHistory.length / (pageSize === 0 ? filteredHistory.length || 1 : pageSize))
   )
-  const paginatedHistory =
-    pageSize === 0
-      ? filteredHistory
-      : filteredHistory.slice((currentPage - 1) * pageSize, currentPage * pageSize)
+  const paginatedHistory = useMemo(
+    () =>
+      pageSize === 0
+        ? filteredHistory
+        : filteredHistory.slice((currentPage - 1) * pageSize, currentPage * pageSize),
+    [filteredHistory, pageSize, currentPage]
+  )
 
   // Mở modal Sửa điểm cho BCN
   const handleOpenEdit = (prop?: ProposalItem) => {
@@ -630,7 +668,7 @@ export function HistoryView() {
             {pendingList.map((item) => (
               <div
                 key={item.id}
-                className="p-4 rounded-xl bg-slate-50/70 hover:bg-white border border-slate-200/90 hover:border-blue-300/80 flex flex-col justify-between shadow-2xs hover:shadow-xs transition-all duration-200 group space-y-3"
+                className="p-4 rounded-xl bg-slate-50/70 hover:bg-white border border-slate-200/90 hover:border-blue-300/80 flex flex-col justify-between shadow-2xs hover:shadow-xs transition-colors duration-150 group space-y-3"
               >
                 <div>
                   {/* Member Name, Dept & Score Tag */}

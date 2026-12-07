@@ -1,6 +1,22 @@
 import { createClient as createSupabaseBrowserClient } from '@/lib/supabase/client'
 
-export type RealtimeSyncListener = () => void
+export interface RealtimeSyncEventInfo {
+  source: 'broadcast' | 'postgres' | 'resume' | 'reconnect'
+  action?: string
+  senderId?: string
+  updatedAt?: string
+}
+
+export type RealtimeSyncListener = (info?: RealtimeSyncEventInfo) => void
+
+const CLIENT_TAB_ID =
+  typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+    ? `tab-${crypto.randomUUID()}`
+    : `tab-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 9)}`
+
+export function getRealtimeClientId(): string {
+  return CLIENT_TAB_ID
+}
 
 export interface SyncActorDescriptor {
   id?: string
@@ -72,18 +88,140 @@ const listeners = new Set<RealtimeSyncListener>()
 let activeClient: ReturnType<typeof createSupabaseBrowserClient> | null = null
 let activeChannel: ReturnType<ReturnType<typeof createSupabaseBrowserClient>['channel']> | null = null
 let debounceTimer: ReturnType<typeof setTimeout> | null = null
+let pendingEventInfo: RealtimeSyncEventInfo | undefined = undefined
 let reconnectTimer: ReturnType<typeof setTimeout> | null = null
 let reconnectAttempt = 0
 let wasDisconnected = false
 let lifecycleBound = false
 let isSubscribedHealthy = false
 
-function notifyAllListenersDebounced(delayMs = 100) {
+export interface SharedCloudSyncResult {
+  ok: boolean
+  status: number
+  data: Record<string, any> | null
+}
+
+let sharedCloudVersion: string | null = null
+let inFlightForceSync: Promise<SharedCloudSyncResult> | null = null
+let inFlightConditionalSync: Promise<SharedCloudSyncResult> | null = null
+let lastFullSyncSnapshot: { fetchedAt: number; result: SharedCloudSyncResult } | null = null
+
+export function isRealtimeChannelHealthy(): boolean {
+  return isSubscribedHealthy
+}
+
+export function invalidateSharedCloudSyncCache(nextCloudVersion?: string | null): void {
+  lastFullSyncSnapshot = null
+  if (nextCloudVersion) {
+    sharedCloudVersion = String(nextCloudVersion)
+  }
+}
+
+export function getKnownCloudSyncVersion(): string | null {
+  return sharedCloudVersion
+}
+
+/**
+ * Gộp các lượt gọi `GET /api/db/sync` xảy ra cùng lúc (AuthContext, ClubContext, ScheduleView)
+ * thành duy nhất 1 HTTP request, đồng thời hỗ trợ conditional polling (?v=) để tránh tải 200KB vô ích.
+ */
+export async function fetchSharedCloudSyncSnapshot(options?: {
+  force?: boolean
+  includeActorHeaders?: boolean
+  timeoutMs?: number
+}): Promise<SharedCloudSyncResult> {
+  const force = Boolean(options?.force)
+  const includeActorHeaders = options?.includeActorHeaders !== false
+  const timeoutMs = options?.timeoutMs ?? 12000
+
+  if (inFlightForceSync) {
+    return inFlightForceSync
+  }
+  if (!force && inFlightConditionalSync) {
+    return inFlightConditionalSync
+  }
+  if (!force && lastFullSyncSnapshot && Date.now() - lastFullSyncSnapshot.fetchedAt < 2500) {
+    return lastFullSyncSnapshot.result
+  }
+
+  const useConditional = !force && Boolean(sharedCloudVersion)
+  const executeFetch = async (): Promise<SharedCloudSyncResult> => {
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null
+    const timeoutId = controller ? setTimeout(() => controller.abort(), timeoutMs) : null
+    try {
+      const ts = Date.now()
+      const query = useConditional && sharedCloudVersion
+        ? `?_ts=${ts}&v=${encodeURIComponent(sharedCloudVersion)}`
+        : `?_ts=${ts}&force=1`
+      const headers: Record<string, string> = {
+        'Cache-Control': 'no-cache, no-store, must-revalidate',
+        Pragma: 'no-cache',
+        'x-issac-client-id': CLIENT_TAB_ID,
+        ...(includeActorHeaders ? getSyncActorHeaders() : {}),
+      }
+      const res = await fetch(`/api/db/sync${query}`, {
+        cache: 'no-store',
+        headers,
+        ...(controller ? { signal: controller.signal } : {}),
+      })
+      if (!res.ok) {
+        return { ok: false, status: res.status, data: null }
+      }
+      const json = await res.json().catch(() => null)
+      if (!json || typeof json !== 'object') {
+        return { ok: false, status: res.status, data: null }
+      }
+      if (json.cloudVersion) {
+        sharedCloudVersion = String(json.cloudVersion)
+      }
+      const result: SharedCloudSyncResult = { ok: true, status: res.status, data: json }
+      if (!json.unchanged) {
+        lastFullSyncSnapshot = { fetchedAt: Date.now(), result }
+      } else if (lastFullSyncSnapshot) {
+        lastFullSyncSnapshot = { fetchedAt: Date.now(), result: lastFullSyncSnapshot.result }
+      }
+      return result
+    } catch {
+      return { ok: false, status: 0, data: null }
+    } finally {
+      if (timeoutId) clearTimeout(timeoutId)
+    }
+  }
+
+  if (useConditional) {
+    const promise = executeFetch().finally(() => {
+      if (inFlightConditionalSync === promise) {
+        inFlightConditionalSync = null
+      }
+    })
+    inFlightConditionalSync = promise
+    return promise
+  }
+
+  const promise = executeFetch().finally(() => {
+    if (inFlightForceSync === promise) {
+      inFlightForceSync = null
+    }
+  })
+  inFlightForceSync = promise
+  return promise
+}
+
+function notifyAllListenersDebounced(delayMs = 100, info?: RealtimeSyncEventInfo) {
+  invalidateSharedCloudSyncCache()
+  if (info) {
+    if (!pendingEventInfo || info.source === 'broadcast') {
+      pendingEventInfo = info
+    }
+  }
   if (debounceTimer) clearTimeout(debounceTimer)
   debounceTimer = setTimeout(() => {
+    debounceTimer = null
+    const dispatchedInfo = pendingEventInfo
+    pendingEventInfo = undefined
     listeners.forEach((fn) => {
       try {
-        fn()
+        fn(dispatchedInfo)
       } catch {}
     })
   }, delayMs)
@@ -127,7 +265,7 @@ function bindLifecycleRecoveryListeners() {
       cleanupChannelReferenceOnly()
       ensureRealtimeChannel()
     }
-    notifyAllListenersDebounced(80)
+    notifyAllListenersDebounced(80, { source: 'resume' })
   }
 
   window.addEventListener('online', handleResume)
@@ -147,14 +285,25 @@ function ensureRealtimeChannel() {
     activeClient = activeClient || createSupabaseBrowserClient()
     const channel = activeClient
       .channel('issac-club-realtime')
-      .on('broadcast', { event: 'club_sync' }, () => {
-        notifyAllListenersDebounced(100)
+      .on('broadcast', { event: 'club_sync' }, (msg: any) => {
+        const payload = msg?.payload || msg
+        if (payload?.senderId && payload.senderId === CLIENT_TAB_ID) {
+          return
+        }
+        notifyAllListenersDebounced(80, {
+          source: 'broadcast',
+          action: payload?.action,
+          senderId: payload?.senderId,
+        })
       })
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'settings' },
-        () => {
-          notifyAllListenersDebounced(100)
+        (pgPayload: any) => {
+          notifyAllListenersDebounced(120, {
+            source: 'postgres',
+            updatedAt: pgPayload?.new?.updated_at,
+          })
         }
       )
 
@@ -169,7 +318,7 @@ function ensureRealtimeChannel() {
         }
         if (wasDisconnected) {
           wasDisconnected = false
-          notifyAllListenersDebounced(60)
+          notifyAllListenersDebounced(60, { source: 'reconnect' })
         }
       } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
         isSubscribedHealthy = false
@@ -232,10 +381,11 @@ export function subscribeClubRealtime(listener: RealtimeSyncListener): () => voi
  */
 export function emitRealtimeSyncSignal(action?: string): void {
   if (typeof window === 'undefined') return
+  invalidateSharedCloudSyncCache()
   if (typeof BroadcastChannel !== 'undefined') {
     try {
       const bc = new BroadcastChannel('issac_realtime_bus')
-      bc.postMessage({ type: 'SYNC_TRIGGER', action: action || 'sync' })
+      bc.postMessage({ type: 'SYNC_TRIGGER', action: action || 'sync', senderId: CLIENT_TAB_ID })
       bc.close()
     } catch {}
   }
@@ -246,6 +396,7 @@ export function emitRealtimeSyncSignal(action?: string): void {
         event: 'club_sync',
         payload: {
           action: action || 'sync',
+          senderId: CLIENT_TAB_ID,
           ts: Date.now(),
         },
       })

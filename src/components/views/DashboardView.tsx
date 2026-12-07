@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useState, useRef } from 'react'
+import React, { useState, useRef, useMemo } from 'react'
 import { useAuth } from '@/lib/auth/AuthContext'
 import { useClub } from '@/lib/context/ClubContext'
 import { useLanguage } from '@/lib/context/LanguageContext'
@@ -47,63 +47,99 @@ export function DashboardView({
   } = useClub()
   const { language, t } = useLanguage()
 
-  const totalMembers = members.length
-  const totalScore = members.reduce((sum, m) => sum + m.current_score, 0)
-  const avgScore = totalMembers > 0 ? (totalScore / totalMembers).toFixed(1) : '60.0'
+  const {
+    totalMembers,
+    totalScore,
+    avgScore,
+    activePeriodId,
+    pendingCount,
+    approvedThisMonth,
+    currentPeriodEvents,
+    countOnTime,
+    countLate,
+    countExcused,
+    ttMembers,
+    tvMembers,
+    nsMembers,
+    bcnMembers,
+    tvStats,
+    ttStats,
+    nsStats,
+    bcnStats,
+    top5Members,
+  } = useMemo(() => {
+    const tMembers = members.length
+    const tScore = members.reduce((sum, m) => sum + m.current_score, 0)
+    const aScore = tMembers > 0 ? (tScore / tMembers).toFixed(1) : '60.0'
 
-  // Thống kê đề xuất điểm trong chu kỳ hiện tại
-  const activePeriodId = currentActivePeriodId || periods.find((p) => p.isCurrent)?.id || 'month-2026-11'
-  const pendingCount = proposals.filter(
-    (p) => p.status === 'pending_bcn' && p.memberCode !== 'ALL-CLUB' && !p.id.startsWith('sys-')
-  ).length
-  const approvedThisMonth = proposals.filter(
-    (p) =>
-      p.status === 'approved' &&
-      p.memberCode !== 'ALL-CLUB' &&
-      !p.id.startsWith('sys-') &&
-      (p.periodId === activePeriodId || (!p.periodId && activePeriodId === 'month-2026-10'))
-  ).length
+    const resolvedPeriodId =
+      currentActivePeriodId || periods.find((p) => p.isCurrent)?.id || 'month-2026-11'
+    let pending = 0
+    let approved = 0
+    for (const p of proposals) {
+      if (p.memberCode === 'ALL-CLUB' || p.id.startsWith('sys-')) continue
+      if (p.status === 'pending_bcn') {
+        pending += 1
+      } else if (
+        p.status === 'approved' &&
+        (p.periodId === resolvedPeriodId || (!p.periodId && resolvedPeriodId === 'month-2026-10'))
+      ) {
+        approved += 1
+      }
+    }
 
-  // Lọc các sự kiện sinh hoạt thuộc chu kỳ hiện tại (Tháng 11/2026)
-  const currentPeriodEvents = events.filter((e) => getEventPeriodId(e) === activePeriodId)
+    const periodEvts = events.filter((e) => getEventPeriodId(e) === resolvedPeriodId)
+    let onTime = 0
+    let late = 0
+    let excused = 0
+    for (const evt of periodEvts) {
+      for (const r of Object.values(evt.records || {})) {
+        if (r.status === 'present_on_time') onTime++
+        else if (r.status === 'late') late++
+        else if (r.status === 'excused') excused++
+      }
+    }
 
-  // Tổng hợp chuyên cần ĐÚNG theo các sự kiện diễn ra trong chu kỳ hiện tại
-  let countOnTime = 0
-  let countLate = 0
-  let countExcused = 0
-  currentPeriodEvents.forEach((evt) => {
-    Object.values(evt.records || {}).forEach((r) => {
-      if (r.status === 'present_on_time') countOnTime++
-      else if (r.status === 'late') countLate++
-      else if (r.status === 'excused') countExcused++
-    })
-  })
+    const tt = members.filter((m) => m.department_code === 'B01')
+    const tv = members.filter((m) => m.department_code === 'B02')
+    const ns = members.filter((m) => m.department_code === 'B03')
+    const bcn = members.filter((m) => m.department_code === 'B04')
 
-  // Thống kê thành viên theo Ban (tính động theo dữ liệu thực tế)
-  const ttList = members.filter((m) => m.department_code === 'B01')
-  const tvList = members.filter((m) => m.department_code === 'B02')
-  const nsList = members.filter((m) => m.department_code === 'B03')
-  const bcnList = members.filter((m) => m.department_code === 'B04')
+    const calcDeptStats = (list: typeof members) => {
+      const share = tMembers > 0 ? ((list.length / tMembers) * 100).toFixed(1) : '0.0'
+      const avg =
+        list.length > 0
+          ? (list.reduce((s, m) => s + m.current_score, 0) / list.length).toFixed(1)
+          : '60.0'
+      return { share, avg }
+    }
 
-  const ttMembers = ttList.length
-  const tvMembers = tvList.length
-  const nsMembers = nsList.length
-  const bcnMembers = bcnList.length
+    const top5 = [...members]
+      .sort((a, b) => b.current_score - a.current_score || (a.source_stt || 0) - (b.source_stt || 0))
+      .slice(0, 5)
 
-  const calcDeptStats = (list: typeof members) => {
-    const share = totalMembers > 0 ? ((list.length / totalMembers) * 100).toFixed(1) : '0.0'
-    const avg = list.length > 0 ? (list.reduce((s, m) => s + m.current_score, 0) / list.length).toFixed(1) : '60.0'
-    return { share, avg }
-  }
-  const tvStats = calcDeptStats(tvList)
-  const ttStats = calcDeptStats(ttList)
-  const nsStats = calcDeptStats(nsList)
-  const bcnStats = calcDeptStats(bcnList)
-
-  // Top 5 thành viên dẫn đầu (đồng bộ tie-breaker source_stt với BXH)
-  const top5Members = [...members]
-    .sort((a, b) => b.current_score - a.current_score || (a.source_stt || 0) - (b.source_stt || 0))
-    .slice(0, 5)
+    return {
+      totalMembers: tMembers,
+      totalScore: tScore,
+      avgScore: aScore,
+      activePeriodId: resolvedPeriodId,
+      pendingCount: pending,
+      approvedThisMonth: approved,
+      currentPeriodEvents: periodEvts,
+      countOnTime: onTime,
+      countLate: late,
+      countExcused: excused,
+      ttMembers: tt.length,
+      tvMembers: tv.length,
+      nsMembers: ns.length,
+      bcnMembers: bcn.length,
+      tvStats: calcDeptStats(tv),
+      ttStats: calcDeptStats(tt),
+      nsStats: calcDeptStats(ns),
+      bcnStats: calcDeptStats(bcn),
+      top5Members: top5,
+    }
+  }, [members, proposals, events, periods, currentActivePeriodId])
 
   // Helper dịch tên ban sang tiếng Anh
   const translateDept = (deptName?: string) => {
