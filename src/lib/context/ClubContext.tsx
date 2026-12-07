@@ -27,6 +27,7 @@ import {
 } from '@/lib/vietnamTime'
 import { sanitizeMemberAvatar } from '@/lib/utils/imageCompress'
 import { applyCloudSurveyData } from '@/lib/surveyData'
+import { mergeRemainingQueueOps, shouldEnqueueFailedSyncOp } from '@/lib/sync/syncQueueUtils'
 
 export interface CustomRuleItem {
   code: string
@@ -1382,8 +1383,13 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
       }
     }
 
-    persistUnsyncedOps(remaining)
-    if (allTransientOk && remaining.length === 0) {
+    const mergedRemaining = mergeRemainingQueueOps(
+      remaining,
+      unsyncedOpsRef.current,
+      new Set(pendingList.map((op) => op.id))
+    )
+    persistUnsyncedOps(mergedRemaining)
+    if (allTransientOk && mergedRemaining.length === 0) {
       setCloudSyncError(latestErr)
       if (succeededCount > 0) {
         setLastCloudSyncAt(Date.now())
@@ -1418,7 +1424,7 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
     return run
   }
 
-  // Helper đồng bộ dữ liệu đa thiết bị qua Supabase Cloud API (trả về kết quả xác thực DB chi tiết)
+  // Helper đồng bộ dữ liệu đa thiết bị qua Supabase Cloud API (gọi trực tiếp trong hàng đợi tuần tự để luôn nhận đúng outcome từ DB)
   const syncToCloudVerified = (payload: Record<string, any>): Promise<PostSyncOutcome> => {
     if (typeof window === 'undefined') {
       return Promise.resolve({
@@ -1429,35 +1435,47 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
     }
     lastClubMutationAtRef.current = Date.now()
     const opId = `op-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`
-    persistUnsyncedOps([...unsyncedOpsRef.current, { id: opId, payload, queuedAt: Date.now() }])
 
     const queuedWrite = syncWriteQueueRef.current.then(async (): Promise<PostSyncOutcome> => {
       setIsCloudSyncing(true)
       lastSyncFlushErrRef.current = null
       try {
         lastClubMutationAtRef.current = Date.now()
-        await flushPendingClubOps(opId)
-        lastClubMutationAtRef.current = Date.now()
-        const recordedOutcome = opOutcomeMapRef.current.get(opId)
-        opOutcomeMapRef.current.delete(opId)
-        if (recordedOutcome) {
-          return recordedOutcome
-        }
-        // Dọn opId nếu vòng lặp đã bị break bởi lỗi mạng ở op trước đó
-        if (unsyncedOpsRef.current.some((o) => o.id === opId)) {
-          const isEphemeralDecision =
-            payload.action === 'approve_proposal' || payload.action === 'reject_proposal'
-          if (isEphemeralDecision) {
-            persistUnsyncedOps(unsyncedOpsRef.current.filter((o) => o.id !== opId))
+        if (unsyncedOpsRef.current.length > 0) {
+          try {
+            await flushPendingClubOps()
+          } catch {
+            // Tiếp tục gửi trực tiếp thao tác hiện tại ngay cả khi backlog gặp lỗi tạm thời
           }
         }
-        return {
-          ok: false,
-          retryable: true,
-          errorMsg:
-            lastSyncFlushErrRef.current ||
-            'Chưa thể kết nối Cơ sở dữ liệu để xác nhận thao tác. Vui lòng thử lại.',
+        let outcome: PostSyncOutcome
+        try {
+          outcome = await postSyncPayload(payload)
+        } catch {
+          outcome = {
+            ok: false,
+            retryable: true,
+            errorMsg: 'Mất kết nối mạng khi đồng bộ dữ liệu lên Cloud. Hệ thống sẽ tự động thử lại.',
+          }
         }
+        lastClubMutationAtRef.current = Date.now()
+        if (outcome.ok) {
+          if (unsyncedOpsRef.current.length === 0) {
+            setCloudSyncError(null)
+          }
+          setLastCloudSyncAt(Date.now())
+          emitRealtimeSyncSignal(payload.action ? String(payload.action) : undefined)
+          return outcome
+        }
+        lastSyncFlushErrRef.current = outcome.errorMsg
+        setCloudSyncError(outcome.errorMsg)
+        if (shouldEnqueueFailedSyncOp(payload.action, outcome)) {
+          persistUnsyncedOps([
+            ...unsyncedOpsRef.current,
+            { id: opId, payload, queuedAt: Date.now() },
+          ])
+        }
+        return outcome
       } catch (e) {
         opOutcomeMapRef.current.delete(opId)
         console.error('Cloud sync notice:', e)

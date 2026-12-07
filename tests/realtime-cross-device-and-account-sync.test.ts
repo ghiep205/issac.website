@@ -866,4 +866,44 @@ describe('Real-Time Cross-Device Sync, Account Isolation & Cross-Module Parity',
       ;(globalThis as any).localStorage = prevStorage
     }
   })
+
+  it('12. mergeRemainingQueueOps preserves concurrently queued ops added while a flush is awaiting I/O', async () => {
+    const { mergeRemainingQueueOps } = await import('@/lib/sync/syncQueueUtils')
+
+    const opOld = { id: 'op-old', payload: { action: 'sync_state' }, queuedAt: 1000 }
+    const opFailedRetry = { id: 'op-retry', payload: { action: 'upsert_period' }, queuedAt: 1001 }
+    const opConcurrent = { id: 'op-new-concurrent', payload: { action: 'create_proposal' }, queuedAt: 1050 }
+
+    // Flush snapshot contained opOld and opFailedRetry; while flush awaited fetch, opConcurrent arrived
+    const processedIds = new Set([opOld.id, opFailedRetry.id])
+    const currentQueueAfterAwait = [opOld, opFailedRetry, opConcurrent]
+
+    // Case A: old ops flushed cleanly (remaining = []), concurrent op MUST be preserved
+    const mergedAfterCleanFlush = mergeRemainingQueueOps([], currentQueueAfterAwait, processedIds)
+    expect(mergedAfterCleanFlush).toEqual([opConcurrent])
+
+    // Case B: opFailedRetry stayed in remaining; concurrent op MUST be appended once after it
+    const mergedWithRetry = mergeRemainingQueueOps([opFailedRetry], [opOld, opFailedRetry, opConcurrent, opFailedRetry], processedIds)
+    expect(mergedWithRetry).toEqual([opFailedRetry, opConcurrent])
+  })
+
+  it('13. shouldEnqueueFailedSyncOp never retains ephemeral approve/reject or server-rejected errors in background queue', async () => {
+    const { shouldEnqueueFailedSyncOp } = await import('@/lib/sync/syncQueueUtils')
+
+    expect(
+      shouldEnqueueFailedSyncOp('approve_proposal', { ok: false, retryable: true, rejected: false })
+    ).toBe(false)
+    expect(
+      shouldEnqueueFailedSyncOp('reject_proposal', { ok: false, retryable: true, rejected: false })
+    ).toBe(false)
+    expect(
+      shouldEnqueueFailedSyncOp('create_proposal', { ok: false, retryable: false, rejected: true })
+    ).toBe(false)
+    expect(
+      shouldEnqueueFailedSyncOp('create_proposal', { ok: false, retryable: true, rejected: false })
+    ).toBe(true)
+    expect(
+      shouldEnqueueFailedSyncOp('create_proposal', { ok: true })
+    ).toBe(false)
+  })
 })
