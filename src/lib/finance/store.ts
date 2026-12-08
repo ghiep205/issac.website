@@ -329,11 +329,15 @@ declare global {
   // eslint-disable-next-line no-var
   var __ISSAC_FINANCE_WRITE_QUEUE__: Promise<void> | undefined
   // eslint-disable-next-line no-var
-  var __ISSAC_FINANCE_READ_INFLIGHT__: Promise<void> | undefined
+  var __ISSAC_FINANCE_READ_INFLIGHT__: Promise<boolean> | undefined
   // eslint-disable-next-line no-var
   var __ISSAC_FINANCE_LAST_LOADED_AT__: number | undefined
   // eslint-disable-next-line no-var
   var __ISSAC_FINANCE_CLOUD_UPDATED_AT__: string | null | undefined
+  // eslint-disable-next-line no-var
+  var __ISSAC_FINANCE_HAS_LOADED_CLOUD__: boolean | undefined
+  // eslint-disable-next-line no-var
+  var __ISSAC_FINANCE_LAST_LOAD_ERROR__: string | null | undefined
   // eslint-disable-next-line no-var
   var __ISSAC_WEBHOOK_LOG_QUEUE__: Promise<void> | undefined
 }
@@ -701,24 +705,43 @@ function applyFinanceStateToMemory(next: FinanceStoreState): void {
   store.resetEpoch = next.resetEpoch || 0
 }
 
+function hasNonEmptyFinanceData(raw: Partial<FinanceStoreState> | null | undefined): boolean {
+  if (!raw) return false
+  return Boolean(
+    (Array.isArray(raw.campaigns) && raw.campaigns.length > 0) ||
+      (Array.isArray(raw.ledger) && raw.ledger.length > 0) ||
+      (Array.isArray(raw.intents) && raw.intents.length > 0) ||
+      (Array.isArray(raw.expenses) && raw.expenses.length > 0) ||
+      (Array.isArray(raw.auditLogs) && raw.auditLogs.length > 0)
+  )
+}
+
 const READ_CACHE_TTL_MS = 600
 
-async function ensureFinanceStoreLoaded(options?: { force?: boolean }): Promise<void> {
-  if (!canUseFinanceSupabase()) return
+async function ensureFinanceStoreLoaded(options?: { force?: boolean }): Promise<boolean> {
+  if (!canUseFinanceSupabase()) return true
   const force = Boolean(options?.force)
   const now = Date.now()
-  if (!force && now - (global.__ISSAC_FINANCE_LAST_LOADED_AT__ || 0) < READ_CACHE_TTL_MS) {
-    return
+  if (
+    !force &&
+    global.__ISSAC_FINANCE_HAS_LOADED_CLOUD__ &&
+    !global.__ISSAC_FINANCE_LAST_LOAD_ERROR__ &&
+    now - (global.__ISSAC_FINANCE_LAST_LOADED_AT__ || 0) < READ_CACHE_TTL_MS
+  ) {
+    return true
   }
 
   if (global.__ISSAC_FINANCE_READ_INFLIGHT__) {
-    await global.__ISSAC_FINANCE_READ_INFLIGHT__
-    if (!force || Date.now() - (global.__ISSAC_FINANCE_LAST_LOADED_AT__ || 0) < READ_CACHE_TTL_MS) {
-      return
+    const prevOk = await global.__ISSAC_FINANCE_READ_INFLIGHT__
+    if (
+      prevOk &&
+      (!force || Date.now() - (global.__ISSAC_FINANCE_LAST_LOADED_AT__ || 0) < READ_CACHE_TTL_MS)
+    ) {
+      return true
     }
   }
 
-  const readPromise = (async () => {
+  const readPromise = (async (): Promise<boolean> => {
     try {
       const supabase = createAdminClient()
       const { data, error } = await supabase
@@ -728,12 +751,15 @@ async function ensureFinanceStoreLoaded(options?: { force?: boolean }): Promise<
         .maybeSingle()
 
       if (error) {
+        global.__ISSAC_FINANCE_LAST_LOAD_ERROR__ = error.message
         console.error('Finance cloud load error:', error.message)
-        return
+        return false
       }
 
       if (data?.updated_at !== undefined) {
         global.__ISSAC_FINANCE_CLOUD_UPDATED_AT__ = data.updated_at || null
+      } else {
+        global.__ISSAC_FINANCE_CLOUD_UPDATED_AT__ = null
       }
 
       if (data?.value) {
@@ -743,96 +769,124 @@ async function ensureFinanceStoreLoaded(options?: { force?: boolean }): Promise<
       } else {
         applyFinanceStateToMemory(healIntentsFromLedger(store))
       }
+      global.__ISSAC_FINANCE_HAS_LOADED_CLOUD__ = true
+      global.__ISSAC_FINANCE_LAST_LOAD_ERROR__ = null
       global.__ISSAC_FINANCE_LAST_LOADED_AT__ = Date.now()
-    } catch (err) {
+      return true
+    } catch (err: any) {
+      global.__ISSAC_FINANCE_LAST_LOAD_ERROR__ = err?.message || 'Finance cloud read exception'
       console.warn('Finance cloud load notice:', err)
+      return false
     }
   })()
 
   global.__ISSAC_FINANCE_READ_INFLIGHT__ = readPromise
   try {
-    await readPromise
+    return await readPromise
   } finally {
     global.__ISSAC_FINANCE_READ_INFLIGHT__ = undefined
   }
 }
 
-async function persistFinanceStore(): Promise<void> {
+async function persistFinanceStore(options?: { allowEpochResetWipe?: boolean }): Promise<void> {
   if (!canUseFinanceSupabase()) return
   const MAX_CAS_ATTEMPTS = 5
-  try {
-    const supabase = createAdminClient()
-    let expectedUpdatedAt = global.__ISSAC_FINANCE_CLOUD_UPDATED_AT__
+  const supabase = createAdminClient()
+  let expectedUpdatedAt = global.__ISSAC_FINANCE_CLOUD_UPDATED_AT__
 
-    for (let attempt = 0; attempt < MAX_CAS_ATTEMPTS; attempt++) {
-      // Reload fresh cloud snapshot when version isn't known or after CAS conflict
-      if (expectedUpdatedAt === undefined || attempt > 0) {
-        const { data: latestRow } = await supabase
-          .from('settings')
-          .select('value, updated_at')
-          .eq('key', FINANCE_SETTINGS_KEY)
-          .maybeSingle()
+  for (let attempt = 0; attempt < MAX_CAS_ATTEMPTS; attempt++) {
+    // Reload fresh cloud snapshot when version isn't known or after CAS conflict
+    if (expectedUpdatedAt === undefined || attempt > 0) {
+      const { data: latestRow, error: latestError } = await supabase
+        .from('settings')
+        .select('value, updated_at')
+        .eq('key', FINANCE_SETTINGS_KEY)
+        .maybeSingle()
 
-        expectedUpdatedAt = latestRow?.updated_at || null
-        if (latestRow?.value) {
-          try {
-            const cloudParsed = JSON.parse(latestRow.value) as Partial<FinanceStoreState>
-            const merged = mergeFinanceStates(cloudParsed, store)
-            applyFinanceStateToMemory(merged)
-          } catch {}
-        }
+      if (latestError) {
+        throw new Error(`Không thể xác thực dữ liệu quỹ trên Supabase trước khi lưu: ${latestError.message}`)
       }
 
-      const nextUpdatedAt = new Date().toISOString()
-      const payloadJson = JSON.stringify(store)
-
-      if (expectedUpdatedAt) {
-        const { data: updatedRows, error } = await supabase
-          .from('settings')
-          .update({
-            value: payloadJson,
-            description: 'Cloud synchronized financial ledger and campaigns for iSSAC Web',
-            updated_at: nextUpdatedAt,
-          })
-          .eq('key', FINANCE_SETTINGS_KEY)
-          .eq('updated_at', expectedUpdatedAt)
-          .select('updated_at')
-
-        if (!error && Array.isArray(updatedRows) && updatedRows.length > 0) {
-          global.__ISSAC_FINANCE_CLOUD_UPDATED_AT__ = updatedRows[0].updated_at || nextUpdatedAt
-          global.__ISSAC_FINANCE_LAST_LOADED_AT__ = Date.now()
-          return
+      expectedUpdatedAt = latestRow?.updated_at || null
+      if (latestRow?.value) {
+        let cloudParsed: Partial<FinanceStoreState>
+        try {
+          cloudParsed = JSON.parse(latestRow.value) as Partial<FinanceStoreState>
+        } catch {
+          throw new Error('Dữ liệu quỹ trên Supabase không hợp lệ, đã hủy ghi để tránh ghi đè.')
         }
-        if (error) {
-          console.error('Finance cloud CAS update error:', error.message)
-          return
+        const cloudEpoch =
+          typeof cloudParsed.resetEpoch === 'number' && Number.isFinite(cloudParsed.resetEpoch)
+            ? cloudParsed.resetEpoch
+            : 0
+        const localEpoch =
+          typeof store.resetEpoch === 'number' && Number.isFinite(store.resetEpoch)
+            ? store.resetEpoch
+            : 0
+        if (
+          !options?.allowEpochResetWipe &&
+          hasNonEmptyFinanceData(cloudParsed) &&
+          !hasNonEmptyFinanceData(store) &&
+          localEpoch <= cloudEpoch
+        ) {
+          applyFinanceStateToMemory(normalizeFinanceState(cloudParsed, cloudEpoch))
+          global.__ISSAC_FINANCE_CLOUD_UPDATED_AT__ = latestRow.updated_at || null
+          throw new Error('Phát hiện state rỗng trên serverless — đã chặn ghi đè dữ liệu quỹ hiện có.')
         }
-        // CAS conflict (another serverless worker updated settings): brief randomized backoff then merge & retry
-        const delayMs = 15 + Math.floor(Math.random() * 30)
-        await new Promise((r) => setTimeout(r, delayMs))
-        continue
+        const merged = mergeFinanceStates(cloudParsed, store)
+        applyFinanceStateToMemory(merged)
       }
+    }
 
-      // First row creation when settings row does not yet exist
-      const { error } = await supabase.from('settings').upsert(
-        {
-          key: FINANCE_SETTINGS_KEY,
+    const nextUpdatedAt = new Date().toISOString()
+    const payloadJson = JSON.stringify(store)
+
+    if (expectedUpdatedAt) {
+      const { data: updatedRows, error } = await supabase
+        .from('settings')
+        .update({
           value: payloadJson,
           description: 'Cloud synchronized financial ledger and campaigns for iSSAC Web',
           updated_at: nextUpdatedAt,
-        },
-        { onConflict: 'key' }
-      )
-      if (!error) {
-        global.__ISSAC_FINANCE_CLOUD_UPDATED_AT__ = nextUpdatedAt
+        })
+        .eq('key', FINANCE_SETTINGS_KEY)
+        .eq('updated_at', expectedUpdatedAt)
+        .select('updated_at')
+
+      if (!error && Array.isArray(updatedRows) && updatedRows.length > 0) {
+        global.__ISSAC_FINANCE_CLOUD_UPDATED_AT__ = updatedRows[0].updated_at || nextUpdatedAt
+        global.__ISSAC_FINANCE_HAS_LOADED_CLOUD__ = true
+        global.__ISSAC_FINANCE_LAST_LOAD_ERROR__ = null
         global.__ISSAC_FINANCE_LAST_LOADED_AT__ = Date.now()
         return
       }
-      expectedUpdatedAt = undefined
+      if (error) {
+        throw new Error(`Lỗi cập nhật dữ liệu quỹ lên Supabase: ${error.message}`)
+      }
+      // CAS conflict (another serverless worker updated settings): brief randomized backoff then merge & retry
+      const delayMs = 15 + Math.floor(Math.random() * 30)
+      await new Promise((r) => setTimeout(r, delayMs))
+      continue
     }
-  } catch (err) {
-    console.warn('Finance cloud persist notice:', err)
+
+    // First row creation when settings row genuinely does not exist (insert fails cleanly on race instead of overwriting)
+    const { error: insertError } = await supabase.from('settings').insert({
+      key: FINANCE_SETTINGS_KEY,
+      value: payloadJson,
+      description: 'Cloud synchronized financial ledger and campaigns for iSSAC Web',
+      updated_at: nextUpdatedAt,
+    })
+    if (!insertError) {
+      global.__ISSAC_FINANCE_CLOUD_UPDATED_AT__ = nextUpdatedAt
+      global.__ISSAC_FINANCE_HAS_LOADED_CLOUD__ = true
+      global.__ISSAC_FINANCE_LAST_LOAD_ERROR__ = null
+      global.__ISSAC_FINANCE_LAST_LOADED_AT__ = Date.now()
+      return
+    }
+    expectedUpdatedAt = undefined
   }
+
+  throw new Error('Xung đột đồng bộ dữ liệu quỹ (CAS) vượt quá số lần thử lại. Vui lòng thử lại.')
 }
 
 /**
@@ -849,7 +903,17 @@ async function runFinanceWrite<T>(mutator: () => Promise<T> | T): Promise<T> {
 
   await prevQueue
   try {
-    await ensureFinanceStoreLoaded({ force: true })
+    let loaded = await ensureFinanceStoreLoaded({ force: true })
+    if (canUseFinanceSupabase() && !loaded) {
+      await new Promise((r) => setTimeout(r, 120))
+      loaded = await ensureFinanceStoreLoaded({ force: true })
+      if (!loaded) {
+        throw new Error(
+          global.__ISSAC_FINANCE_LAST_LOAD_ERROR__ ||
+            'Không thể đọc dữ liệu quỹ từ Supabase — đã tạm khóa thao tác ghi để bảo vệ dữ liệu.'
+        )
+      }
+    }
     return await mutator()
   } finally {
     releaseLock()
@@ -1589,7 +1653,7 @@ export class FinancialStore {
     }
     const campFloor = Number.isFinite(earliestCampMs)
       ? earliestCampMs - 12 * 60 * 60 * 1000
-      : Date.now() - 7 * 24 * 60 * 60 * 1000
+      : Date.now()
     return Math.max(resetFloor, campFloor)
   }
 
@@ -2377,6 +2441,11 @@ export class FinancialStore {
     return canUseFinanceSupabase()
   }
 
+  static isCloudLoadHealthy(): boolean {
+    if (!canUseFinanceSupabase()) return true
+    return Boolean(global.__ISSAC_FINANCE_HAS_LOADED_CLOUD__ && !global.__ISSAC_FINANCE_LAST_LOAD_ERROR__)
+  }
+
   static async recordWebhookLogsBatch(entries: SePayWebhookDiagnosticLog[]): Promise<void> {
     if (!canUseFinanceSupabase() || entries.length === 0) return
 
@@ -2514,7 +2583,7 @@ export class FinancialStore {
       globalScope.__ISSAC_SEPAY_STATUS_SAVED_AT__ = undefined
       globalScope.__ISSAC_SEPAY_API_COOLDOWN_UNTIL__ = undefined
 
-      await persistFinanceStore()
+      await persistFinanceStore({ allowEpochResetWipe: true })
 
       if (canUseFinanceSupabase()) {
         try {

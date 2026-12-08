@@ -1042,5 +1042,77 @@ describe('12. Unmatched & Direct SePay Transfer Capture + Reconciliation', () =>
     )
     expect(mergedAfterDismiss.unmatchedTransactions?.some((u) => u.sepayId === '991002')).toBe(false)
   })
+
+  it('preserves cloud campaigns, ledger, and intents when a cold-start empty local state tries to merge unmatched transfers', () => {
+    const cloudState = {
+      campaigns: [
+        {
+          id: 'camp-live-1',
+          slug: 'thu-quy-1',
+          title: 'Thu quỹ kì 1',
+          description: 'Test',
+          defaultAmount: 80000,
+          startDate: '2026-12-07T00:00:00Z',
+          endDate: '2027-01-06T00:00:00Z',
+          targetCount: 47,
+          status: 'active' as const,
+          isFrozen: false,
+          createdBy: 'Admin',
+          createdAt: '2026-12-07T15:15:45Z',
+          updatedAt: '2026-12-07T15:15:45Z',
+        },
+      ],
+      intents: [],
+      ledger: [
+        {
+          id: 'BT-00001',
+          entryNumber: 1,
+          type: 'INCOME' as const,
+          category: 'fund_collection' as const,
+          categoryLabel: 'Thu quỹ',
+          amount: 80000,
+          description: 'Thu quỹ',
+          status: 'confirmed' as const,
+          actor: 'SePay',
+          timestamp: '2026-12-08 10:00:00',
+          previousHash: '0'.repeat(64),
+          currentHash: 'a'.repeat(64),
+        },
+      ],
+      expenses: [],
+      evidence: [],
+      auditLogs: [],
+      resetEpoch: 0,
+    }
+
+    const coldEmptyLocalWithUnmatched = {
+      campaigns: [],
+      intents: [],
+      ledger: [],
+      expenses: [],
+      evidence: [],
+      auditLogs: [],
+      unmatchedTransactions: [
+        {
+          id: 'UNMATCH-105821560',
+          sepayId: '105821560',
+          sepayTransactionId: 'SP-105821560',
+          amount: 80000,
+          content: 'ISSACF6A7J2MY',
+          extractedCode: 'ISSACF6A7J2MY',
+          transactionDate: '2026-12-08 11:14:00',
+          sourceLabel: 'SePay API Real-time',
+          reason: 'Chưa khớp',
+          detectedAt: '2026-12-08T04:35:00Z',
+        },
+      ],
+      resetEpoch: 0,
+    }
+
+    const merged = mergeFinanceStates(cloudState, coldEmptyLocalWithUnmatched)
+    expect(merged.campaigns).toHaveLength(1)
+    expect(merged.ledger).toHaveLength(1)
+    expect(merged.unmatchedTransactions).toHaveLength(1)
+  })
 })
 

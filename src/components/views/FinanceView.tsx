@@ -166,6 +166,9 @@ export default function FinanceView() {
   const knownUnmatchedIdsRef = useRef<Set<string>>(new Set())
   const hasInitializedRefsRef = useRef(false)
   const expiredSyncTriggeredRef = useRef<Set<string>>(new Set())
+  const fetchInFlightRef = useRef<Promise<void> | null>(null)
+  const lastFetchSuccessAtRef = useRef<number>(0)
+  const [showAllUnmatched, setShowAllUnmatched] = useState(false)
   const [nowMs, setNowMs] = useState<number>(() => Date.now())
   const [deletingIntentId, setDeletingIntentId] = useState<string | null>(null)
   const [dismissingSepayId, setDismissingSepayId] = useState<string | null>(null)
@@ -232,82 +235,99 @@ export default function FinanceView() {
     reason: '',
   })
 
-  // Fetch initial data & real-time background sync
+  // Fetch initial data & real-time background sync (coalesced so concurrent events never pile up)
   const fetchData = async (silent = false) => {
     if (!canViewFinance) {
       if (!silent) setIsLoading(false)
       return
     }
+    if (fetchInFlightRef.current) {
+      await fetchInFlightRef.current
+      if (!silent) setIsLoading(false)
+      return
+    }
     if (!silent) setIsLoading(true)
-    try {
-      const res = await fetch('/api/finance/dashboard', {
-        cache: 'no-store',
-        headers: getFinanceAuthHeaders(),
-      })
-      const json = await res.json()
-      if (res.ok && json.success) {
-        const nextLedger: FinancialLedgerEntry[] = json.data.ledger || []
-        const nextIntents: PaymentIntentSummary[] = json.data.intents || []
-        const nextUnmatched: UnmatchedSePayTransaction[] = json.data.unmatchedTransactions || []
-        const nextStats: FinancialDashboardStats = json.data.stats
+    const runFetch = (async () => {
+      try {
+        const res = await fetch('/api/finance/dashboard', {
+          cache: 'no-store',
+          headers: getFinanceAuthHeaders(),
+        })
+        const json = await res.json()
+        if (res.ok && json.success) {
+          lastFetchSuccessAtRef.current = Date.now()
+          const nextLedger: FinancialLedgerEntry[] = json.data.ledger || []
+          const nextIntents: PaymentIntentSummary[] = json.data.intents || []
+          const nextUnmatched: UnmatchedSePayTransaction[] = json.data.unmatchedTransactions || []
+          const nextStats: FinancialDashboardStats = json.data.stats
 
-        // Detect newly arrived income, disputed, or unmatched SePay transactions during silent real-time sync
-        if (hasInitializedRefsRef.current && silent) {
-          const newIncomeEntries = nextLedger.filter(
-            (e) => e.type === 'INCOME' && !knownLedgerIdsRef.current.has(e.id)
-          )
-          if (newIncomeEntries.length > 0) {
-            const latest = newIncomeEntries[newIncomeEntries.length - 1]
-            setActionMessage(
-              `Đã nhận được +${latest.amount.toLocaleString('vi-VN')}đ (${latest.description})! Số dư quỹ hiện tại: ${nextStats.balance.toLocaleString('vi-VN')}đ.`
+          // Detect newly arrived income, disputed, or unmatched SePay transactions during silent real-time sync
+          if (hasInitializedRefsRef.current && silent) {
+            const newIncomeEntries = nextLedger.filter(
+              (e) => e.type === 'INCOME' && !knownLedgerIdsRef.current.has(e.id)
             )
-          } else {
-            const newDisputed = nextIntents.filter(
-              (p) => p.status === 'disputed' && !knownDisputedIdsRef.current.has(p.id)
-            )
-            const newUnmatched = nextUnmatched.filter(
-              (u) => !knownUnmatchedIdsRef.current.has(u.sepayId)
-            )
-            if (newDisputed.length > 0) {
-              const latestDisputed = newDisputed[0]
+            if (newIncomeEntries.length > 0) {
+              const latest = newIncomeEntries[newIncomeEntries.length - 1]
               setActionMessage(
-                `SePay vừa nhận ${(latestDisputed.paidAmount || 0).toLocaleString('vi-VN')}đ từ ${latestDisputed.fullName} (Mã ${latestDisputed.paymentCode}) nhưng lệch mức thu — vui lòng bấm Đối soát / Điều chỉnh để cộng vào sổ cái.`
+                `Đã nhận được +${latest.amount.toLocaleString('vi-VN')}đ (${latest.description})! Số dư quỹ hiện tại: ${nextStats.balance.toLocaleString('vi-VN')}đ.`
               )
-            } else if (newUnmatched.length > 0) {
-              const latestUnmatched = newUnmatched[0]
-              setActionMessage(
-                `SePay vừa nhận +${latestUnmatched.amount.toLocaleString('vi-VN')}đ (SP-${latestUnmatched.sepayId}) chưa khớp mã tự động — vui lòng bấm "Khớp & Ghi Sổ quỹ" để cộng vào Sổ quỹ & Chiến dịch.`
+            } else {
+              const newDisputed = nextIntents.filter(
+                (p) => p.status === 'disputed' && !knownDisputedIdsRef.current.has(p.id)
               )
+              const newUnmatched = nextUnmatched.filter(
+                (u) => !knownUnmatchedIdsRef.current.has(u.sepayId)
+              )
+              if (newDisputed.length > 0) {
+                const latestDisputed = newDisputed[0]
+                setActionMessage(
+                  `SePay vừa nhận ${(latestDisputed.paidAmount || 0).toLocaleString('vi-VN')}đ từ ${latestDisputed.fullName} (Mã ${latestDisputed.paymentCode}) nhưng lệch mức thu — vui lòng bấm Đối soát / Điều chỉnh để cộng vào sổ cái.`
+                )
+              } else if (newUnmatched.length > 0 && (json.data.campaigns || []).length > 0) {
+                const latestUnmatched = newUnmatched[0]
+                setActionMessage(
+                  `SePay vừa nhận +${latestUnmatched.amount.toLocaleString('vi-VN')}đ (SP-${latestUnmatched.sepayId}) chưa khớp mã tự động — vui lòng bấm "Khớp & Ghi Sổ quỹ" để cộng vào Sổ quỹ & Chiến dịch.`
+                )
+              }
             }
           }
-        }
 
-        knownLedgerIdsRef.current = new Set(nextLedger.map((e) => e.id))
-        knownDisputedIdsRef.current = new Set(
-          nextIntents.filter((p) => p.status === 'disputed').map((p) => p.id)
-        )
-        knownUnmatchedIdsRef.current = new Set(nextUnmatched.map((u) => u.sepayId))
-        hasInitializedRefsRef.current = true
+          knownLedgerIdsRef.current = new Set(nextLedger.map((e) => e.id))
+          knownDisputedIdsRef.current = new Set(
+            nextIntents.filter((p) => p.status === 'disputed').map((p) => p.id)
+          )
+          knownUnmatchedIdsRef.current = new Set(nextUnmatched.map((u) => u.sepayId))
+          hasInitializedRefsRef.current = true
 
-        setStats(nextStats)
-        setLedgerEntries(nextLedger)
-        setCampaigns(json.data.campaigns || [])
-        setExpenses(json.data.expenses || [])
-        setAuditLogs(json.data.auditLogs || [])
-        setPaymentIntents(nextIntents)
-        setUnmatchedTransactions(nextUnmatched)
-        setWebhookLogs(json.data.webhookLogs || [])
-        if (json.data.integrityAudit) {
-          setIntegrityAudit(json.data.integrityAudit)
+          setStats(nextStats)
+          setLedgerEntries(nextLedger)
+          setCampaigns(json.data.campaigns || [])
+          setExpenses(json.data.expenses || [])
+          setAuditLogs(json.data.auditLogs || [])
+          setPaymentIntents(nextIntents)
+          setUnmatchedTransactions(nextUnmatched)
+          setWebhookLogs(json.data.webhookLogs || [])
+          if (json.data.integrityAudit) {
+            setIntegrityAudit(json.data.integrityAudit)
+          }
+          if (json.data.sepayStatus) {
+            setSepayStatus(json.data.sepayStatus)
+          }
         }
-        if (json.data.sepayStatus) {
-          setSepayStatus(json.data.sepayStatus)
-        }
+      } catch (err) {
+        if (!silent) console.error('Error fetching finance data:', err)
+      } finally {
+        if (!silent) setIsLoading(false)
       }
-    } catch (err) {
-      if (!silent) console.error('Error fetching finance data:', err)
+    })()
+
+    fetchInFlightRef.current = runFetch
+    try {
+      await runFetch
     } finally {
-      if (!silent) setIsLoading(false)
+      if (fetchInFlightRef.current === runFetch) {
+        fetchInFlightRef.current = null
+      }
     }
   }
 
@@ -348,6 +368,9 @@ export default function FinanceView() {
 
     const pollId = setInterval(() => {
       if (document.visibilityState === 'visible') {
+        if (channelHealthy && Date.now() - lastFetchSuccessAtRef.current < 8000) {
+          return
+        }
         void fetchData(true)
       }
     }, 5000)
@@ -385,24 +408,18 @@ export default function FinanceView() {
         const channel = supabaseClient
           .channel('issac-finance-realtime')
           .on('broadcast', { event: 'finance_update' }, () => {
-            triggerDebouncedFetch(150)
-          })
-          .on('postgres_changes', { event: '*', schema: 'public', table: 'finance_ledger' }, () => {
-            triggerDebouncedFetch(150)
-          })
-          .on('postgres_changes', { event: '*', schema: 'public', table: 'fund_campaigns' }, () => {
-            triggerDebouncedFetch(150)
+            triggerDebouncedFetch(180)
           })
           .on(
             'postgres_changes',
-            { event: '*', schema: 'public', table: 'fund_payment_intents' },
-            () => {
-              triggerDebouncedFetch(150)
+            { event: '*', schema: 'public', table: 'settings' },
+            (pgPayload: any) => {
+              const rowKey = pgPayload?.new?.key || pgPayload?.old?.key
+              if (!rowKey || rowKey === 'issac_finance_store_v2') {
+                triggerDebouncedFetch(220)
+              }
             }
           )
-          .on('postgres_changes', { event: '*', schema: 'public', table: 'fund_expenses' }, () => {
-            triggerDebouncedFetch(150)
-          })
 
         supabaseChannel = channel
         channel.subscribe((status) => {
@@ -1490,8 +1507,14 @@ export default function FinanceView() {
             </div>
           </div>
 
-          <div className="space-y-2.5">
-            {unmatchedTransactions.map((tx) => {
+          {campaigns.length === 0 && unmatchedTransactions.length > 0 && (
+            <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs leading-relaxed">
+              <strong>Lưu ý:</strong> Hiện chưa có chiến dịch thu quỹ nào đang lưu trong hệ thống nên không thể khớp giao dịch. Nếu trước đó chiến dịch hoặc dữ liệu Sổ quỹ bị trống, vui lòng tạo lại chiến dịch hoặc liên hệ quản trị viên khôi phục dữ liệu.
+            </div>
+          )}
+
+          <div className="space-y-2.5 max-h-[440px] overflow-y-auto pr-1">
+            {(showAllUnmatched ? unmatchedTransactions : unmatchedTransactions.slice(0, 5)).map((tx) => {
               const suggestedMember = findSuggestedMemberForTransfer(tx.content || '')
               return (
                 <div
@@ -1528,7 +1551,8 @@ export default function FinanceView() {
                       <button
                         type="button"
                         onClick={() => handleOpenReconcileUnmatched(tx)}
-                        className="flex-1 sm:flex-initial px-3.5 py-2.5 sm:py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-2xs cursor-pointer"
+                        disabled={campaigns.length === 0}
+                        className="flex-1 sm:flex-initial px-3.5 py-2.5 sm:py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-2xs cursor-pointer"
                       >
                         <Check className="w-3.5 h-3.5 shrink-0" />
                         <span>Khớp &amp; Ghi Sổ quỹ</span>
@@ -1547,6 +1571,19 @@ export default function FinanceView() {
                 </div>
               )
             })}
+            {unmatchedTransactions.length > 5 && (
+              <div className="pt-1 flex justify-center">
+                <button
+                  type="button"
+                  onClick={() => setShowAllUnmatched((prev) => !prev)}
+                  className="px-3.5 py-1.5 rounded-full bg-sky-50 hover:bg-sky-100 text-[#0284C7] border border-sky-200 text-xs font-bold cursor-pointer"
+                >
+                  {showAllUnmatched
+                    ? 'Thu gọn danh sách giao dịch SePay'
+                    : `Xem thêm ${unmatchedTransactions.length - 5} giao dịch SePay chưa khớp khác`}
+                </button>
+              </div>
+            )}
             {[...disputedIntents, ...pendingIntents].map((intent) => {
               const isDisputed = intent.status === 'disputed'
               const remainingSecs = intent.expiresAt

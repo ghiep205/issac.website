@@ -342,11 +342,25 @@ export async function syncRecentSePayTransactions(options?: {
     let matchedCount = 0
 
     if (result.ok && result.transactions.length > 0) {
-      const [intents, ledgerEntries, unmatchedCutoffMs] = await Promise.all([
+      const [intents, ledgerEntries, campaigns, unmatchedCutoffMs] = await Promise.all([
         FinancialStore.getPaymentIntentSummaries(),
         FinancialStore.getLedgerEntries(),
+        FinancialStore.getCampaigns(),
         FinancialStore.getUnmatchedCutoffMs(),
       ])
+
+      if (!FinancialStore.isCloudLoadHealthy()) {
+        return {
+          lastPullAt: new Date().toISOString(),
+          httpStatus: result.status,
+          endpointUsed: result.endpoint.includes('v2/transactions')
+            ? 'userapi.sepay.vn/v2'
+            : 'my.sepay.vn/userapi/v1',
+          transactionsFetched: result.transactions.length,
+          matchedCount: 0,
+          error: 'Chưa đọc được dữ liệu quỹ từ Supabase — tạm dừng đồng bộ để bảo vệ dữ liệu.',
+        }
+      }
 
       const nonSuccessCodes = new Set(
         intents.filter((p) => p.status !== 'success').map((p) => p.paymentCode.toUpperCase())
@@ -414,8 +428,8 @@ export async function syncRecentSePayTransactions(options?: {
           continue
         }
 
-        // Capture any recent incoming transfer on the club account not yet in ledger so BCN can reconcile it in 1 click
-        if (!isAlreadyRecorded) {
+        // Capture recent incoming transfers only when at least 1 campaign exists (prevents flooding an empty dashboard with historical transfers)
+        if (!isAlreadyRecorded && campaigns.length > 0) {
           const txTimeMs = parseSePayDateMs(tx.transactionDate)
           if (txTimeMs === 0 || txTimeMs >= unmatchedCutoffMs) {
             const reason = !extracted
