@@ -224,6 +224,21 @@ export interface PaymentIntentSummary {
   updatedAt: string
 }
 
+export interface UnmatchedSePayTransaction {
+  id: string
+  sepayId: string
+  sepayTransactionId: string
+  amount: number
+  content: string
+  extractedCode?: string | null
+  transactionDate: string
+  accountNumber?: string
+  referenceNumber?: string
+  sourceLabel: string
+  reason: string
+  detectedAt: string
+}
+
 export interface SePayWebhookLogSummary {
   receivedAt: string
   httpStatus: number

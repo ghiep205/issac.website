@@ -27,22 +27,32 @@ export async function GET(request: Request) {
       }
     }
     // Sync latest SePay transactions automatically (throttled & bounded so admin polling never hangs)
-    const apiSyncStatus = await syncRecentSePayTransactions({ maxWaitMs: 1200 })
+    const apiSyncStatus = await syncRecentSePayTransactions({ maxWaitMs: 2200 })
 
     // Auto-cancel/expire any pending/confirming intents whose countdown elapsed without receiving payment
     await FinancialStore.expireStalePaymentIntents()
 
-    const [stats, ledger, campaigns, expenses, auditLogs, intents, webhookLogs, integrityAudit] =
-      await Promise.all([
-        FinancialStore.getDashboardStats(),
-        FinancialStore.getLedgerEntries(),
-        FinancialStore.getCampaigns(),
-        FinancialStore.getExpenses(),
-        FinancialStore.getAuditLogs(),
-        FinancialStore.getPaymentIntentSummaries(),
-        FinancialStore.getWebhookLogs(),
-        FinancialStore.verifyLedgerIntegrity(),
-      ])
+    const [
+      stats,
+      ledger,
+      campaigns,
+      expenses,
+      auditLogs,
+      intents,
+      unmatchedTransactions,
+      webhookLogs,
+      integrityAudit,
+    ] = await Promise.all([
+      FinancialStore.getDashboardStats(),
+      FinancialStore.getLedgerEntries(),
+      FinancialStore.getCampaigns(),
+      FinancialStore.getExpenses(),
+      FinancialStore.getAuditLogs(),
+      FinancialStore.getPaymentIntentSummaries(),
+      FinancialStore.getUnmatchedTransactions(),
+      FinancialStore.getWebhookLogs(),
+      FinancialStore.verifyLedgerIntegrity(),
+    ])
 
     const sepayConfig = getSePayConfig()
 
@@ -56,6 +66,7 @@ export async function GET(request: Request) {
           expenses,
           auditLogs,
           intents,
+          unmatchedTransactions,
           webhookLogs,
           integrityAudit,
           sepayStatus: {

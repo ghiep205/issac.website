@@ -914,3 +914,133 @@ describe('11. Auto-Expiry & Safe Deletion of Unpaid Intents', () => {
   })
 })
 
+describe('12. Unmatched & Direct SePay Transfer Capture + Reconciliation', () => {
+  it('extracts spaced/hyphenated ISSAC payment codes while ignoring ordinary words like ISSAC CHUYEN KHOAN', () => {
+    expect(extractPaymentCode('MBVCB ISSAC 8F3K9P2A dong quy')).toBe('ISSAC8F3K9P2A')
+    expect(extractPaymentCode('CK ISSAC-9D4L2M8E')).toBe('ISSAC9D4L2M8E')
+    expect(extractPaymentCode('ISSAC CHUYEN KHOAN QUY')).toBeNull()
+  })
+
+  it('captures unmatched SePay transfers, avoids dropping reused codes with new sepayId, and reconciles into ledger & member tracking', async () => {
+    const preEntries = await FinancialStore.getLedgerEntries()
+    const baseCount = preEntries.length
+    const reusedCode = 'ISSACREUSE88'
+
+    await FinancialStore.savePaymentIntent({
+      id: 'PI-REUSE-A',
+      campaignId: 'camp-nov-2026',
+      campaignSlug: 'quy-thang-11-2026',
+      campaignTitle: 'Quỹ sinh hoạt tháng 11/2026',
+      memberCode: 'TV-002',
+      fullName: 'Giang Lê Hiệp',
+      studentId: '23070691',
+      email: 'glhiep@vnuis.edu.vn',
+      phone: '0374140705',
+      amount: 80000,
+      paymentCode: reusedCode,
+      qrUrl: 'https://vietqr.app/reuse',
+      status: 'pending',
+      expiresAt: '2026-12-31T23:59:59Z',
+      createdAt: '2026-12-08T01:00:00Z',
+      updatedAt: '2026-12-08T01:00:00Z',
+    })
+
+    // First real bank transfer matches cleanly
+    const first = await FinancialStore.processIncomingSePayPayment({
+      sepayId: '991001',
+      paymentCode: reusedCode,
+      transferAmount: 80000,
+      content: `Chuyen khoan ${reusedCode}`,
+      transactionDate: '2026-12-08 10:00:00',
+    })
+    expect(first.outcome).toBe('confirmed')
+
+    // Second transfer reusing the SAME code with a BRAND-NEW sepayId MUST NOT be swallowed as duplicate
+    const second = await FinancialStore.processIncomingSePayPayment({
+      sepayId: '991002',
+      paymentCode: reusedCode,
+      transferAmount: 80000,
+      content: `Chuyen khoan nham ma ${reusedCode}`,
+      transactionDate: '2026-12-08 11:10:00',
+    })
+    expect(second.outcome).toBe('unmatched')
+
+    // Direct transfer without code (991003) + reused transfer (991002) enter unmatched queue
+    const added = await FinancialStore.recordUnmatchedSePayTransactionsBatch([
+      {
+        sepayId: '991003',
+        amount: 80000,
+        content: '24070752 Phung Thi Thu Hien dong quy CLB',
+        extractedCode: null,
+        transactionDate: '2026-12-08 11:12:00',
+        sourceLabel: 'SePay API Real-time',
+        reason: 'Chuyển khoản không kèm mã thanh toán ISSAC hợp lệ',
+      },
+      {
+        sepayId: '991002',
+        amount: 80000,
+        content: `Chuyen khoan nham ma ${reusedCode}`,
+        extractedCode: reusedCode,
+        transactionDate: '2026-12-08 11:10:00',
+        sourceLabel: 'SePay API Real-time',
+        reason: 'Mã đã sử dụng trước đó',
+      },
+    ])
+    expect(added).toBe(2)
+
+    const unmatched = await FinancialStore.getUnmatchedTransactions()
+    expect(unmatched.some((u) => u.sepayId === '991003')).toBe(true)
+    expect(unmatched.some((u) => u.sepayId === '991002')).toBe(true)
+
+    // BCN reconciles 991003 to member & campaign -> appends hash-chained ledger + marks intent success
+    const rec = await FinancialStore.reconcileUnmatchedTransaction({
+      sepayId: '991003',
+      campaignId: 'camp-nov-2026',
+      memberCode: 'TV-010',
+      fullName: 'Phùng Thị Thu Hiền',
+      studentId: '24070752',
+      amount: 80000,
+      reason: 'Đối soát chuyển khoản trực tiếp',
+      actor: 'Giang Lê Hiệp (BCN)',
+    })
+    expect(rec.ledgerEntry.sepayTransactionId).toBe('SP-991003')
+    expect(rec.ledgerEntry.campaignId).toBe('camp-nov-2026')
+    expect(rec.intent?.status).toBe('success')
+
+    const ledgerAfter = await FinancialStore.getLedgerEntries()
+    expect(ledgerAfter.length).toBe(baseCount + 2)
+    expect(verifyLedgerIntegrity(ledgerAfter).valid).toBe(true)
+    expect((await FinancialStore.getUnmatchedTransactions()).some((u) => u.sepayId === '991003')).toBe(
+      false
+    )
+
+    // Dismiss 991002 so personal/ignored transfers stay suppressed across merges
+    await FinancialStore.dismissUnmatchedTransaction({ sepayId: '991002', actor: 'BCN' })
+    expect((await FinancialStore.getUnmatchedTransactions()).some((u) => u.sepayId === '991002')).toBe(
+      false
+    )
+    const mergedAfterDismiss = mergeFinanceStates(
+      {
+        campaigns: [],
+        intents: [],
+        ledger: [],
+        expenses: [],
+        evidence: [],
+        auditLogs: [],
+        dismissedSepayIds: ['991002', 'SP-991002'],
+      },
+      {
+        campaigns: [],
+        intents: [],
+        ledger: [],
+        expenses: [],
+        evidence: [],
+        auditLogs: [],
+        unmatchedTransactions: unmatched,
+        dismissedSepayIds: [],
+      }
+    )
+    expect(mergedAfterDismiss.unmatchedTransactions?.some((u) => u.sepayId === '991002')).toBe(false)
+  })
+})
+

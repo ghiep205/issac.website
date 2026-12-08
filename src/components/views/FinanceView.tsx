@@ -51,6 +51,7 @@ import { getSyncActorHeaders } from '@/lib/supabase/realtimeBus'
 import { useClub } from '@/lib/context/ClubContext'
 import {
   buildCampaignTrackingSummary,
+  doesRecordBelongToCampaign,
   formatUnpaidCopyText,
   normalizeMemberText,
   type PaidTrackingItem,
@@ -65,6 +66,7 @@ import type {
   FundCampaign,
   PaymentIntentSummary,
   SePayWebhookLogSummary,
+  UnmatchedSePayTransaction,
 } from '@/types/finance'
 
 function toCampaignSlug(input: string): string {
@@ -131,6 +133,7 @@ export default function FinanceView() {
   const [expenses, setExpenses] = useState<ExpenseRequest[]>([])
   const [auditLogs, setAuditLogs] = useState<FinancialAuditLog[]>([])
   const [paymentIntents, setPaymentIntents] = useState<PaymentIntentSummary[]>([])
+  const [unmatchedTransactions, setUnmatchedTransactions] = useState<UnmatchedSePayTransaction[]>([])
   const [webhookLogs, setWebhookLogs] = useState<SePayWebhookLogSummary[]>([])
   const [sepayStatus, setSepayStatus] = useState<{
     storageMode: string
@@ -160,10 +163,12 @@ export default function FinanceView() {
   // Real-time diff tracking & countdown clock for auto-expiry
   const knownLedgerIdsRef = useRef<Set<string>>(new Set())
   const knownDisputedIdsRef = useRef<Set<string>>(new Set())
+  const knownUnmatchedIdsRef = useRef<Set<string>>(new Set())
   const hasInitializedRefsRef = useRef(false)
   const expiredSyncTriggeredRef = useRef<Set<string>>(new Set())
   const [nowMs, setNowMs] = useState<number>(() => Date.now())
   const [deletingIntentId, setDeletingIntentId] = useState<string | null>(null)
+  const [dismissingSepayId, setDismissingSepayId] = useState<string | null>(null)
 
   // Modals
   const [showCreateCampaignModal, setShowCreateCampaignModal] = useState(false)
@@ -172,6 +177,7 @@ export default function FinanceView() {
   const [showAdjustModal, setShowAdjustModal] = useState(false)
   const [showResetModal, setShowResetModal] = useState(false)
   const [reconcilingIntent, setReconcilingIntent] = useState<PaymentIntentSummary | null>(null)
+  const [reconcilingUnmatched, setReconcilingUnmatched] = useState<UnmatchedSePayTransaction | null>(null)
   const [auditResult, setAuditResult] = useState<any>(null)
   const [actionMessage, setActionMessage] = useState<string | null>(null)
 
@@ -219,6 +225,12 @@ export default function FinanceView() {
     adjustedAmount: 0,
     reason: '',
   })
+  const [unmatchedForm, setUnmatchedForm] = useState({
+    campaignId: '',
+    memberCode: '',
+    adjustedAmount: 0,
+    reason: '',
+  })
 
   // Fetch initial data & real-time background sync
   const fetchData = async (silent = false) => {
@@ -236,9 +248,10 @@ export default function FinanceView() {
       if (res.ok && json.success) {
         const nextLedger: FinancialLedgerEntry[] = json.data.ledger || []
         const nextIntents: PaymentIntentSummary[] = json.data.intents || []
+        const nextUnmatched: UnmatchedSePayTransaction[] = json.data.unmatchedTransactions || []
         const nextStats: FinancialDashboardStats = json.data.stats
 
-        // Detect newly arrived income or disputed SePay transactions during silent real-time sync
+        // Detect newly arrived income, disputed, or unmatched SePay transactions during silent real-time sync
         if (hasInitializedRefsRef.current && silent) {
           const newIncomeEntries = nextLedger.filter(
             (e) => e.type === 'INCOME' && !knownLedgerIdsRef.current.has(e.id)
@@ -252,10 +265,18 @@ export default function FinanceView() {
             const newDisputed = nextIntents.filter(
               (p) => p.status === 'disputed' && !knownDisputedIdsRef.current.has(p.id)
             )
+            const newUnmatched = nextUnmatched.filter(
+              (u) => !knownUnmatchedIdsRef.current.has(u.sepayId)
+            )
             if (newDisputed.length > 0) {
               const latestDisputed = newDisputed[0]
               setActionMessage(
                 `SePay vừa nhận ${(latestDisputed.paidAmount || 0).toLocaleString('vi-VN')}đ từ ${latestDisputed.fullName} (Mã ${latestDisputed.paymentCode}) nhưng lệch mức thu — vui lòng bấm Đối soát / Điều chỉnh để cộng vào sổ cái.`
+              )
+            } else if (newUnmatched.length > 0) {
+              const latestUnmatched = newUnmatched[0]
+              setActionMessage(
+                `SePay vừa nhận +${latestUnmatched.amount.toLocaleString('vi-VN')}đ (SP-${latestUnmatched.sepayId}) chưa khớp mã tự động — vui lòng bấm "Khớp & Ghi Sổ quỹ" để cộng vào Sổ quỹ & Chiến dịch.`
               )
             }
           }
@@ -265,6 +286,7 @@ export default function FinanceView() {
         knownDisputedIdsRef.current = new Set(
           nextIntents.filter((p) => p.status === 'disputed').map((p) => p.id)
         )
+        knownUnmatchedIdsRef.current = new Set(nextUnmatched.map((u) => u.sepayId))
         hasInitializedRefsRef.current = true
 
         setStats(nextStats)
@@ -273,6 +295,7 @@ export default function FinanceView() {
         setExpenses(json.data.expenses || [])
         setAuditLogs(json.data.auditLogs || [])
         setPaymentIntents(nextIntents)
+        setUnmatchedTransactions(nextUnmatched)
         setWebhookLogs(json.data.webhookLogs || [])
         if (json.data.integrityAudit) {
           setIntegrityAudit(json.data.integrityAudit)
@@ -736,6 +759,7 @@ export default function FinanceView() {
       if (res.ok && json.success) {
         knownLedgerIdsRef.current = new Set()
         knownDisputedIdsRef.current = new Set()
+        knownUnmatchedIdsRef.current = new Set()
         expiredSyncTriggeredRef.current = new Set()
         setPaidCampaignFilter('all')
         setFilterType('all')
@@ -753,6 +777,112 @@ export default function FinanceView() {
       alert(err?.message || 'Lỗi khi reset dữ liệu tài chính')
     } finally {
       setIsSubmittingAction(false)
+    }
+  }
+
+  // Suggest matching club member & campaign from raw SePay bank transfer memo
+  const findSuggestedMemberForTransfer = (content: string) => {
+    const normContent = normalizeMemberText(content)
+    if (!normContent) return null
+    for (const m of clubMembers) {
+      const sid = (m.student_id || '').trim().toLowerCase()
+      const mcode = (m.member_code || '').trim().toLowerCase()
+      const normName = normalizeMemberText(m.full_name)
+      if ((sid && normContent.includes(sid)) || (mcode && normContent.includes(mcode))) {
+        return m
+      }
+      if (normName && normName.length >= 6 && normContent.includes(normName)) {
+        return m
+      }
+    }
+    return null
+  }
+
+  const handleOpenReconcileUnmatched = (tx: UnmatchedSePayTransaction) => {
+    const suggestedMember = findSuggestedMemberForTransfer(tx.content || '')
+    const activeCamps = campaigns.filter(
+      (c) => c.status === 'active' && (c.approvalStatus || 'approved') === 'approved'
+    )
+    const pool = activeCamps.length > 0 ? activeCamps : campaigns
+    const matchedCamp = pool.find((c) => c.defaultAmount === tx.amount) || pool[0]
+    setReconcilingUnmatched(tx)
+    setUnmatchedForm({
+      campaignId: matchedCamp?.id || '',
+      memberCode: suggestedMember?.member_code || '',
+      adjustedAmount: tx.amount,
+      reason: `Đối soát chuyển khoản SePay ${tx.sepayTransactionId}: ${tx.content || 'Thu quỹ CLB'}`,
+    })
+  }
+
+  const handleReconcileUnmatchedSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!reconcilingUnmatched || isSubmittingAction || !canManageFinance) return
+    setIsSubmittingAction(true)
+    try {
+      const selectedMember = clubMembers.find((m) => m.member_code === unmatchedForm.memberCode)
+      const res = await fetch('/api/finance/reconcile', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...getFinanceAuthHeaders() },
+        body: JSON.stringify({
+          sepayId: reconcilingUnmatched.sepayId,
+          campaignId: unmatchedForm.campaignId,
+          memberCode: selectedMember?.member_code,
+          fullName: selectedMember?.full_name,
+          studentId: selectedMember?.student_id,
+          adjustedAmount: Number(unmatchedForm.adjustedAmount),
+          reason: unmatchedForm.reason,
+          actor: currentUser?.name
+            ? `${currentUser.name} (${currentUser.roleTitle || 'Ban Chủ nhiệm'})`
+            : 'Ban Chủ nhiệm (Đối soát)',
+          actorRole: currentUser?.role || '',
+          actorDepartmentCode: currentUser?.departmentCode || '',
+          actorRoleTitle: currentUser?.roleTitle || '',
+          actorIsCore: Boolean(currentUser?.isCore),
+        }),
+      })
+      const json = await res.json()
+      if (res.ok && json.success) {
+        setActionMessage(json.message)
+        setReconcilingUnmatched(null)
+        await fetchData()
+      } else {
+        alert(json.error || 'Lỗi khi đối soát giao dịch SePay')
+      }
+    } catch (err: any) {
+      alert(err?.message || 'Lỗi khi đối soát giao dịch SePay')
+    } finally {
+      setIsSubmittingAction(false)
+    }
+  }
+
+  const handleDismissUnmatched = async (tx: UnmatchedSePayTransaction) => {
+    if (dismissingSepayId || !canManageFinance) return
+    setDismissingSepayId(tx.sepayId)
+    try {
+      const res = await fetch('/api/finance/reconcile', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...getFinanceAuthHeaders() },
+        body: JSON.stringify({
+          action: 'dismiss_unmatched',
+          sepayId: tx.sepayId,
+          reason: 'Giao dịch cá nhân / không thuộc khoản thu quỹ CLB',
+          actor: currentUser?.name
+            ? `${currentUser.name} (${currentUser.roleTitle || 'Ban Chủ nhiệm'})`
+            : 'Ban Chủ nhiệm',
+        }),
+      })
+      const json = await res.json()
+      if (res.ok && json.success) {
+        setUnmatchedTransactions((prev) => prev.filter((item) => item.sepayId !== tx.sepayId))
+        setActionMessage(json.message)
+        await fetchData(true)
+      } else {
+        alert(json.error || 'Không thể ẩn giao dịch này')
+      }
+    } catch (err: any) {
+      alert(err?.message || 'Lỗi khi ẩn giao dịch')
+    } finally {
+      setDismissingSepayId(null)
     }
   }
 
@@ -1322,7 +1452,7 @@ export default function FinanceView() {
       {/* ======================================================== */}
       {/* 3B. RECONCILIATION & PENDING ADJUSTMENT BANNER (FULL W)  */}
       {/* ======================================================== */}
-      {(disputedIntents.length > 0 || pendingIntents.length > 0) && (
+      {(disputedIntents.length > 0 || pendingIntents.length > 0 || unmatchedTransactions.length > 0) && (
         <div
           id="finance-reconcile-section"
           className="bg-white rounded-2xl p-4 sm:p-5 border border-purple-200/80 shadow-[0_2px_12px_rgba(0,0,0,0.04)] space-y-4"
@@ -1337,11 +1467,16 @@ export default function FinanceView() {
                   Giao dịch SePay chờ đối soát &amp; điều chỉnh cộng sổ cái
                 </h3>
                 <p className="text-xs text-[#64748B] mt-0.5">
-                  Các khoản lệch tiền hoặc đang chờ xác nhận: bấm <strong>Điều chỉnh &amp; Cộng vào sổ cái</strong> để ghi nhận Thu và nhảy số dư quỹ ngay.
+                  Các giao dịch SePay chuyển khoản trực tiếp chưa khớp mã, lệch tiền hoặc đang chờ xác nhận: bấm nút xác nhận để ghi nhận vào Sổ quỹ &amp; Danh sách đóng quỹ ngay.
                 </p>
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-2 text-xs shrink-0">
+              {unmatchedTransactions.length > 0 && (
+                <span className="px-2.5 py-1 rounded-full bg-sky-100 text-[#0284C7] font-bold whitespace-nowrap">
+                  {unmatchedTransactions.length} GD SePay chưa khớp mã
+                </span>
+              )}
               {disputedIntents.length > 0 && (
                 <span className="px-2.5 py-1 rounded-full bg-purple-100 text-purple-700 font-bold whitespace-nowrap">
                   {disputedIntents.length} lệch tiền cần đối soát
@@ -1356,6 +1491,62 @@ export default function FinanceView() {
           </div>
 
           <div className="space-y-2.5">
+            {unmatchedTransactions.map((tx) => {
+              const suggestedMember = findSuggestedMemberForTransfer(tx.content || '')
+              return (
+                <div
+                  key={tx.id}
+                  className="p-3.5 sm:p-4 rounded-xl border bg-sky-50/50 border-sky-200/90 flex flex-col lg:flex-row lg:items-center justify-between gap-3 text-xs"
+                >
+                  <div className="space-y-1 min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-extrabold text-[#16A34A]">
+                        +{tx.amount.toLocaleString('vi-VN')}đ
+                      </span>
+                      <span className="font-mono text-[11px] px-2 py-0.5 rounded bg-white border border-slate-200 text-[#061651] font-bold whitespace-nowrap">
+                        {tx.sepayTransactionId}
+                      </span>
+                      <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-sky-100 text-[#0284C7] whitespace-nowrap">
+                        Chờ gắn thành viên / chiến dịch
+                      </span>
+                      {suggestedMember && (
+                        <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-700 whitespace-nowrap">
+                          Gợi ý: {suggestedMember.full_name} ({suggestedMember.student_id || suggestedMember.member_code})
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-slate-700 break-words">
+                      Nội dung CK: <strong className="font-semibold">{tx.content || 'Không có nội dung'}</strong>
+                    </div>
+                    <div className="text-[11px] text-slate-500">
+                      Thời gian: <span className="font-mono">{formatVietnamDateTimeWithSeconds(tx.transactionDate)}</span> • {tx.reason}
+                    </div>
+                  </div>
+
+                  {canManageFinance && (
+                    <div className="flex flex-wrap items-center gap-2 flex-shrink-0 w-full sm:w-auto">
+                      <button
+                        type="button"
+                        onClick={() => handleOpenReconcileUnmatched(tx)}
+                        className="flex-1 sm:flex-initial px-3.5 py-2.5 sm:py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-2xs cursor-pointer"
+                      >
+                        <Check className="w-3.5 h-3.5 shrink-0" />
+                        <span>Khớp &amp; Ghi Sổ quỹ</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleDismissUnmatched(tx)}
+                        disabled={dismissingSepayId === tx.sepayId}
+                        className="px-3 py-2.5 sm:py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 border border-slate-200 font-bold text-xs flex items-center justify-center gap-1.5 transition disabled:opacity-50 whitespace-nowrap cursor-pointer shrink-0"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                        <span>{dismissingSepayId === tx.sepayId ? 'Đang ẩn...' : 'Không phải quỹ'}</span>
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )
+            })}
             {[...disputedIntents, ...pendingIntents].map((intent) => {
               const isDisputed = intent.status === 'disputed'
               const remainingSecs = intent.expiresAt
@@ -2467,8 +2658,8 @@ export default function FinanceView() {
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
             {visibleCampaigns.map((camp) => {
-              const paidForCamp = paidMemberRecords.filter(
-                (r) => r.campaignId === camp.id
+              const paidForCamp = paidMemberRecords.filter((r) =>
+                doesRecordBelongToCampaign(r, camp)
               ).length
               const campIsEvent = isEventCampaign(camp)
               const portalPath = getCampaignPortalUrl(camp)
@@ -2675,7 +2866,9 @@ export default function FinanceView() {
                     {sepayStatus.apiSyncStatus?.error
                       ? `Lỗi: ${sepayStatus.apiSyncStatus.error}`
                       : sepayStatus.apiSyncStatus?.httpStatus === 200
-                      ? `OK • ${sepayStatus.apiSyncStatus.transactionsFetched} GD`
+                      ? unmatchedTransactions.length > 0
+                        ? `OK • ${sepayStatus.apiSyncStatus.transactionsFetched} GD (${unmatchedTransactions.length} chưa khớp mã)`
+                        : `OK • ${sepayStatus.apiSyncStatus.transactionsFetched} GD`
                       : 'Sẵn sàng kéo giao dịch'}
                   </span>
                 </div>
@@ -3314,6 +3507,106 @@ export default function FinanceView() {
                   className="w-full sm:w-auto px-4 py-2.5 min-h-[44px] rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold disabled:opacity-50"
                 >
                   {isSubmittingAction ? 'Đang lưu...' : 'Xác nhận & Cộng vào sổ cái'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ======================================================== */}
+      {/* MODAL: RECONCILE UNMATCHED SEPAY BANK TRANSFER            */}
+      {/* ======================================================== */}
+      {reconcilingUnmatched && (
+        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-2.5 sm:p-4">
+          <div className="bg-white rounded-2xl max-w-md w-full max-h-[92dvh] overflow-y-auto overscroll-contain p-4 sm:p-6 shadow-xl border border-slate-200">
+            <h3 className="text-lg font-bold text-[#0B1B55] mb-1">
+              Khớp giao dịch SePay vào Sổ quỹ &amp; Chiến dịch
+            </h3>
+            <p className="text-xs text-slate-500 mb-4">
+              Giao dịch <span className="font-mono font-bold text-[#0B1B55]">{reconcilingUnmatched.sepayTransactionId}</span> • Thực nhận{' '}
+              <strong className="text-[#16A34A]">+{reconcilingUnmatched.amount.toLocaleString('vi-VN')}đ</strong>
+              <br />
+              Nội dung CK: <span className="font-medium text-slate-700">{reconcilingUnmatched.content || 'Không có'}</span>
+            </p>
+            <form onSubmit={handleReconcileUnmatchedSubmit} className="space-y-4 text-xs">
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">
+                  Chiến dịch / Sự kiện thu quỹ
+                </label>
+                <select
+                  required
+                  value={unmatchedForm.campaignId}
+                  onChange={(e) => setUnmatchedForm({ ...unmatchedForm, campaignId: e.target.value })}
+                  className="w-full px-3 py-2.5 sm:py-2 rounded-xl border border-slate-200 font-semibold text-base sm:text-xs bg-white"
+                >
+                  {campaigns.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.title} ({c.defaultAmount.toLocaleString('vi-VN')}đ)
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">
+                  Thành viên đóng quỹ (tự cập nhật Danh sách đóng quỹ)
+                </label>
+                <select
+                  value={unmatchedForm.memberCode}
+                  onChange={(e) => setUnmatchedForm({ ...unmatchedForm, memberCode: e.target.value })}
+                  className="w-full px-3 py-2.5 sm:py-2 rounded-xl border border-slate-200 font-semibold text-base sm:text-xs bg-white"
+                >
+                  <option value="">-- Khoản thu chung (không gắn thành viên cụ thể) --</option>
+                  {clubMembers.map((m) => (
+                    <option key={m.member_code} value={m.member_code}>
+                      {m.full_name} ({m.student_id || m.member_code}) - {m.department_name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">
+                  Số tiền ghi sổ (VNĐ)
+                </label>
+                <input
+                  type="number"
+                  required
+                  min={1}
+                  value={unmatchedForm.adjustedAmount}
+                  onChange={(e) =>
+                    setUnmatchedForm({ ...unmatchedForm, adjustedAmount: Number(e.target.value) })
+                  }
+                  className="w-full px-3 py-2.5 sm:py-2 rounded-xl border border-slate-200 font-bold text-base sm:text-xs"
+                />
+              </div>
+
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Ghi chú đối soát</label>
+                <input
+                  type="text"
+                  required
+                  value={unmatchedForm.reason}
+                  onChange={(e) => setUnmatchedForm({ ...unmatchedForm, reason: e.target.value })}
+                  className="w-full px-3 py-2.5 sm:py-2 rounded-xl border border-slate-200 text-base sm:text-xs"
+                />
+              </div>
+
+              <div className="pt-3 flex flex-col-reverse sm:flex-row items-stretch sm:items-center sm:justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setReconcilingUnmatched(null)}
+                  className="w-full sm:w-auto px-4 py-2.5 min-h-[44px] rounded-xl border border-slate-200 text-slate-600 font-bold cursor-pointer"
+                >
+                  Hủy
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSubmittingAction}
+                  className="w-full sm:w-auto px-4 py-2.5 min-h-[44px] rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold disabled:opacity-50 cursor-pointer"
+                >
+                  {isSubmittingAction ? 'Đang lưu...' : 'Xác nhận & Ghi Sổ quỹ'}
                 </button>
               </div>
             </form>

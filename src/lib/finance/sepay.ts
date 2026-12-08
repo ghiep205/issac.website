@@ -85,7 +85,11 @@ export function extractPaymentCode(content: string): string | null {
   const exactEightMatch = upper.match(/ISSAC[2-9A-Z]{8}/)
   if (exactEightMatch) return exactEightMatch[0]
   const looseMatch = upper.match(/ISSAC[2-9A-Z]{6,12}/)
-  return looseMatch ? looseMatch[0] : null
+  if (looseMatch) return looseMatch[0]
+  const spacedMatch = upper.match(/\bISSAC[\s\-_]+((?=[0-9A-Z]*[0-9])[0-9A-Z]{6,12})\b/)
+  if (spacedMatch) return `ISSAC${spacedMatch[1]}`
+  const digitLooseMatch = upper.match(/ISSAC((?=[0-9A-Z]*[0-9])[0-9A-Z]{6,12})/)
+  return digitLooseMatch ? `ISSAC${digitLooseMatch[1]}` : null
 }
 
 /**

@@ -21,6 +21,7 @@ import type {
   PaymentIntent,
   PaymentIntentSummary,
   PaymentStatus,
+  UnmatchedSePayTransaction,
 } from '@/types/finance'
 
 // Initial Seed Data matching the user's mockup (media_1795365733666_216f3244.jpg)
@@ -277,6 +278,8 @@ interface FinanceStoreState {
   evidence: PaymentEvidence[]
   auditLogs: FinancialAuditLog[]
   deletedIntentIds?: string[]
+  unmatchedTransactions?: UnmatchedSePayTransaction[]
+  dismissedSepayIds?: string[]
   resetEpoch?: number
 }
 
@@ -300,6 +303,8 @@ function createInitialFinanceState(resetEpoch = 0): FinanceStoreState {
       evidence: [],
       auditLogs: [...INITIAL_AUDIT_LOGS],
       deletedIntentIds: [],
+      unmatchedTransactions: [],
+      dismissedSepayIds: [],
       resetEpoch: 0,
     }
   }
@@ -312,6 +317,8 @@ function createInitialFinanceState(resetEpoch = 0): FinanceStoreState {
     evidence: [],
     auditLogs: [],
     deletedIntentIds: [],
+    unmatchedTransactions: [],
+    dismissedSepayIds: [],
     resetEpoch,
   }
 }
@@ -379,6 +386,8 @@ function normalizeFinanceState(
     evidence: Array.isArray(raw?.evidence) ? raw.evidence : [],
     auditLogs: Array.isArray(raw?.auditLogs) ? raw.auditLogs : [],
     deletedIntentIds: Array.isArray(raw?.deletedIntentIds) ? raw.deletedIntentIds : [],
+    unmatchedTransactions: Array.isArray(raw?.unmatchedTransactions) ? raw.unmatchedTransactions : [],
+    dismissedSepayIds: Array.isArray(raw?.dismissedSepayIds) ? raw.dismissedSepayIds : [],
     resetEpoch,
   })
 }
@@ -592,6 +601,45 @@ export function mergeFinanceStates(
     }
   }
 
+  // 7. Unmatched incoming SePay transfers & dismissed bank IDs
+  const dismissedSepayIds = Array.from(
+    new Set<string>([
+      ...(Array.isArray(cloud.dismissedSepayIds) ? cloud.dismissedSepayIds : []),
+      ...(Array.isArray(local.dismissedSepayIds) ? local.dismissedSepayIds : []),
+    ])
+  ).slice(-300)
+  const dismissedSepaySet = new Set(dismissedSepayIds.map((id) => id.toUpperCase()))
+  const recordedSepayRefs = new Set<string>()
+  for (const entry of ledger) {
+    if (entry.type === 'INCOME' && entry.sepayTransactionId) {
+      recordedSepayRefs.add(entry.sepayTransactionId.toUpperCase())
+      recordedSepayRefs.add(entry.sepayTransactionId.replace(/^SP-/i, '').toUpperCase())
+    }
+  }
+  const unmatchedMap = new Map<string, UnmatchedSePayTransaction>()
+  for (const rawTx of [
+    ...(Array.isArray(cloud.unmatchedTransactions) ? cloud.unmatchedTransactions : []),
+    ...(Array.isArray(local.unmatchedTransactions) ? local.unmatchedTransactions : []),
+  ]) {
+    if (!rawTx?.sepayId) continue
+    const cleanId = String(rawTx.sepayId).trim()
+    const cleanRef = `SP-${cleanId}`.toUpperCase()
+    if (
+      dismissedSepaySet.has(cleanId.toUpperCase()) ||
+      dismissedSepaySet.has(cleanRef) ||
+      recordedSepayRefs.has(cleanId.toUpperCase()) ||
+      recordedSepayRefs.has(cleanRef)
+    ) {
+      continue
+    }
+    if (!unmatchedMap.has(cleanId)) {
+      unmatchedMap.set(cleanId, rawTx)
+    }
+  }
+  const unmatchedTransactions = Array.from(unmatchedMap.values())
+    .sort((a, b) => (b.transactionDate || b.detectedAt).localeCompare(a.transactionDate || a.detectedAt))
+    .slice(0, 50)
+
   return healIntentsFromLedger({
     campaigns,
     intents,
@@ -600,6 +648,8 @@ export function mergeFinanceStates(
     evidence,
     auditLogs,
     deletedIntentIds,
+    unmatchedTransactions,
+    dismissedSepayIds,
     resetEpoch: cloudEpoch,
   })
 }
@@ -646,6 +696,8 @@ function applyFinanceStateToMemory(next: FinanceStoreState): void {
   store.evidence = next.evidence
   store.auditLogs = next.auditLogs
   store.deletedIntentIds = next.deletedIntentIds || []
+  store.unmatchedTransactions = next.unmatchedTransactions || []
+  store.dismissedSepayIds = next.dismissedSepayIds || []
   store.resetEpoch = next.resetEpoch || 0
 }
 
@@ -1517,6 +1569,311 @@ export class FinancialStore {
     })
   }
 
+  /**
+   * Returns timestamp floor (ms) beyond which incoming unmatched SePay transactions
+   * are surfaced for reconciliation (prevents showing unrelated old transfers prior to campaign start or reset).
+   */
+  static async getUnmatchedCutoffMs(): Promise<number> {
+    await ensureFinanceStoreLoaded()
+    const resetFloor = store.resetEpoch && store.resetEpoch > 0 ? store.resetEpoch : 0
+    const activeCampaigns = store.campaigns.filter(
+      (c) => c.status === 'active' && (c.approvalStatus || 'approved') === 'approved'
+    )
+    const campSource = activeCampaigns.length > 0 ? activeCampaigns : store.campaigns
+    let earliestCampMs = Infinity
+    for (const c of campSource) {
+      const ts = Date.parse(c.createdAt || c.startDate || '')
+      if (Number.isFinite(ts) && ts < earliestCampMs) {
+        earliestCampMs = ts
+      }
+    }
+    const campFloor = Number.isFinite(earliestCampMs)
+      ? earliestCampMs - 12 * 60 * 60 * 1000
+      : Date.now() - 7 * 24 * 60 * 60 * 1000
+    return Math.max(resetFloor, campFloor)
+  }
+
+  static async getUnmatchedTransactions(): Promise<UnmatchedSePayTransaction[]> {
+    await ensureFinanceStoreLoaded()
+    const dismissedSet = new Set((store.dismissedSepayIds || []).map((id) => id.toUpperCase()))
+    const recordedRefs = new Set<string>()
+    for (const e of store.ledger) {
+      if (e.type === 'INCOME' && e.sepayTransactionId) {
+        recordedRefs.add(e.sepayTransactionId.toUpperCase())
+        recordedRefs.add(e.sepayTransactionId.replace(/^SP-/i, '').toUpperCase())
+      }
+    }
+    return (store.unmatchedTransactions || [])
+      .filter((tx) => {
+        const cleanId = String(tx.sepayId).toUpperCase()
+        const cleanRef = `SP-${cleanId}`
+        return !dismissedSet.has(cleanId) && !dismissedSet.has(cleanRef) && !recordedRefs.has(cleanId) && !recordedRefs.has(cleanRef)
+      })
+      .sort((a, b) => (b.transactionDate || b.detectedAt).localeCompare(a.transactionDate || a.detectedAt))
+  }
+
+  static async recordUnmatchedSePayTransactionsBatch(
+    items: Array<{
+      sepayId: string | number
+      amount: number
+      content: string
+      extractedCode?: string | null
+      transactionDate: string
+      accountNumber?: string
+      referenceNumber?: string
+      sourceLabel: string
+      reason: string
+    }>
+  ): Promise<number> {
+    if (items.length === 0) return 0
+    return await runFinanceWrite(async () => {
+      const dismissedSet = new Set((store.dismissedSepayIds || []).map((id) => id.toUpperCase()))
+      const recordedRefs = new Set<string>()
+      for (const e of store.ledger) {
+        if (e.type === 'INCOME' && e.sepayTransactionId) {
+          recordedRefs.add(e.sepayTransactionId.toUpperCase())
+          recordedRefs.add(e.sepayTransactionId.replace(/^SP-/i, '').toUpperCase())
+        }
+      }
+      for (const i of store.intents) {
+        if (i.sepayTransactionId) {
+          recordedRefs.add(i.sepayTransactionId.toUpperCase())
+          recordedRefs.add(i.sepayTransactionId.replace(/^SP-/i, '').toUpperCase())
+        }
+      }
+      const existingList = [...(store.unmatchedTransactions || [])]
+      const existingIds = new Set(existingList.map((t) => String(t.sepayId).toUpperCase()))
+      let addedCount = 0
+
+      for (const item of items) {
+        const cleanId = String(item.sepayId || '').trim()
+        if (!cleanId) continue
+        const upperId = cleanId.toUpperCase()
+        const upperRef = `SP-${upperId}`
+        if (
+          dismissedSet.has(upperId) ||
+          dismissedSet.has(upperRef) ||
+          recordedRefs.has(upperId) ||
+          recordedRefs.has(upperRef) ||
+          existingIds.has(upperId)
+        ) {
+          continue
+        }
+        existingIds.add(upperId)
+        existingList.unshift({
+          id: `UNMATCH-${cleanId}`,
+          sepayId: cleanId,
+          sepayTransactionId: `SP-${cleanId}`,
+          amount: Math.round(Number(item.amount) || 0),
+          content: item.content || '',
+          extractedCode: item.extractedCode || null,
+          transactionDate: item.transactionDate || new Date().toISOString(),
+          accountNumber: item.accountNumber,
+          referenceNumber: item.referenceNumber,
+          sourceLabel: item.sourceLabel || 'SePay API Real-time',
+          reason: item.reason,
+          detectedAt: new Date().toISOString(),
+        })
+        addedCount += 1
+      }
+
+      if (addedCount > 0) {
+        store.unmatchedTransactions = existingList
+          .sort((a, b) => (b.transactionDate || b.detectedAt).localeCompare(a.transactionDate || a.detectedAt))
+          .slice(0, 50)
+        await persistFinanceStore()
+      }
+      return addedCount
+    })
+  }
+
+  static async reconcileUnmatchedTransaction(params: {
+    sepayId: string
+    campaignId: string
+    memberCode?: string
+    fullName?: string
+    studentId?: string
+    amount?: number
+    reason?: string
+    actor: string
+  }): Promise<{ ledgerEntry: FinancialLedgerEntry; intent?: PaymentIntent }> {
+    const cleanSepayId = String(params.sepayId || '').replace(/^SP-/i, '').trim()
+    if (!cleanSepayId) {
+      throw new Error('Thiếu mã giao dịch SePay cần đối soát.')
+    }
+    const sepayRef = `SP-${cleanSepayId}`
+
+    return await runFinanceWrite(async () => {
+      const existingLedger = store.ledger.find(
+        (e) =>
+          e.type === 'INCOME' &&
+          e.sepayTransactionId &&
+          (e.sepayTransactionId.toUpperCase() === sepayRef.toUpperCase() ||
+            e.sepayTransactionId.toUpperCase() === cleanSepayId.toUpperCase())
+      )
+      if (existingLedger) {
+        store.unmatchedTransactions = (store.unmatchedTransactions || []).filter(
+          (t) => String(t.sepayId).toUpperCase() !== cleanSepayId.toUpperCase()
+        )
+        await persistFinanceStore()
+        throw new Error(`Giao dịch ${sepayRef} đã được ghi vào sổ cái (${existingLedger.id}) trước đó.`)
+      }
+
+      const campaign = store.campaigns.find((c) => c.id === params.campaignId)
+      if (!campaign) {
+        throw new Error('Vui lòng chọn chiến dịch / khoản thu quỹ hợp lệ.')
+      }
+
+      const unmatchedTx = (store.unmatchedTransactions || []).find(
+        (t) => String(t.sepayId).toUpperCase() === cleanSepayId.toUpperCase()
+      )
+      const finalAmount = Math.round(
+        Number(params.amount ?? unmatchedTx?.amount ?? campaign.defaultAmount)
+      )
+      if (!Number.isFinite(finalAmount) || finalAmount <= 0) {
+        throw new Error('Số tiền đối soát phải lớn hơn 0.')
+      }
+
+      const nowIso = new Date().toISOString()
+      const paidAtIso = unmatchedTx?.transactionDate
+        ? getVietnamSqlDateTime(unmatchedTx.transactionDate)
+        : getVietnamSqlDateTime(nowIso)
+
+      const hasMember = Boolean(params.fullName?.trim() || params.studentId?.trim() || params.memberCode?.trim())
+      const cleanStudentId = params.studentId?.trim() || ''
+      const cleanMemberCode = params.memberCode?.trim() || cleanStudentId || ''
+      const cleanFullName = params.fullName?.trim() || ''
+
+      let matchedIntent: PaymentIntent | undefined
+      if (hasMember) {
+        const existingIdx = store.intents.findIndex(
+          (p) =>
+            p.campaignId === campaign.id &&
+            ((cleanStudentId && p.studentId.trim().toUpperCase() === cleanStudentId.toUpperCase()) ||
+              (cleanMemberCode && p.memberCode.trim().toUpperCase() === cleanMemberCode.toUpperCase()))
+        )
+
+        if (existingIdx >= 0 && store.intents[existingIdx].status !== 'success') {
+          const prevIntent = store.intents[existingIdx]
+          matchedIntent = {
+            ...prevIntent,
+            status: 'success',
+            sepayTransactionId: cleanSepayId,
+            paidAmount: finalAmount,
+            paidAt: nowIso,
+            disputeReason: params.reason?.trim() || 'Đối soát giao dịch SePay chưa khớp mã',
+            updatedAt: nowIso,
+          }
+          store.intents[existingIdx] = matchedIntent
+        } else {
+          const generatedCode =
+            unmatchedTx?.extractedCode &&
+            !store.intents.some((p) => p.paymentCode.toUpperCase() === unmatchedTx.extractedCode!.toUpperCase())
+              ? unmatchedTx.extractedCode.toUpperCase()
+              : `SP${cleanSepayId.slice(-8).toUpperCase()}`
+          matchedIntent = {
+            id: `PI-REC-${cleanSepayId}`,
+            campaignId: campaign.id,
+            campaignSlug: campaign.slug,
+            campaignTitle: campaign.title,
+            memberCode: cleanMemberCode || 'MEMBER',
+            fullName: cleanFullName || cleanMemberCode || 'Thành viên CLB',
+            studentId: cleanStudentId || cleanMemberCode || '-',
+            email: '',
+            phone: '',
+            amount: campaign.defaultAmount,
+            paymentCode: generatedCode,
+            qrUrl: '',
+            status: 'success',
+            sepayTransactionId: cleanSepayId,
+            paidAmount: finalAmount,
+            paidAt: nowIso,
+            disputeReason: params.reason?.trim() || 'Đối soát giao dịch SePay chuyển khoản trực tiếp',
+            createdAt: nowIso,
+            updatedAt: nowIso,
+            expiresAt: nowIso,
+          }
+          store.intents.push(matchedIntent)
+        }
+      }
+
+      const memberLabel = hasMember
+        ? `${cleanFullName || cleanMemberCode}${cleanStudentId ? ` (${cleanStudentId})` : ''}`
+        : unmatchedTx?.content || 'Chuyển khoản SePay'
+      const reasonNote = params.reason?.trim() ? ` • ${params.reason.trim()}` : ''
+
+      const ledgerEntry = this.appendLedgerEntryInMemory({
+        type: 'INCOME',
+        category: campaign.campaignType === 'event' ? 'event_fee' : 'fund_collection',
+        categoryLabel: `${campaign.title} (Đối soát SePay)`,
+        amount: finalAmount,
+        description: `Đối soát ${campaign.title} - ${memberLabel}${reasonNote}`,
+        memberCode: hasMember ? cleanMemberCode : undefined,
+        memberName: hasMember ? cleanFullName || cleanMemberCode : undefined,
+        campaignId: campaign.id,
+        campaignTitle: campaign.title,
+        paymentCode: matchedIntent?.paymentCode || unmatchedTx?.extractedCode || sepayRef,
+        sepayTransactionId: sepayRef,
+        status: 'reconciled',
+        actor: params.actor,
+        timestamp: paidAtIso,
+      })
+
+      store.unmatchedTransactions = (store.unmatchedTransactions || []).filter(
+        (t) => String(t.sepayId).toUpperCase() !== cleanSepayId.toUpperCase()
+      )
+
+      this.pushAuditLog({
+        actor: params.actor,
+        actorRole: 'MANAGER',
+        action: 'ĐỐI_SOÁT_SEPAY_THỦ_CÔNG',
+        targetRecord: sepayRef,
+        details: `Khớp giao dịch ${sepayRef} (${finalAmount.toLocaleString('vi-VN')}đ) vào "${campaign.title}" cho ${memberLabel} -> ${ledgerEntry.id}`,
+      })
+
+      await persistFinanceStore()
+      void broadcastFinanceRealtimeEvent({
+        type: 'payment_updated',
+        paymentCode: matchedIntent?.paymentCode,
+        status: 'success',
+        campaignId: campaign.id,
+      })
+
+      return { ledgerEntry, intent: matchedIntent }
+    })
+  }
+
+  static async dismissUnmatchedTransaction(params: {
+    sepayId: string
+    actor: string
+    reason?: string
+  }): Promise<void> {
+    const cleanSepayId = String(params.sepayId || '').replace(/^SP-/i, '').trim()
+    if (!cleanSepayId) return
+    return await runFinanceWrite(async () => {
+      const target = (store.unmatchedTransactions || []).find(
+        (t) => String(t.sepayId).toUpperCase() === cleanSepayId.toUpperCase()
+      )
+      store.unmatchedTransactions = (store.unmatchedTransactions || []).filter(
+        (t) => String(t.sepayId).toUpperCase() !== cleanSepayId.toUpperCase()
+      )
+      const dismissed = new Set(store.dismissedSepayIds || [])
+      dismissed.add(cleanSepayId)
+      dismissed.add(`SP-${cleanSepayId}`)
+      store.dismissedSepayIds = Array.from(dismissed).slice(-300)
+
+      this.pushAuditLog({
+        actor: params.actor,
+        actorRole: 'MANAGER',
+        action: 'BỎ_QUA_GIAO_DỊCH_SEPAY',
+        targetRecord: `SP-${cleanSepayId}`,
+        details: `Ẩn giao dịch SePay SP-${cleanSepayId} (${target ? target.amount.toLocaleString('vi-VN') + 'đ' : ''}): ${params.reason?.trim() || 'Không thuộc khoản thu quỹ CLB'}`,
+      })
+      await persistFinanceStore()
+      void broadcastFinanceRealtimeEvent({ type: 'ledger_updated' })
+    })
+  }
+
   private static processOneSePayPaymentInMemory(params: {
     sepayId: string | number
     paymentCode: string
@@ -1537,16 +1894,49 @@ export class FinancialStore {
     const sepayTxRef = `SP-${params.sepayId}`
     const sourceLabel = params.sourceLabel || 'SePay Webhook'
 
-    const alreadyInLedger = store.ledger.find(
+    const exactSepayMatch = store.ledger.find(
       (e) =>
         e.type === 'INCOME' &&
-        (e.sepayTransactionId === sepayTxRef ||
-          (e.paymentCode || '').toUpperCase() === cleanCode)
+        e.sepayTransactionId &&
+        (e.sepayTransactionId.toUpperCase() === sepayTxRef.toUpperCase() ||
+          e.sepayTransactionId.toUpperCase() === String(params.sepayId).toUpperCase())
+    )
+    const codeLedgerMatch = store.ledger.find(
+      (e) =>
+        e.type === 'INCOME' &&
+        (e.paymentCode || '').toUpperCase() === cleanCode
     )
 
     const idx = store.intents.findIndex(
       (p) => (p.paymentCode || '').toUpperCase() === cleanCode
     )
+
+    if (exactSepayMatch) {
+      if (idx >= 0 && store.intents[idx].status !== 'success') {
+        store.intents[idx] = {
+          ...store.intents[idx],
+          status: 'success',
+          sepayTransactionId: store.intents[idx].sepayTransactionId || String(params.sepayId),
+          paidAmount: store.intents[idx].paidAmount || exactSepayMatch.amount,
+          paidAt: store.intents[idx].paidAt || exactSepayMatch.timestamp,
+          updatedAt: new Date().toISOString(),
+        }
+        return {
+          changed: true,
+          outcome: 'duplicate',
+          message: 'Giao dịch đã được ghi nhận thành công trước đó (Idempotent response).',
+          intent: store.intents[idx],
+          ledgerEntry: exactSepayMatch,
+        }
+      }
+      return {
+        changed: false,
+        outcome: 'duplicate',
+        message: 'Giao dịch đã được ghi nhận thành công trước đó (Idempotent response).',
+        intent: idx >= 0 ? store.intents[idx] : undefined,
+        ledgerEntry: exactSepayMatch,
+      }
+    }
 
     if (idx < 0) {
       if (!params.fromApiPull) {
@@ -1560,37 +1950,56 @@ export class FinancialStore {
         return {
           changed: true,
           outcome: 'unmatched',
-          message: 'Không tìm thấy yêu cầu thanh toán tương ứng. Đã lưu nhật ký đối soát.',
+          message: 'Không tìm thấy yêu cầu thanh toán tương ứng. Đã chuyển vào hàng đợi đối soát.',
         }
       }
       return {
         changed: false,
         outcome: 'unmatched',
-        message: 'Không tìm thấy yêu cầu thanh toán tương ứng. Đã lưu nhật ký đối soát.',
+        message: 'Không tìm thấy yêu cầu thanh toán tương ứng. Đã chuyển vào hàng đợi đối soát.',
       }
     }
 
     const intent = store.intents[idx]
 
-    if (intent.status === 'success' || alreadyInLedger) {
-      let healed = false
-      if (intent.status !== 'success' && alreadyInLedger) {
-        store.intents[idx] = {
-          ...intent,
-          status: 'success',
-          sepayTransactionId: intent.sepayTransactionId || String(params.sepayId),
-          paidAmount: intent.paidAmount || alreadyInLedger.amount,
-          paidAt: intent.paidAt || alreadyInLedger.timestamp,
-          updatedAt: new Date().toISOString(),
+    if (intent.status === 'success' || codeLedgerMatch) {
+      const priorRef = (
+        codeLedgerMatch?.sepayTransactionId ||
+        intent.sepayTransactionId ||
+        ''
+      ).toUpperCase()
+      const matchesSameTransfer =
+        !priorRef ||
+        priorRef === sepayTxRef.toUpperCase() ||
+        priorRef === String(params.sepayId).toUpperCase()
+
+      if (matchesSameTransfer) {
+        let healed = false
+        if (intent.status !== 'success' && codeLedgerMatch) {
+          store.intents[idx] = {
+            ...intent,
+            status: 'success',
+            sepayTransactionId: intent.sepayTransactionId || String(params.sepayId),
+            paidAmount: intent.paidAmount || codeLedgerMatch.amount,
+            paidAt: intent.paidAt || codeLedgerMatch.timestamp,
+            updatedAt: new Date().toISOString(),
+          }
+          healed = true
         }
-        healed = true
+        return {
+          changed: healed,
+          outcome: 'duplicate',
+          message: 'Giao dịch đã được ghi nhận thành công trước đó (Idempotent response).',
+          intent: store.intents[idx],
+          ledgerEntry: codeLedgerMatch,
+        }
       }
+
+      // Brand-new bank transfer (different sepayId) reusing an already-completed paymentCode -> surface for BCN reconciliation
       return {
-        changed: healed,
-        outcome: 'duplicate',
-        message: 'Giao dịch đã được ghi nhận thành công trước đó (Idempotent response).',
-        intent: store.intents[idx],
-        ledgerEntry: alreadyInLedger,
+        changed: false,
+        outcome: 'unmatched',
+        message: `Mã ${cleanCode} đã thanh toán trước đó (${priorRef}). Giao dịch mới ${sepayTxRef} cần BCN đối soát gắn đúng thành viên.`,
       }
     }
 
@@ -1642,6 +2051,9 @@ export class FinancialStore {
       updatedAt: nowIso,
     }
     store.intents[idx] = updatedSuccess
+    store.unmatchedTransactions = (store.unmatchedTransactions || []).filter(
+      (t) => String(t.sepayId).toUpperCase() !== String(params.sepayId).toUpperCase()
+    )
 
     const ledgerEntry = this.appendLedgerEntryInMemory({
       type: 'INCOME',
@@ -2055,7 +2467,9 @@ export class FinancialStore {
 
     const totalMemberCount = await getActiveClubMemberCount()
     const paidMembersCount = store.intents.filter((p) => p.status === 'success').length
-    const pendingReconciliationCount = store.intents.filter((p) => p.status === 'disputed').length
+    const disputedCount = store.intents.filter((p) => p.status === 'disputed').length
+    const unmatchedCount = (store.unmatchedTransactions || []).length
+    const pendingReconciliationCount = disputedCount + unmatchedCount
     const activeCampaignsCount = store.campaigns.filter(
       (c) => c.status === 'active' && (c.approvalStatus || 'approved') === 'approved'
     ).length
@@ -2089,6 +2503,8 @@ export class FinancialStore {
         evidence: [],
         auditLogs: [],
         deletedIntentIds: [],
+        unmatchedTransactions: [],
+        dismissedSepayIds: [],
         resetEpoch: nextEpoch,
       }
       applyFinanceStateToMemory(emptyState)

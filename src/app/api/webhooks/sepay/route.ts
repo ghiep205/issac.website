@@ -92,8 +92,15 @@ export async function POST(request: Request) {
     const config = getSePayConfig()
 
     // 3. Authentication / Signature verification
-    if (apiKeyFromHeader && config.apiKey && config.apiKey !== 'demo_sepay_api_key') {
-      if (apiKeyFromHeader !== config.apiKey) {
+    const hasCustomWebhookSecret = Boolean(
+      config.webhookSecret && config.webhookSecret !== 'issac_sepay_webhook_secret_2026'
+    )
+    const hasCustomApiKey = Boolean(config.apiKey && config.apiKey !== 'demo_sepay_api_key')
+    if (apiKeyFromHeader && (hasCustomApiKey || hasCustomWebhookSecret)) {
+      const validKeys = new Set<string>()
+      if (hasCustomApiKey) validKeys.add(config.apiKey)
+      if (hasCustomWebhookSecret) validKeys.add(config.webhookSecret)
+      if (!validKeys.has(apiKeyFromHeader)) {
         await FinancialStore.recordWebhookLog({
           receivedAt: new Date().toISOString(),
           httpStatus: 401,
@@ -105,7 +112,7 @@ export async function POST(request: Request) {
           { status: 401, headers: NO_STORE_HEADERS }
         )
       }
-    } else if (config.webhookSecret && config.webhookSecret !== 'issac_sepay_webhook_secret_2026') {
+    } else if (hasCustomWebhookSecret) {
       const sigCheck = verifySePayWebhookSignature({
         rawBody,
         signature,
@@ -174,20 +181,38 @@ export async function POST(request: Request) {
       null
 
     if (!paymentCode) {
-      await FinancialStore.recordWebhookLog({
-        receivedAt: new Date().toISOString(),
-        httpStatus: 200,
-        outcome: 'unmatched',
-        transferType,
-        transferAmount: receivedAmount,
-        paymentCode: null,
-        sepayId: payload.id,
-        message: 'Giao dịch không chứa mã thanh toán iSSAC hợp lệ.',
+      await FinancialStore.recordUnmatchedSePayTransactionsBatch([
+        {
+          sepayId: payload.id,
+          amount: receivedAmount,
+          content: payload.content || payload.description || '',
+          extractedCode: null,
+          transactionDate: payload.transactionDate || new Date().toISOString(),
+          accountNumber: payload.accountNumber,
+          referenceNumber: payload.referenceCode,
+          sourceLabel: 'SePay Webhook',
+          reason: 'Chuyển khoản không chứa mã thanh toán ISSAC hợp lệ',
+        },
+      ])
+      runAfterWebhookResponse(async () => {
+        await Promise.allSettled([
+          FinancialStore.recordWebhookLog({
+            receivedAt: new Date().toISOString(),
+            httpStatus: 200,
+            outcome: 'unmatched',
+            transferType,
+            transferAmount: receivedAmount,
+            paymentCode: null,
+            sepayId: payload.id,
+            message: 'Giao dịch không chứa mã thanh toán iSSAC hợp lệ. Đã lưu hàng đợi đối soát.',
+          }),
+          broadcastFinanceRealtimeEvent({ type: 'ledger_updated' }),
+        ])
       })
       return NextResponse.json(
         {
           success: true,
-          message: 'Giao dịch không chứa mã thanh toán iSSAC hợp lệ. Chuyển đối soát thủ công.',
+          message: 'Giao dịch không chứa mã thanh toán iSSAC hợp lệ. Đã chuyển hàng đợi đối soát thủ công.',
         },
         { status: 200, headers: NO_STORE_HEADERS }
       )
@@ -203,6 +228,22 @@ export async function POST(request: Request) {
       sourceLabel: 'SePay Webhook',
       fromApiPull: false,
     })
+
+    if (result.outcome === 'unmatched') {
+      await FinancialStore.recordUnmatchedSePayTransactionsBatch([
+        {
+          sepayId: payload.id,
+          amount: receivedAmount,
+          content: payload.content || payload.description || '',
+          extractedCode: paymentCode,
+          transactionDate: payload.transactionDate || new Date().toISOString(),
+          accountNumber: payload.accountNumber,
+          referenceNumber: payload.referenceCode,
+          sourceLabel: 'SePay Webhook',
+          reason: result.message,
+        },
+      ])
+    }
 
     // Non-blocking diagnostic logging + instant Supabase Realtime push after webhook response
     runAfterWebhookResponse(async () => {
@@ -222,10 +263,15 @@ export async function POST(request: Request) {
         }),
       ]
 
-      if (result.outcome === 'confirmed' || result.outcome === 'disputed' || result.intent?.status === 'success') {
+      if (
+        result.outcome === 'confirmed' ||
+        result.outcome === 'disputed' ||
+        result.outcome === 'unmatched' ||
+        result.intent?.status === 'success'
+      ) {
         sideEffects.push(
           broadcastFinanceRealtimeEvent({
-            type: 'payment_updated',
+            type: result.outcome === 'unmatched' ? 'ledger_updated' : 'payment_updated',
             paymentCode,
             status: result.intent?.status || (result.outcome === 'confirmed' ? 'success' : 'disputed'),
             campaignId: result.intent?.campaignId,
