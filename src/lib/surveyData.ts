@@ -2,7 +2,12 @@
 // iSSAC_Web - Survey Data & Cross-Evaluation Storage for BCN
 // ============================================================
 
-import { emitRealtimeSyncSignal, getSyncActorHeaders } from '@/lib/supabase/realtimeBus'
+import {
+  emitRealtimeSyncSignal,
+  getRealtimeClientId,
+  getSyncActorHeaders,
+  invalidateSharedCloudSyncCache,
+} from '@/lib/supabase/realtimeBus'
 
 export interface SurveyFeedbackItem {
   id: string
@@ -17,14 +22,15 @@ export interface SurveyFeedbackItem {
   evaluatorDept: string
   evaluatorRole: string
   evaluatorAvatarUrl?: string
-  rating: number // 1 to 5
+  rating: number // 1 to 10
+  scoreScale?: 5 | 10
   feedback: string // Nhận xét sau sự kiện
   improvement: string // Mong muốn cải thiện
   criteriaScores: {
-    responsibility: number // Tinh thần trách nhiệm (1-5)
-    taskDelivery: number // Hoàn thành nhiệm vụ (1-5)
-    collaboration: number // Phối hợp & Giao tiếp (1-5)
-    initiative: number // Tác phong & Chủ động (1-5)
+    responsibility: number // Tinh thần trách nhiệm (1-10)
+    taskDelivery: number // Hoàn thành nhiệm vụ (1-10)
+    collaboration: number // Phối hợp & Giao tiếp (1-10)
+    initiative: number // Tác phong & Chủ động (1-10)
   }
   customAnswers?: Record<string, string | number>
   submittedAt: string
@@ -101,10 +107,23 @@ export interface SurveyEventItem {
   createdAt: string
 }
 
+export function getVietnamIsoDateToday(): string {
+  try {
+    return new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Ho_Chi_Minh',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(new Date())
+  } catch {
+    return new Date().toISOString().slice(0, 10)
+  }
+}
+
 export function isSurveyEventExpired(event: SurveyEventItem): boolean {
   if (event.status === 'closed') return true
   if (event.endDate) {
-    const today = new Date().toISOString().slice(0, 10)
+    const today = getVietnamIsoDateToday()
     return today > event.endDate
   }
   return false
@@ -176,18 +195,53 @@ export const DEFAULT_EVENT_CUSTOM_QUESTIONS: SurveyQuestionItem[] = [
 // Data access helpers
 // ============================================================
 
+const LEGACY_SCALE5_CUTOFF_MS = Date.parse('2026-11-25T00:00:00.000Z')
+
 export function normalizeFeedbacksToScale10(feedbacks: SurveyFeedbackItem[]): SurveyFeedbackItem[] {
   if (!Array.isArray(feedbacks)) return []
   return feedbacks.map((f) => {
-    // If rating is <= 5, convert it to 10-point scale (e.g. 5 -> 10, 4.8 -> 9.6)
-    const isScale5 = f.rating <= 5
+    if (!f) return f
+    const submittedMs = f.submittedAt ? Date.parse(f.submittedAt) : NaN
+    const hasCriteriaOver5 = Boolean(
+      f.criteriaScores &&
+        (f.criteriaScores.responsibility > 5 ||
+          f.criteriaScores.taskDelivery > 5 ||
+          f.criteriaScores.collaboration > 5 ||
+          f.criteriaScores.initiative > 5)
+    )
+    // Tuyệt đối không nhân đôi điểm hợp lệ (1-5) trên thang 10 hiện tại
+    const isAlreadyScale10 =
+      f.scoreScale === 10 ||
+      f.rating > 5 ||
+      hasCriteriaOver5 ||
+      Boolean(f.customAnswers) ||
+      (Number.isFinite(submittedMs) && submittedMs >= LEGACY_SCALE5_CUTOFF_MS)
+
+    if (isAlreadyScale10) {
+      return f.scoreScale === 10 ? f : { ...f, scoreScale: 10 }
+    }
+
+    // Chỉ quy đổi các bản ghi thang 5 sao rất cũ trước mốc thang 10
+    const isScale5 = f.rating > 0 && f.rating <= 5
     const newRating = isScale5 ? Number((f.rating * 2).toFixed(1)) : f.rating
     const newScores = f.criteriaScores
       ? {
-          responsibility: f.criteriaScores.responsibility <= 5 ? Number((f.criteriaScores.responsibility * 2).toFixed(1)) : f.criteriaScores.responsibility,
-          taskDelivery: f.criteriaScores.taskDelivery <= 5 ? Number((f.criteriaScores.taskDelivery * 2).toFixed(1)) : f.criteriaScores.taskDelivery,
-          collaboration: f.criteriaScores.collaboration <= 5 ? Number((f.criteriaScores.collaboration * 2).toFixed(1)) : f.criteriaScores.collaboration,
-          initiative: f.criteriaScores.initiative <= 5 ? Number((f.criteriaScores.initiative * 2).toFixed(1)) : f.criteriaScores.initiative,
+          responsibility:
+            f.criteriaScores.responsibility > 0 && f.criteriaScores.responsibility <= 5
+              ? Number((f.criteriaScores.responsibility * 2).toFixed(1))
+              : f.criteriaScores.responsibility,
+          taskDelivery:
+            f.criteriaScores.taskDelivery > 0 && f.criteriaScores.taskDelivery <= 5
+              ? Number((f.criteriaScores.taskDelivery * 2).toFixed(1))
+              : f.criteriaScores.taskDelivery,
+          collaboration:
+            f.criteriaScores.collaboration > 0 && f.criteriaScores.collaboration <= 5
+              ? Number((f.criteriaScores.collaboration * 2).toFixed(1))
+              : f.criteriaScores.collaboration,
+          initiative:
+            f.criteriaScores.initiative > 0 && f.criteriaScores.initiative <= 5
+              ? Number((f.criteriaScores.initiative * 2).toFixed(1))
+              : f.criteriaScores.initiative,
         }
       : {
           responsibility: newRating,
@@ -197,6 +251,7 @@ export function normalizeFeedbacksToScale10(feedbacks: SurveyFeedbackItem[]): Su
         }
     return {
       ...f,
+      scoreScale: 10,
       rating: newRating,
       criteriaScores: newScores,
     }
@@ -258,8 +313,189 @@ export function deleteFeedbacksByEvent(eventName: string): SurveyFeedbackItem[] 
   }
 }
 
-let pendingSurveySync: Promise<void> | null = null
+export const PENDING_SURVEY_FEEDBACKS_KEY = 'issac_pending_survey_feedbacks_v1'
+
+export interface SurveyCloudSyncResult {
+  ok: boolean
+  pendingCount: number
+  error?: string
+}
+
+let pendingSurveySync: Promise<any> | null = null
+let pendingFeedbackFlushPromise: Promise<SurveyCloudSyncResult> | null = null
 let lastLocalSurveyMutationAt = 0
+
+export function getSurveyFeedbackKey(f: Partial<SurveyFeedbackItem>): string {
+  if (f?.event && f?.targetMemberCode && f?.evaluatorMemberCode) {
+    return `${f.event}::${f.targetMemberCode}::${f.evaluatorMemberCode}`
+  }
+  return String(f?.id || '')
+}
+
+export function mergeSurveyFeedbackLists(
+  baseList: SurveyFeedbackItem[],
+  incomingList: SurveyFeedbackItem[],
+  deletedEventNames: Set<string> = new Set()
+): SurveyFeedbackItem[] {
+  const fbMap = new Map<string, SurveyFeedbackItem>()
+  const upsert = (raw: SurveyFeedbackItem, preferOnEqual: boolean) => {
+    if (!raw || deletedEventNames.has(raw.event)) return
+    const key = getSurveyFeedbackKey(raw)
+    if (!key) return
+    const prev = fbMap.get(key)
+    if (!prev) {
+      fbMap.set(key, raw)
+      return
+    }
+    const prevTs = prev.submittedAt ? Date.parse(prev.submittedAt) : 0
+    const nextTs = raw.submittedAt ? Date.parse(raw.submittedAt) : 0
+    const safePrev = Number.isFinite(prevTs) ? prevTs : 0
+    const safeNext = Number.isFinite(nextTs) ? nextTs : 0
+    if (safeNext > safePrev || (preferOnEqual && safeNext >= safePrev)) {
+      fbMap.set(key, raw)
+    }
+  }
+  for (const f of baseList || []) upsert(f, false)
+  for (const f of incomingList || []) upsert(f, true)
+  return normalizeFeedbacksToScale10(Array.from(fbMap.values()))
+}
+
+export function getPendingSurveyFeedbacks(): SurveyFeedbackItem[] {
+  if (typeof window === 'undefined') return []
+  try {
+    const raw = localStorage.getItem(PENDING_SURVEY_FEEDBACKS_KEY)
+    if (!raw) return []
+    const parsed = JSON.parse(raw)
+    return Array.isArray(parsed) ? parsed : []
+  } catch {
+    return []
+  }
+}
+
+export function getPendingSurveyFeedbackCount(): number {
+  return getPendingSurveyFeedbacks().length
+}
+
+function persistPendingSurveyFeedbacks(list: SurveyFeedbackItem[]): void {
+  if (typeof window === 'undefined') return
+  try {
+    if (list.length === 0) {
+      localStorage.removeItem(PENDING_SURVEY_FEEDBACKS_KEY)
+    } else {
+      localStorage.setItem(PENDING_SURVEY_FEEDBACKS_KEY, JSON.stringify(list))
+    }
+  } catch (err) {
+    console.error('Failed to persist pending survey feedbacks:', err)
+  }
+}
+
+export async function flushPendingSurveyFeedbacks(): Promise<SurveyCloudSyncResult> {
+  if (typeof window === 'undefined') return { ok: true, pendingCount: 0 }
+  if (pendingFeedbackFlushPromise) return pendingFeedbackFlushPromise
+
+  const initialQueue = getPendingSurveyFeedbacks()
+  if (initialQueue.length === 0) {
+    return { ok: true, pendingCount: 0 }
+  }
+
+  const runFlush = (async (): Promise<SurveyCloudSyncResult> => {
+    try {
+      const queue = getPendingSurveyFeedbacks()
+      if (queue.length === 0) return { ok: true, pendingCount: 0 }
+
+      const controller = typeof AbortController !== 'undefined' ? new AbortController() : null
+      const timeoutId = controller ? setTimeout(() => controller.abort(), 12000) : null
+      const bodyStr = JSON.stringify({
+        action: 'save_survey_feedback',
+        surveyFeedback: queue[0],
+        surveyFeedbacks: queue,
+      })
+
+      let res: Response
+      try {
+        res = await fetch('/api/db/sync', {
+          method: 'POST',
+          cache: 'no-store',
+          keepalive: bodyStr.length < 56000,
+          headers: {
+            'Content-Type': 'application/json',
+            'x-issac-client-id': getRealtimeClientId(),
+            ...getSyncActorHeaders(),
+          },
+          body: bodyStr,
+          ...(controller ? { signal: controller.signal } : {}),
+        })
+      } finally {
+        if (timeoutId) clearTimeout(timeoutId)
+      }
+
+      const data = await res.json().catch(() => null)
+      if (!res.ok || !data || data.cloudSynced === false) {
+        const errMsg =
+          data?.error ||
+          data?.cloudError ||
+          data?.cloudNote ||
+          `Đồng bộ khảo sát thất bại (HTTP ${res.status})`
+        // Nếu server từ chối vĩnh viễn do phân quyền/tài khoản bị thu hồi -> dừng đẩy lại vòng lặp
+        if (res.status === 401 || res.status === 403 || data?.rejected) {
+          return { ok: false, pendingCount: getPendingSurveyFeedbacks().length, error: errMsg }
+        }
+        return { ok: false, pendingCount: getPendingSurveyFeedbacks().length, error: errMsg }
+      }
+
+      // Gỡ các phiếu đã đồng bộ xong khỏi hàng đợi (giữ lại nếu người dùng vừa nộp bản mới hơn trong lúc đang gọi API)
+      const flushedTsByKey = new Map<string, number>()
+      for (const item of queue) {
+        const key = getSurveyFeedbackKey(item)
+        const ts = item.submittedAt ? Date.parse(item.submittedAt) : 0
+        flushedTsByKey.set(key, Number.isFinite(ts) ? ts : 0)
+      }
+      const latestQueue = getPendingSurveyFeedbacks()
+      const remainingQueue = latestQueue.filter((item) => {
+        const key = getSurveyFeedbackKey(item)
+        const flushedTs = flushedTsByKey.get(key)
+        if (flushedTs === undefined) return true
+        const curTs = item.submittedAt ? Date.parse(item.submittedAt) : 0
+        return (Number.isFinite(curTs) ? curTs : 0) > flushedTs
+      })
+      persistPendingSurveyFeedbacks(remainingQueue)
+
+      // Hợp nhất danh sách feedbacks chuẩn từ server nếu có thay đổi
+      if (Array.isArray(data.surveyFeedbacks)) {
+        const localCurrent = getStoredSurveyFeedbacks()
+        const merged = mergeSurveyFeedbackLists(localCurrent, [
+          ...data.surveyFeedbacks,
+          ...remainingQueue,
+        ])
+        const prevStr = localStorage.getItem(SURVEY_STORAGE_KEY) || '[]'
+        const nextStr = JSON.stringify(merged)
+        if (prevStr !== nextStr) {
+          localStorage.setItem(SURVEY_STORAGE_KEY, nextStr)
+          window.dispatchEvent(new Event('storage'))
+        }
+      }
+
+      invalidateSharedCloudSyncCache()
+      emitRealtimeSyncSignal('survey_sync')
+
+      if (remainingQueue.length > 0) {
+        return { ok: true, pendingCount: remainingQueue.length }
+      }
+      return { ok: true, pendingCount: 0 }
+    } catch (err: any) {
+      const msg =
+        err?.name === 'AbortError'
+          ? 'Mạng chậm hoặc hết thời gian chờ máy chủ. Phiếu đã được lưu tạm và sẽ tự đồng bộ lại.'
+          : err?.message || 'Không thể kết nối máy chủ. Phiếu đã được lưu tạm và sẽ tự đồng bộ lại.'
+      return { ok: false, pendingCount: getPendingSurveyFeedbacks().length, error: msg }
+    } finally {
+      pendingFeedbackFlushPromise = null
+    }
+  })()
+
+  pendingFeedbackFlushPromise = runFlush
+  return runFlush
+}
 
 // Đồng bộ dữ liệu khảo sát đa thiết bị qua Supabase Cloud API và BroadcastChannel
 export function syncSurveyToCloud(payload: Record<string, any>): void {
@@ -269,9 +505,11 @@ export function syncSurveyToCloud(payload: Record<string, any>): void {
     const bodyStr = JSON.stringify(payload)
     const p = fetch('/api/db/sync', {
       method: 'POST',
+      cache: 'no-store',
       keepalive: bodyStr.length < 56000,
       headers: {
         'Content-Type': 'application/json',
+        'x-issac-client-id': getRealtimeClientId(),
         ...getSyncActorHeaders(),
       },
       body: bodyStr,
@@ -280,6 +518,7 @@ export function syncSurveyToCloud(payload: Record<string, any>): void {
         if (!res.ok) return
         const data = await res.json().catch(() => null)
         if (data && data.cloudSynced === false) return
+        invalidateSharedCloudSyncCache()
         emitRealtimeSyncSignal('survey_sync')
       })
       .catch((e) => console.error('Survey cloud sync notice:', e))
@@ -294,28 +533,51 @@ export function syncSurveyToCloud(payload: Record<string, any>): void {
   }
 }
 
-export function saveNewSurveyFeedback(item: SurveyFeedbackItem): SurveyFeedbackItem[] {
-  if (typeof window === 'undefined') return INITIAL_SURVEY_FEEDBACKS
+export function saveAndSyncSurveyFeedback(item: SurveyFeedbackItem): {
+  feedbacks: SurveyFeedbackItem[]
+  syncPromise: Promise<SurveyCloudSyncResult>
+} {
+  const normalizedItem: SurveyFeedbackItem = {
+    ...item,
+    scoreScale: 10,
+  }
+  if (typeof window === 'undefined') {
+    return {
+      feedbacks: INITIAL_SURVEY_FEEDBACKS,
+      syncPromise: Promise.resolve({ ok: false, pendingCount: 0, error: 'SSR environment' }),
+    }
+  }
   try {
+    lastLocalSurveyMutationAt = Date.now()
     const current = getStoredSurveyFeedbacks()
-    // Check if duplicate from same evaluator for same target and event
-    const filtered = current.filter(
-      (f) => !(f.event === item.event && f.targetMemberCode === item.targetMemberCode && f.evaluatorMemberCode === item.evaluatorMemberCode)
-    )
-    const updated = [item, ...filtered]
+    const itemKey = getSurveyFeedbackKey(normalizedItem)
+    const filtered = current.filter((f) => getSurveyFeedbackKey(f) !== itemKey)
+    const updated = [normalizedItem, ...filtered]
     localStorage.setItem(SURVEY_STORAGE_KEY, JSON.stringify(updated))
 
-    syncSurveyToCloud({
-      action: 'save_survey_feedback',
-      surveyFeedbacks: updated,
-    })
+    const currentPending = getPendingSurveyFeedbacks().filter(
+      (f) => getSurveyFeedbackKey(f) !== itemKey
+    )
+    persistPendingSurveyFeedbacks([normalizedItem, ...currentPending])
 
     window.dispatchEvent(new Event('storage'))
-    return updated
-  } catch (err) {
+    const syncPromise = flushPendingSurveyFeedbacks()
+    return { feedbacks: updated, syncPromise }
+  } catch (err: any) {
     console.error('Failed to save survey feedback:', err)
-    return INITIAL_SURVEY_FEEDBACKS
+    return {
+      feedbacks: INITIAL_SURVEY_FEEDBACKS,
+      syncPromise: Promise.resolve({
+        ok: false,
+        pendingCount: getPendingSurveyFeedbacks().length,
+        error: err?.message || 'Lỗi lưu phản hồi khảo sát',
+      }),
+    }
   }
+}
+
+export function saveNewSurveyFeedback(item: SurveyFeedbackItem): SurveyFeedbackItem[] {
+  return saveAndSyncSurveyFeedback(item).feedbacks
 }
 
 export function getStoredSurveyEvents(): SurveyEventItem[] {
@@ -474,7 +736,7 @@ export function applyCloudSurveyData(cloudData: {
   surveyCustomQuestions?: Record<string, SurveyQuestionItem[]>
 }): void {
   if (typeof window === 'undefined' || !cloudData) return
-  if (pendingSurveySync || Date.now() - lastLocalSurveyMutationAt < 3500) {
+  if (pendingSurveySync || pendingFeedbackFlushPromise || Date.now() - lastLocalSurveyMutationAt < 2500) {
     return
   }
   let changed = false
@@ -510,7 +772,7 @@ export function applyCloudSurveyData(cloudData: {
       }
     }
 
-    // 3. Hợp nhất danh sách nhận xét khảo sát 2 chiều (giữ bản ghi mới hơn theo submittedAt)
+    // 3. Hợp nhất danh sách nhận xét khảo sát 2 chiều (bảo toàn phiếu chưa đẩy xong + giữ bản mới nhất)
     if (Array.isArray(cloudData.surveyFeedbacks)) {
       const currentFbStr = localStorage.getItem(SURVEY_STORAGE_KEY)
       let localFbList: SurveyFeedbackItem[] = []
@@ -526,32 +788,14 @@ export function applyCloudSurveyData(cloudData: {
           .filter((e) => deletedIds.has(e.id))
           .map((e) => e.name)
       )
-      const fbMap = new Map<string, SurveyFeedbackItem>()
-      const getFbKey = (f: SurveyFeedbackItem) =>
-        f?.event && f?.targetMemberCode && f?.evaluatorMemberCode
-          ? `${f.event}::${f.targetMemberCode}::${f.evaluatorMemberCode}`
-          : String(f?.id || Math.random())
+      const pendingLocal = getPendingSurveyFeedbacks()
+      const mergedCloudAndLocal = mergeSurveyFeedbackLists(
+        localFbList,
+        [...cloudData.surveyFeedbacks, ...pendingLocal],
+        deletedEventNames
+      )
 
-      for (const f of localFbList) {
-        if (f && !deletedEventNames.has(f.event)) fbMap.set(getFbKey(f), f)
-      }
-      for (const f of cloudData.surveyFeedbacks) {
-        if (!f || deletedEventNames.has(f.event)) continue
-        const key = getFbKey(f)
-        const prev = fbMap.get(key)
-        if (!prev) {
-          fbMap.set(key, f)
-        } else {
-          const prevTs = prev.submittedAt ? Date.parse(prev.submittedAt) : 0
-          const nextTs = f.submittedAt ? Date.parse(f.submittedAt) : 0
-          if ((Number.isFinite(nextTs) ? nextTs : 0) >= (Number.isFinite(prevTs) ? prevTs : 0)) {
-            fbMap.set(key, f)
-          }
-        }
-      }
-
-      const mergedFb = Array.from(fbMap.values())
-      const newFbStr = JSON.stringify(mergedFb)
+      const newFbStr = JSON.stringify(mergedCloudAndLocal)
       if ((currentFbStr || '[]') !== newFbStr) {
         localStorage.setItem(SURVEY_STORAGE_KEY, newFbStr)
         changed = true

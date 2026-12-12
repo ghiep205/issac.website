@@ -36,7 +36,9 @@ import { useClub } from '@/lib/context/ClubContext'
 import { useLanguage } from '@/lib/context/LanguageContext'
 import { BcnSurveyReportView } from '@/components/survey/BcnSurveyReportView'
 import {
-  saveNewSurveyFeedback,
+  saveAndSyncSurveyFeedback,
+  flushPendingSurveyFeedbacks,
+  getPendingSurveyFeedbackCount,
   getStoredSurveyFeedbacks,
   getStoredSurveyEvents,
   updateSurveyEventStatus,
@@ -75,12 +77,41 @@ export interface SurveyEvaluation {
   targetMemberRole: string
   avatarUrl?: string
   initials?: string
-  rating: number // 1 to 5
+  rating: number // 1 to 10
   feedback: string // Nhận xét
   improvement: string // Mong muốn cải thiện
+  criteriaScores?: {
+    responsibility: number
+    taskDelivery: number
+    collaboration: number
+    initiative: number
+  }
+  customAnswers?: Record<string, string | number>
   status: 'completed' | 'in_progress' | 'pending'
   updatedAt?: string
 }
+
+interface SurveyMemberDraft {
+  criteriaScores: {
+    responsibility: number
+    taskDelivery: number
+    collaboration: number
+    initiative: number
+  }
+  feedback: string
+  improvement: string
+  customAnswers: Record<string, string | number>
+  updatedAt: number
+}
+
+const DEFAULT_CRITERIA_SCORES = {
+  responsibility: 10,
+  taskDelivery: 10,
+  collaboration: 10,
+  initiative: 10,
+}
+
+const SURVEY_DRAFTS_CACHE_PREFIX = 'issac_survey_form_drafts_v1_'
 
 export interface SurveyTargetMember {
   memberCode: string
@@ -176,12 +207,54 @@ export function SurveyView() {
   const [storedFeedbacks, setStoredFeedbacks] = useState<SurveyFeedbackItem[]>(() =>
     getStoredSurveyFeedbacks()
   )
+  const [pendingCloudCount, setPendingCloudCount] = useState<number>(() =>
+    getPendingSurveyFeedbackCount()
+  )
+  const [cloudSyncWarning, setCloudSyncWarning] = useState<string | null>(null)
+
+  const eventsSigRef = useRef<string>('')
+  const feedbacksSigRef = useRef<string>('')
+  const customQuestionsSigRef = useRef<string>('')
+
+  useEffect(() => {
+    eventsSigRef.current = JSON.stringify(surveyEvents)
+  }, [surveyEvents])
+
+  useEffect(() => {
+    feedbacksSigRef.current = JSON.stringify(storedFeedbacks)
+  }, [storedFeedbacks])
 
   useEffect(() => {
     const handleStorage = () => {
       const latestEvents = getStoredSurveyEvents()
-      setSurveyEvents(latestEvents)
-      setStoredFeedbacks(getStoredSurveyFeedbacks())
+      const nextEventsSig = JSON.stringify(latestEvents)
+      if (nextEventsSig !== eventsSigRef.current) {
+        eventsSigRef.current = nextEventsSig
+        setSurveyEvents(latestEvents)
+      }
+
+      const latestFeedbacks = getStoredSurveyFeedbacks()
+      const nextFeedbacksSig = JSON.stringify(latestFeedbacks)
+      if (nextFeedbacksSig !== feedbacksSigRef.current) {
+        feedbacksSigRef.current = nextFeedbacksSig
+        setStoredFeedbacks(latestFeedbacks)
+      }
+
+      if (selectedEvent) {
+        const latestQuestions = getStoredCustomQuestions(selectedEvent)
+        const nextQuestionsSig = JSON.stringify(latestQuestions)
+        if (nextQuestionsSig !== customQuestionsSigRef.current) {
+          customQuestionsSigRef.current = nextQuestionsSig
+          setCustomQuestions(latestQuestions)
+        }
+      }
+
+      const nextPending = getPendingSurveyFeedbackCount()
+      setPendingCloudCount(nextPending)
+      if (nextPending === 0) {
+        setCloudSyncWarning(null)
+      }
+
       if (latestEvents.length > 0 && !latestEvents.some((e) => e.name === selectedEvent)) {
         const active = latestEvents.find((e) => e.status === 'active') || latestEvents[0]
         if (active) setSelectedEvent(active.name)
@@ -267,7 +340,13 @@ export function SurveyView() {
           m.department_code !== 'B04'
       )
       // Loại trừ chính người đang đăng nhập nếu họ thuộc danh sách (không tự đánh giá bản thân)
-      .filter((m) => m.member_code !== currentUser?.memberCode)
+      .filter((m) => {
+        const curCode = (currentUser?.memberCode || '').trim().toLowerCase()
+        if (!curCode) return true
+        const mCode = (m.member_code || '').trim().toLowerCase()
+        const mStu = String((m as unknown as { student_id?: string }).student_id || '').trim().toLowerCase()
+        return mCode !== curCode && mStu !== curCode
+      })
       .map((m) => {
         const memberReviews = currentEventFeedbacks.filter(
           (f) => f.targetMemberCode === m.member_code
@@ -327,7 +406,6 @@ export function SurveyView() {
     return Number((sum / 4).toFixed(1))
   }, [criteriaScores])
 
-  const [currentRating, setCurrentRating] = useState<number>(10)
   const [currentFeedback, setCurrentFeedback] = useState<string>('')
   const [currentImprovement, setCurrentImprovement] = useState<string>('')
 
@@ -338,8 +416,88 @@ export function SurveyView() {
   const [customAnswers, setCustomAnswers] = useState<Record<string, string | number>>({})
 
   useEffect(() => {
-    setCustomQuestions(getStoredCustomQuestions(selectedEvent))
+    const nextQ = getStoredCustomQuestions(selectedEvent)
+    customQuestionsSigRef.current = JSON.stringify(nextQ)
+    setCustomQuestions(nextQ)
   }, [selectedEvent])
+
+  // Bản nháp tạm thời theo (tài khoản, sự kiện, thành viên) để chống mất điểm khi đồng bộ nền / chuyển tab
+  const draftsStorageKey = useMemo(() => {
+    const safeUser = encodeURIComponent((evaluatorIdentity || 'guest').trim() || 'guest')
+    const safeEvent = encodeURIComponent(selectedEvent || '')
+    return `${SURVEY_DRAFTS_CACHE_PREFIX}${safeUser}_${safeEvent}`
+  }, [evaluatorIdentity, selectedEvent])
+
+  const draftsByFormKeyRef = useRef<Record<string, SurveyMemberDraft>>({})
+  const loadedFormKeyRef = useRef<string>('')
+  const isSubmittingRef = useRef<boolean>(false)
+  const latestFormRef = useRef<{
+    criteriaScores: {
+      responsibility: number
+      taskDelivery: number
+      collaboration: number
+      initiative: number
+    }
+    feedback: string
+    improvement: string
+    customAnswers: Record<string, string | number>
+  }>({
+    criteriaScores: { ...DEFAULT_CRITERIA_SCORES },
+    feedback: '',
+    improvement: '',
+    customAnswers: {},
+  })
+
+  // Nạp bản nháp form khi đổi sự kiện hoặc tài khoản
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    try {
+      const raw = localStorage.getItem(draftsStorageKey)
+      if (raw) {
+        const parsed = JSON.parse(raw)
+        if (parsed && typeof parsed === 'object') {
+          draftsByFormKeyRef.current = {
+            ...draftsByFormKeyRef.current,
+            ...parsed,
+          }
+        }
+      }
+    } catch {}
+  }, [draftsStorageKey])
+
+  const persistFormDraft = useCallback(
+    (formKey: string, nextDraft: SurveyMemberDraft) => {
+      if (!formKey) return
+      draftsByFormKeyRef.current[formKey] = nextDraft
+      if (typeof window === 'undefined') return
+      try {
+        const prefix = `${evaluatorIdentity}::${selectedEvent}::`
+        const scoped: Record<string, SurveyMemberDraft> = {}
+        for (const [k, v] of Object.entries(draftsByFormKeyRef.current)) {
+          if (k.startsWith(prefix)) scoped[k] = v
+        }
+        localStorage.setItem(draftsStorageKey, JSON.stringify(scoped))
+      } catch {}
+    },
+    [draftsStorageKey, evaluatorIdentity, selectedEvent]
+  )
+
+  const clearFormDraft = useCallback(
+    (formKey: string) => {
+      if (!formKey) return
+      delete draftsByFormKeyRef.current[formKey]
+      if (typeof window === 'undefined') return
+      try {
+        const prefix = `${evaluatorIdentity}::${selectedEvent}::`
+        const scoped: Record<string, SurveyMemberDraft> = {}
+        for (const [k, v] of Object.entries(draftsByFormKeyRef.current)) {
+          if (k.startsWith(prefix)) scoped[k] = v
+        }
+        localStorage.setItem(draftsStorageKey, JSON.stringify(scoped))
+      } catch {}
+    },
+    [draftsStorageKey, evaluatorIdentity, selectedEvent]
+  )
 
   // Toast / Feedback message
   const [toastMessage, setToastMessage] = useState<string | null>(null)
@@ -444,29 +602,133 @@ export function SurveyView() {
     )
   }, [targetMembers, selectedMemberCode])
 
-  // Synchronize form when selectedMember or evaluations change
+  const activeTargetMemberCode = selectedMember?.memberCode || ''
+  const activeFormKey =
+    selectedEvent && activeTargetMemberCode
+      ? `${evaluatorIdentity}::${selectedEvent}::${activeTargetMemberCode}`
+      : ''
+
+  // Chỉ khởi tạo/khôi phục form khi ĐỔI người được đánh giá, ĐỔI sự kiện hoặc ĐỔI tài khoản.
+  // Tuyệt đối không reset về 10 điểm khi background Cloud sync làm thay đổi object selectedMember / storedFeedbacks / evaluations!
   useEffect(() => {
-    if (selectedMember) {
-      const existing = evaluations[selectedMember.memberCode]
-      // Nếu đã hoàn thành nộp rồi thì không nạp lại dữ liệu cũ vào ô nhập (bảo mật tuyệt đối, không cho xem lại)
-      if (existing && existing.status !== 'completed') {
-        setCurrentRating(existing.rating || 5)
-        setCurrentFeedback(existing.feedback || '')
-        setCurrentImprovement(existing.improvement || '')
-      } else {
-        setCurrentRating(10)
-        setCriteriaScores({
-          responsibility: 10,
-          taskDelivery: 10,
-          collaboration: 10,
-          initiative: 10,
-        })
-        setCurrentFeedback('')
-        setCurrentImprovement('')
-        setCustomAnswers({})
-      }
+    if (!activeFormKey) return
+    if (loadedFormKeyRef.current === activeFormKey) return
+    loadedFormKeyRef.current = activeFormKey
+
+    let savedDraft: SurveyMemberDraft | undefined = draftsByFormKeyRef.current[activeFormKey]
+    if (!savedDraft && typeof window !== 'undefined') {
+      try {
+        const raw = localStorage.getItem(draftsStorageKey)
+        if (raw) {
+          const parsed = JSON.parse(raw)
+          if (parsed && parsed[activeFormKey]) {
+            savedDraft = parsed[activeFormKey]
+            draftsByFormKeyRef.current[activeFormKey] = savedDraft as SurveyMemberDraft
+          }
+        }
+      } catch {}
     }
-  }, [selectedMemberCode, evaluations, selectedMember])
+
+    if (savedDraft) {
+      const nextScores = savedDraft.criteriaScores || { ...DEFAULT_CRITERIA_SCORES }
+      const nextFb = savedDraft.feedback || ''
+      const nextImp = savedDraft.improvement || ''
+      const nextCustom = savedDraft.customAnswers || {}
+      latestFormRef.current = {
+        criteriaScores: nextScores,
+        feedback: nextFb,
+        improvement: nextImp,
+        customAnswers: nextCustom,
+      }
+      setCriteriaScores(nextScores)
+      setCurrentFeedback(nextFb)
+      setCurrentImprovement(nextImp)
+      setCustomAnswers(nextCustom)
+      return
+    }
+
+    const cleanDefaultScores = { ...DEFAULT_CRITERIA_SCORES }
+    latestFormRef.current = {
+      criteriaScores: cleanDefaultScores,
+      feedback: '',
+      improvement: '',
+      customAnswers: {},
+    }
+    setCriteriaScores(cleanDefaultScores)
+    setCurrentFeedback('')
+    setCurrentImprovement('')
+    setCustomAnswers({})
+  }, [activeFormKey, draftsStorageKey])
+
+  const updateCriteriaCriterion = useCallback(
+    (key: 'responsibility' | 'taskDelivery' | 'collaboration' | 'initiative', value: number) => {
+      const nextScores = { ...latestFormRef.current.criteriaScores, [key]: value }
+      latestFormRef.current = {
+        ...latestFormRef.current,
+        criteriaScores: nextScores,
+      }
+      setCriteriaScores(nextScores)
+      if (activeFormKey) {
+        persistFormDraft(activeFormKey, {
+          ...latestFormRef.current,
+          updatedAt: Date.now(),
+        })
+      }
+    },
+    [activeFormKey, persistFormDraft]
+  )
+
+  const handleFeedbackTextChange = useCallback(
+    (val: string) => {
+      latestFormRef.current = {
+        ...latestFormRef.current,
+        feedback: val,
+      }
+      setCurrentFeedback(val)
+      if (activeFormKey) {
+        persistFormDraft(activeFormKey, {
+          ...latestFormRef.current,
+          updatedAt: Date.now(),
+        })
+      }
+    },
+    [activeFormKey, persistFormDraft]
+  )
+
+  const handleImprovementTextChange = useCallback(
+    (val: string) => {
+      latestFormRef.current = {
+        ...latestFormRef.current,
+        improvement: val,
+      }
+      setCurrentImprovement(val)
+      if (activeFormKey) {
+        persistFormDraft(activeFormKey, {
+          ...latestFormRef.current,
+          updatedAt: Date.now(),
+        })
+      }
+    },
+    [activeFormKey, persistFormDraft]
+  )
+
+  const updateCustomAnswerValue = useCallback(
+    (questionId: string, val: string | number) => {
+      const nextAnswers = { ...latestFormRef.current.customAnswers, [questionId]: val }
+      latestFormRef.current = {
+        ...latestFormRef.current,
+        customAnswers: nextAnswers,
+      }
+      setCustomAnswers(nextAnswers)
+      if (activeFormKey) {
+        persistFormDraft(activeFormKey, {
+          ...latestFormRef.current,
+          updatedAt: Date.now(),
+        })
+      }
+    },
+    [activeFormKey, persistFormDraft]
+  )
 
   // Kiểm tra thành viên đã được currentUser đánh giá trong sự kiện này chưa (đồng bộ real-time Cloud giữa mọi thiết bị)
   const isMemberEvaluatedByCurrentUser = useCallback(
@@ -510,7 +772,7 @@ export function SurveyView() {
 
   // Submit evaluation for current member
   const handleSubmitEvaluation = () => {
-    if (!selectedMember) return
+    if (!selectedMember || isSubmittingRef.current) return
 
     if (!canSubmitSurvey) {
       if (!isCoreUser) {
@@ -522,10 +784,25 @@ export function SurveyView() {
       return
     }
 
-    if (!currentRating || currentRating === 0) {
-      setToastMessage('Vui lòng chọn mức đánh giá từ 1 đến 10!')
+    const scoresArr = [
+      criteriaScores.responsibility,
+      criteriaScores.taskDelivery,
+      criteriaScores.collaboration,
+      criteriaScores.initiative,
+    ]
+    if (scoresArr.some((s) => !Number.isFinite(s) || s < 1 || s > 10)) {
+      setToastMessage('Vui lòng chọn mức điểm hợp lệ từ 1 đến 10 cho cả 4 tiêu chí!')
       setTimeout(() => setToastMessage(null), 3000)
       return
+    }
+
+    isSubmittingRef.current = true
+    const submittedFormKey = activeFormKey
+    const finalizedCustomAnswers: Record<string, string | number> = { ...customAnswers }
+    for (const q of customQuestions) {
+      if (q.type === 'rating_stars' && finalizedCustomAnswers[q.id] === undefined) {
+        finalizedCustomAnswers[q.id] = 10
+      }
     }
 
     const newEvaluation: SurveyEvaluation = {
@@ -554,9 +831,13 @@ export function SurveyView() {
       console.error(e)
     }
 
-    // Đồng thời lưu vào kho dữ liệu đánh giá chéo dành riêng cho Ban Chủ nhiệm xem báo cáo
+    if (submittedFormKey) {
+      clearFormDraft(submittedFormKey)
+    }
+
+    // Đồng thời lưu vào kho dữ liệu đánh giá chéo và đồng bộ lên Cloud có hàng đợi retry
     try {
-      const updatedFeedbacks = saveNewSurveyFeedback({
+      const { feedbacks: updatedFeedbacks, syncPromise } = saveAndSyncSurveyFeedback({
         id: `fb-sub-${Date.now()}-${selectedMember.memberCode}`,
         event: selectedEvent,
         targetMemberCode: selectedMember.memberCode,
@@ -571,6 +852,7 @@ export function SurveyView() {
           currentUser?.roleTitle ||
           (isBCN ? 'Ban Chủ nhiệm' : 'Thành viên CLB'),
         rating: calculatedAvgScore,
+        scoreScale: 10,
         feedback:
           currentFeedback.trim() ||
           'Thành viên hoàn thành tốt nhiệm vụ được giao, nhiệt tình hỗ trợ sự kiện.',
@@ -583,10 +865,24 @@ export function SurveyView() {
           collaboration: criteriaScores.collaboration,
           initiative: criteriaScores.initiative,
         },
-        customAnswers: { ...customAnswers },
+        customAnswers: finalizedCustomAnswers,
         submittedAt: new Date().toISOString(),
       })
+      feedbacksSigRef.current = JSON.stringify(updatedFeedbacks)
       setStoredFeedbacks(updatedFeedbacks)
+      setPendingCloudCount(getPendingSurveyFeedbackCount())
+
+      void syncPromise.then((res) => {
+        setPendingCloudCount(res.pendingCount)
+        if (!res.ok) {
+          setCloudSyncWarning(
+            res.error ||
+              'Mạng đang chập chờn — phiếu đã được lưu trên máy và sẽ tự đồng bộ lên Cloud ngay khi có kết nối.'
+          )
+        } else {
+          setCloudSyncWarning(null)
+        }
+      })
     } catch (saveErr) {
       console.error('Failed to sync feedback to BCN storage', saveErr)
     }
@@ -609,6 +905,9 @@ export function SurveyView() {
     } else {
       setShowSuccessModal(true)
     }
+    setTimeout(() => {
+      isSubmittingRef.current = false
+    }, 150)
   }
 
   // Skip current member
@@ -631,7 +930,7 @@ export function SurveyView() {
   const [isCarouselHovered, setIsCarouselHovered] = useState<boolean>(false)
   const [isAutoScrollEnabled, setIsAutoScrollEnabled] = useState<boolean>(true)
 
-  // Smooth continuous infinite circular loop (1 vòng tròn lặp đi lặp lại vô tận)
+  // Smooth continuous infinite circular loop với biến tích lũy sub-pixel tránh khựng trên màn hình mật độ điểm ảnh cao
   useEffect(() => {
     if (!isAutoScrollEnabled) return
     const container = carouselRef.current
@@ -639,24 +938,29 @@ export function SurveyView() {
 
     let animationFrameId: number
     let lastTime: number | null = null
+    let virtualScrollLeft = container.scrollLeft
 
     const animateScroll = (time: number) => {
       if (!lastTime) lastTime = time
-      const delta = time - lastTime
+      const delta = Math.min(time - lastTime, 64)
       lastTime = time
 
       if (!isCarouselHovered && container) {
-        // Continuous smooth linear motion ~34px per second
+        if (Math.abs(container.scrollLeft - virtualScrollLeft) > 3) {
+          virtualScrollLeft = container.scrollLeft
+        }
         const step = (34 * delta) / 1000
         const singleSetWidth = firstSetRef.current?.offsetWidth || 0
 
         if (singleSetWidth > 0) {
-          container.scrollLeft += step
-          // Vòng lặp tròn vô tận: khi cuộn hết 1 set, trừ đúng singleSetWidth (hoàn toàn liền mạch không giật)
-          if (container.scrollLeft >= singleSetWidth) {
-            container.scrollLeft -= singleSetWidth
+          virtualScrollLeft += step
+          if (virtualScrollLeft >= singleSetWidth) {
+            virtualScrollLeft -= singleSetWidth
           }
+          container.scrollLeft = virtualScrollLeft
         }
+      } else if (container) {
+        virtualScrollLeft = container.scrollLeft
       }
 
       animationFrameId = requestAnimationFrame(animateScroll)
@@ -683,15 +987,19 @@ export function SurveyView() {
     })
   }
 
-  // Select member and smoothly center them into view
+  // Chọn thành viên và chỉ cuộn ngang thanh carousel (không làm nhảy cuộn dọc của trang trên điện thoại)
   const handleSelectMember = (memberCode: string) => {
     setSelectedMemberCode(memberCode)
+    const container = carouselRef.current
     const cardEl = document.getElementById(`member-card-${memberCode}`)
-    if (cardEl) {
-      cardEl.scrollIntoView({
+    if (container && cardEl) {
+      const targetLeft = Math.max(
+        0,
+        cardEl.offsetLeft - container.clientWidth / 2 + cardEl.offsetWidth / 2
+      )
+      container.scrollTo({
+        left: targetLeft,
         behavior: 'smooth',
-        inline: 'center',
-        block: 'nearest',
       })
     }
   }
@@ -980,6 +1288,35 @@ export function SurveyView() {
               )}
             </div>
           </div>
+
+          {(pendingCloudCount > 0 || cloudSyncWarning) && (
+            <div className="bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-2.5 text-xs text-amber-800 dark:text-amber-200">
+              <div className="flex items-center gap-2 min-w-0 flex-1">
+                <ShieldAlert className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+                <span className="font-medium">
+                  {cloudSyncWarning ||
+                    `Còn ${pendingCloudCount} phiếu đánh giá đang chờ đồng bộ lên máy chủ Cloud (tự động thử lại khi mạng ổn định).`}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={async () => {
+                  const res = await flushPendingSurveyFeedbacks()
+                  setPendingCloudCount(res.pendingCount)
+                  if (res.ok && res.pendingCount === 0) {
+                    setCloudSyncWarning(null)
+                    setToastMessage('Đã đồng bộ toàn bộ phiếu khảo sát lên Cloud!')
+                    setTimeout(() => setToastMessage(null), 2500)
+                  } else if (!res.ok) {
+                    setCloudSyncWarning(res.error || 'Chưa kết nối được Cloud, vui lòng thử lại.')
+                  }
+                }}
+                className="px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs cursor-pointer shrink-0 transition-colors"
+              >
+                Đồng bộ ngay ({pendingCloudCount})
+              </button>
+            </div>
+          )}
 
       {/* 3. HORIZONTAL MEMBER BAR / CAROUSEL (Tự động cuộn / Auto-scroll) */}
       <div
@@ -1547,7 +1884,7 @@ export function SurveyView() {
                     return (
                       <div
                         key={crit.key}
-                        className={`p-3.5 sm:p-4 rounded-xl sm:rounded-2xl ${cStyle.cardBg} ${cStyle.border} border space-y-2 transition-all duration-200 shadow-[0_2px_8px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.04)] hover:shadow-[0_4px_14px_rgba(0,0,0,0.1)] hover:-translate-y-0.5`}
+                        className={`p-3.5 sm:p-4 rounded-xl sm:rounded-2xl ${cStyle.cardBg} ${cStyle.border} border space-y-2 transition-shadow duration-150 shadow-[0_2px_8px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.04)] hover:shadow-[0_4px_14px_rgba(0,0,0,0.1)] sm:hover:-translate-y-0.5`}
                       >
                         <div className="flex items-center justify-between">
                           <span className="text-xs sm:text-[13px] font-bold text-[#061651] dark:text-white block leading-tight truncate">
@@ -1565,20 +1902,16 @@ export function SurveyView() {
                         <p className="text-[10.5px] text-slate-500 dark:text-slate-400 line-clamp-1 pl-0.5">
                           {crit.description}
                         </p>
-                        <div className="grid grid-cols-5 sm:grid-cols-10 gap-1 sm:gap-1.5 pt-1">
+                        <div className="grid grid-cols-5 sm:grid-cols-10 gap-1.5 sm:gap-1.5 pt-1">
                           {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((star) => (
                             <button
                               key={star}
                               type="button"
-                              onClick={() =>
-                                setCriteriaScores((prev) => ({
-                                  ...prev,
-                                  [crit.key]: star,
-                                }))
-                              }
-                              className={`py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center justify-center ${
+                              aria-pressed={score === star}
+                              onClick={() => updateCriteriaCriterion(crit.key, star)}
+                              className={`min-h-[38px] sm:min-h-[34px] py-1.5 rounded-lg text-xs font-bold transition-colors duration-150 cursor-pointer flex items-center justify-center touch-manipulation select-none active:scale-95 ${
                                 score === star
-                                  ? `${cStyle.btnActive} shadow-2xs font-black scale-105`
+                                  ? `${cStyle.btnActive} shadow-2xs font-black`
                                   : 'bg-white dark:bg-slate-700 text-slate-600 dark:text-slate-300 hover:bg-white/90 dark:hover:bg-slate-600 border border-slate-200/80 dark:border-slate-600'
                               }`}
                             >
@@ -1606,7 +1939,7 @@ export function SurveyView() {
                   </label>
                   <textarea
                     value={currentFeedback}
-                    onChange={(e) => setCurrentFeedback(e.target.value)}
+                    onChange={(e) => handleFeedbackTextChange(e.target.value)}
                     rows={3}
                     placeholder={`Nhập nhận xét của bạn về ${memberFirstName} sau sự kiện... (Tự do không giới hạn độ dài ký tự)`}
                     className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-[#061651] dark:text-slate-100 text-base sm:text-sm focus:ring-2 focus:ring-sky-500 focus:outline-none transition-all placeholder:text-slate-400 min-h-[82px] resize-y leading-relaxed"
@@ -1622,7 +1955,7 @@ export function SurveyView() {
                   </label>
                   <textarea
                     value={currentImprovement}
-                    onChange={(e) => setCurrentImprovement(e.target.value)}
+                    onChange={(e) => handleImprovementTextChange(e.target.value)}
                     rows={3}
                     placeholder={`Bạn mong muốn ${memberFirstName} có thể cải thiện thêm điều gì trong các sự kiện tới?... (Tự do không giới hạn độ dài ký tự)`}
                     className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-[#061651] dark:text-slate-100 text-base sm:text-sm focus:ring-2 focus:ring-sky-500 focus:outline-none transition-all placeholder:text-slate-400 min-h-[82px] resize-y leading-relaxed"
@@ -1655,30 +1988,21 @@ export function SurveyView() {
                       {q.type === 'textarea' ? (
                         <textarea
                           value={(customAnswers[q.id] as string) || ''}
-                          onChange={(e) =>
-                            setCustomAnswers((prev) => ({
-                              ...prev,
-                              [q.id]: e.target.value,
-                            }))
-                          }
+                          onChange={(e) => updateCustomAnswerValue(q.id, e.target.value)}
                           rows={3}
                           placeholder="Nhập câu trả lời... (Tự do không giới hạn độ dài ký tự)"
-                          className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs sm:text-sm focus:ring-2 focus:ring-sky-500 focus:outline-none min-h-[75px] resize-y leading-relaxed"
+                          className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-base sm:text-sm focus:ring-2 focus:ring-sky-500 focus:outline-none min-h-[75px] resize-y leading-relaxed"
                         />
                       ) : q.type === 'rating_stars' ? (
-                        <div className="grid grid-cols-5 sm:grid-cols-10 gap-1 sm:gap-1.5 pt-0.5">
+                        <div className="grid grid-cols-5 sm:grid-cols-10 gap-1.5 sm:gap-1.5 pt-0.5">
                           {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((star) => (
                             <button
                               key={star}
                               type="button"
-                              onClick={() =>
-                                setCustomAnswers((prev) => ({
-                                  ...prev,
-                                  [q.id]: star,
-                                }))
-                              }
-                              className={`py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center justify-center ${
-                                (customAnswers[q.id] || 10) === star
+                              aria-pressed={(customAnswers[q.id] ?? 10) === star}
+                              onClick={() => updateCustomAnswerValue(q.id, star)}
+                              className={`min-h-[38px] sm:min-h-[34px] py-1.5 rounded-lg text-xs font-bold transition-colors duration-150 cursor-pointer flex items-center justify-center touch-manipulation select-none active:scale-95 ${
+                                (customAnswers[q.id] ?? 10) === star
                                   ? 'bg-[#0284C7] text-white shadow-2xs font-black ring-2 ring-[#0284C7]/30'
                                   : 'bg-white dark:bg-slate-700 text-slate-600 dark:text-slate-300 hover:bg-sky-50 dark:hover:bg-slate-600 border border-slate-200/80 dark:border-slate-600'
                               }`}
@@ -1691,14 +2015,9 @@ export function SurveyView() {
                         <input
                           type="text"
                           value={(customAnswers[q.id] as string) || ''}
-                          onChange={(e) =>
-                            setCustomAnswers((prev) => ({
-                              ...prev,
-                              [q.id]: e.target.value,
-                            }))
-                          }
+                          onChange={(e) => updateCustomAnswerValue(q.id, e.target.value)}
                           placeholder="Nhập câu trả lời ngắn..."
-                          className="w-full px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs sm:text-sm focus:ring-2 focus:ring-sky-500 focus:outline-none"
+                          className="w-full px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-base sm:text-sm focus:ring-2 focus:ring-sky-500 focus:outline-none"
                         />
                       )}
                     </div>

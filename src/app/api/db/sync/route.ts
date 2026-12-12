@@ -947,6 +947,7 @@ export async function POST(request: Request) {
       activityId,
       schedulePendingRequests,
       surveyEvents,
+      surveyFeedback,
       surveyFeedbacks,
       deletedSurveyEventIds,
       surveyEventId,
@@ -1000,7 +1001,7 @@ export async function POST(request: Request) {
       neededKeysSet.add('issac_deleted_activity_ids')
       neededKeysSet.add('issac_activities_cloud')
     }
-    if (deletedSurveyEventIds !== undefined || action === 'delete_survey_event' || surveyEvents !== undefined || surveyFeedbacks !== undefined) {
+    if (deletedSurveyEventIds !== undefined || action === 'delete_survey_event' || surveyEvents !== undefined || surveyFeedbacks !== undefined || surveyFeedback !== undefined) {
       neededKeysSet.add('issac_deleted_survey_event_ids')
       neededKeysSet.add('issac_survey_events_cloud')
       neededKeysSet.add('issac_survey_feedbacks_cloud')
@@ -2400,43 +2401,68 @@ export async function POST(request: Request) {
       )
     }
 
-    if (surveyFeedbacks !== undefined) {
-      if (cachedSurveyFeedbacks === null) {
-        cachedSurveyFeedbacks = await loadSettingJson<any[]>(supabase, 'issac_survey_feedbacks_cloud')
+    if (surveyFeedbacks !== undefined || surveyFeedback !== undefined) {
+      const incomingFeedbackItems: any[] = []
+      if (surveyFeedback && typeof surveyFeedback === 'object') {
+        incomingFeedbackItems.push(surveyFeedback)
       }
-      const fbMap = new Map<string, any>()
+      if (Array.isArray(surveyFeedbacks)) {
+        for (const f of surveyFeedbacks) {
+          if (f && typeof f === 'object') incomingFeedbackItems.push(f)
+        }
+      }
+
       const getFbKey = (f: any) =>
         f?.event && f?.targetMemberCode && f?.evaluatorMemberCode
           ? `${f.event}::${f.targetMemberCode}::${f.evaluatorMemberCode}`
           : String(f?.id || Math.random())
 
-      const existingFb = Array.isArray(cachedSurveyFeedbacks) ? cachedSurveyFeedbacks : []
-      for (const f of existingFb) {
-        if (f) fbMap.set(getFbKey(f), f)
-      }
-      if (Array.isArray(surveyFeedbacks)) {
-        for (const f of surveyFeedbacks) {
-          if (!f) continue
-          const k = getFbKey(f)
-          const prev = fbMap.get(k)
-          if (!prev) {
-            fbMap.set(k, f)
-          } else {
-            const prevTime = prev.submittedAt ? new Date(prev.submittedAt).getTime() : 0
-            const newTime = f.submittedAt ? new Date(f.submittedAt).getTime() : 0
-            if (newTime >= prevTime) {
+      const casFbRes = await saveSettingWithMergeCAS<any[]>({
+        key: 'issac_survey_feedbacks_cloud',
+        description: 'Cloud synchronized survey feedbacks for iSSAC Web',
+        transform: (currentDbList) => {
+          const fbMap = new Map<string, any>()
+          const existingFb = Array.isArray(currentDbList)
+            ? currentDbList
+            : Array.isArray(cachedSurveyFeedbacks)
+              ? cachedSurveyFeedbacks
+              : []
+          for (const f of existingFb) {
+            if (f) fbMap.set(getFbKey(f), f)
+          }
+          for (const f of incomingFeedbackItems) {
+            const k = getFbKey(f)
+            const prev = fbMap.get(k)
+            if (!prev) {
               fbMap.set(k, f)
+            } else {
+              const prevTime = prev.submittedAt ? new Date(prev.submittedAt).getTime() : 0
+              const newTime = f.submittedAt ? new Date(f.submittedAt).getTime() : 0
+              if (newTime >= prevTime) {
+                fbMap.set(k, f)
+              }
             }
           }
+          return { nextValue: Array.from(fbMap.values()) }
+        },
+      })
+      if (casFbRes.conflict) return buildConflictResponse(casFbRes.conflict)
+      if (casFbRes.ok && Array.isArray(casFbRes.value)) {
+        cachedSurveyFeedbacks = casFbRes.value
+      } else {
+        const fbMap = new Map<string, any>()
+        for (const f of Array.isArray(cachedSurveyFeedbacks) ? cachedSurveyFeedbacks : []) {
+          if (f) fbMap.set(getFbKey(f), f)
         }
+        for (const f of incomingFeedbackItems) {
+          const k = getFbKey(f)
+          const prev = fbMap.get(k)
+          const prevTime = prev?.submittedAt ? new Date(prev.submittedAt).getTime() : 0
+          const newTime = f.submittedAt ? new Date(f.submittedAt).getTime() : 0
+          if (!prev || newTime >= prevTime) fbMap.set(k, f)
+        }
+        cachedSurveyFeedbacks = Array.from(fbMap.values())
       }
-      const mergedFeedbacks = Array.from(fbMap.values())
-      cachedSurveyFeedbacks = mergedFeedbacks
-      await saveSetting(
-        'issac_survey_feedbacks_cloud',
-        JSON.stringify(mergedFeedbacks),
-        'Cloud synchronized survey feedbacks for iSSAC Web'
-      )
     }
 
     if (surveyCustomQuestions !== undefined) {
@@ -2546,7 +2572,7 @@ export async function POST(request: Request) {
         ...(wasLoaded('issac_survey_events_cloud') || surveyEvents !== undefined
           ? { surveyEvents: cachedSurveyEvents }
           : {}),
-        ...(wasLoaded('issac_survey_feedbacks_cloud') || surveyFeedbacks !== undefined
+        ...(wasLoaded('issac_survey_feedbacks_cloud') || surveyFeedbacks !== undefined || surveyFeedback !== undefined
           ? { surveyFeedbacks: cachedSurveyFeedbacks || [] }
           : {}),
         ...(wasLoaded('issac_deleted_survey_event_ids') || deletedSurveyEventIds !== undefined

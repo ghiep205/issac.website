@@ -606,6 +606,23 @@ export function checkSyncActionPermission(params: {
     }
   }
 
+  if (act === 'save_survey_feedback' || body.surveyFeedback !== undefined || body.surveyFeedbacks !== undefined) {
+    if (!verified.authenticated) {
+      return {
+        allowed: false,
+        status: 401,
+        error: 'Vui lòng đăng nhập để gửi phiếu khảo sát Core Team.',
+      }
+    }
+    if (!verified.isBCN && !verified.canManageSchedule) {
+      return {
+        allowed: false,
+        status: 403,
+        error: 'Chỉ thành viên Core Team hoặc Ban Chủ nhiệm mới có quyền gửi khảo sát Core Team!',
+      }
+    }
+  }
+
   return { allowed: true }
 }
 

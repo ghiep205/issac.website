@@ -1,6 +1,6 @@
 'use client'
 
-import React, { createContext, useContext, useState, useEffect, useRef } from 'react'
+import React, { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react'
 import {
   emitRealtimeSyncSignal,
   fetchSharedCloudSyncSnapshot,
@@ -30,7 +30,7 @@ import {
   normalizeHistoryTimestamp,
 } from '@/lib/vietnamTime'
 import { sanitizeMemberAvatar } from '@/lib/utils/imageCompress'
-import { applyCloudSurveyData } from '@/lib/surveyData'
+import { applyCloudSurveyData, flushPendingSurveyFeedbacks } from '@/lib/surveyData'
 import { mergeRemainingQueueOps, shouldEnqueueFailedSyncOp } from '@/lib/sync/syncQueueUtils'
 
 export interface CustomRuleItem {
@@ -1625,6 +1625,7 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
       if (unsyncedOpsRef.current.length > 0) {
         await enqueueFlushPendingClubOps()
       }
+      void flushPendingSurveyFeedbacks()
       const fetchStartedAt = Date.now()
       const shouldForce = Boolean(options?.force) || !hasHydratedCloudRef.current
       const syncRes = await fetchSharedCloudSyncSnapshot({
@@ -1663,6 +1664,8 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
       lastSyncFailedRef.current = true
     }
   }
+  const fetchCloudSyncRef = useRef(fetchCloudSync)
+  fetchCloudSyncRef.current = fetchCloudSync
 
   // Helper phát tín hiệu đồng bộ tức thời 0ms giữa các tabs qua BroadcastChannel
   const broadcastSync = (type: string, data?: Record<string, any>) => {
@@ -1727,7 +1730,7 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
       void pollSync(true)
     }
     const handleOnline = () => {
-      void enqueueFlushPendingClubOps().then(() => pollSync(true))
+      void Promise.allSettled([enqueueFlushPendingClubOps(), flushPendingSurveyFeedbacks()]).then(() => pollSync(true))
     }
     const handlePageShow = () => {
       void pollSync(true)
@@ -4278,6 +4281,10 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
     return { success: true, message: 'Đã xóa sự kiện khỏi hệ thống và đồng bộ tới tất cả thiết bị.' }
   }
 
+  const refreshCloudSync = useCallback(() => {
+    return fetchCloudSyncRef.current({ force: true })
+  }, [])
+
   return (
     <ClubContext.Provider
       value={{
@@ -4322,7 +4329,7 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
         registerForEvent,
         unregisterFromEvent,
         deleteEvent,
-        refreshCloudSync: () => fetchCloudSync({ force: true }),
+        refreshCloudSync,
         cloudSyncError,
         isCloudSyncing,
         lastCloudSyncAt,
