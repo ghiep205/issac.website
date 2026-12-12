@@ -81,22 +81,7 @@ export function isThangEntity(entity: any): boolean {
  * tuyệt đối không dùng `studentId`/`email` cũ của một bản ghi trùng lặp khác để xóa nhầm tài khoản đang hoạt động.
  */
 export function isAccountDeletedBySet(acc: any, delSet: Set<string>): boolean {
-  if (!acc) return false
-  if (isThangEntity(acc)) {
-    if (delSet.size === 0) return false
-    const lowerDel = new Set<string>()
-    delSet.forEach((v) => {
-      if (v) lowerDel.add(normalizeAccountIdentity(v))
-    })
-    return (
-      lowerDel.has('acc-thang') ||
-      lowerDel.has('24310088') ||
-      lowerDel.has('tdthang@vnuis.edu.vn') ||
-      lowerDel.has('user-dept-head') ||
-      lowerDel.has('trần đức thắng')
-    )
-  }
-  if (delSet.size === 0) return false
+  if (!acc || delSet.size === 0) return false
 
   const lowerDel = new Set<string>()
   delSet.forEach((v) => {
@@ -105,11 +90,28 @@ export function isAccountDeletedBySet(acc: any, delSet: Set<string>): boolean {
 
   const idClean = normalizeAccountIdentity(acc.id)
   if (idClean) {
-    // 'user-dept-head' chỉ áp dụng cho tài khoản Trần Đức Thắng (đã kiểm tra ở trên)
-    if (idClean !== 'user-dept-head' && lowerDel.has(idClean)) {
-      return true
+    // Chỉ mở rộng alias cũ của Trần Đức Thắng đối với bản ghi ID cũ ('acc-thang' hoặc 'user-dept-head' không phải Thuỷ Nguyên).
+    // Tài khoản mới cấp lại (vd: acc-1797...) có id hợp lệ riêng -> chỉ bị xóa khi chính id mới này nằm trong blacklist!
+    if (idClean === 'acc-thang' || (idClean === 'user-dept-head' && !isThuyNguyenEntity(acc))) {
+      return (
+        lowerDel.has('acc-thang') ||
+        lowerDel.has('24310088') ||
+        lowerDel.has('tdthang@vnuis.edu.vn') ||
+        lowerDel.has('user-dept-head') ||
+        lowerDel.has('trần đức thắng')
+      )
     }
-    return false
+    return lowerDel.has(idClean)
+  }
+
+  if (isThangEntity(acc)) {
+    return (
+      lowerDel.has('acc-thang') ||
+      lowerDel.has('24310088') ||
+      lowerDel.has('tdthang@vnuis.edu.vn') ||
+      lowerDel.has('user-dept-head') ||
+      lowerDel.has('trần đức thắng')
+    )
   }
 
   const candidates = [acc.studentId, acc.memberCode, acc.email]
@@ -141,8 +143,10 @@ export function healDeletedAccountIds(params: {
   // Thu thập những thuộc tính phụ (email, MSSV, họ tên) thuộc về tài khoản ĐANG HOẠT ĐỘNG
   const activeIdentityLower = new Set<string>()
   for (const acc of activeAccounts || []) {
-    if (!acc || isThangEntity(acc)) continue
+    if (!acc) continue
     const idClean = normalizeAccountIdentity(acc.id)
+    // Tài khoản legacy đã thu hồi ('acc-thang', 'user-dept-head' không phải Thuỷ Nguyên) không tự mở khóa
+    if (idClean === 'acc-thang' || (idClean === 'user-dept-head' && !isThuyNguyenEntity(acc))) continue
     // Nếu chính ID của tài khoản này bị xóa -> không gỡ
     if (idClean && rawLower.has(idClean)) continue
 

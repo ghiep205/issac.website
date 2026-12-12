@@ -1296,11 +1296,11 @@ export async function POST(request: Request) {
         if (body.email && !incomingDelAcc.includes(body.email)) incomingDelAcc.push(body.email)
       }
 
-      // Tự động mở rộng bí danh cho Trần Đức Thắng nếu có thao tác xóa Thắng
-      if (action === 'delete_account' || (!isCreateOrUpdateAccount && deletedAccountIds !== undefined)) {
+      // Tự động mở rộng bí danh legacy cho Trần Đức Thắng chỉ khi xóa bản ghi 'acc-thang'
+      if (action === 'delete_account') {
         for (const item of [...incomingDelAcc]) {
           const clean = String(item).toLowerCase().trim()
-          if (clean === 'acc-thang' || clean === '24310088' || clean === 'tdthang@vnuis.edu.vn') {
+          if (clean === 'acc-thang' || clean === 'user-dept-head') {
             if (!incomingDelAcc.includes('acc-thang')) incomingDelAcc.push('acc-thang')
             if (!incomingDelAcc.includes('24310088')) incomingDelAcc.push('24310088')
             if (!incomingDelAcc.includes('tdthang@vnuis.edu.vn')) incomingDelAcc.push('tdthang@vnuis.edu.vn')
@@ -1348,9 +1348,14 @@ export async function POST(request: Request) {
         }
       }
 
-      const activeAccountsForHeal = Array.isArray(cachedAccounts)
-        ? cachedAccounts.filter((a: any) => !isAccountDeletedBySet(a, combinedDelAccSet))
-        : INITIAL_ISSUED_ACCOUNTS.filter((a: any) => !isAccountDeletedBySet(a, combinedDelAccSet))
+      const candidateAccountsForHeal = [
+        ...(isCreateOrUpdateAccount && targetAccountObj ? [targetAccountObj] : []),
+        ...(isCreateOrUpdateAccount && Array.isArray(accounts) ? accounts : []),
+        ...(Array.isArray(cachedAccounts) ? cachedAccounts : INITIAL_ISSUED_ACCOUNTS),
+      ]
+      const activeAccountsForHeal = candidateAccountsForHeal.filter(
+        (a: any) => a && !isAccountDeletedBySet(a, combinedDelAccSet)
+      )
 
       cachedDeletedAccountIds = healDeletedAccountIds({
         rawDeletedIds: combinedDelAccSet,

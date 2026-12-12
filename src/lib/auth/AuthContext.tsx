@@ -434,7 +434,15 @@ export function isRecordEntityDeleted(
 
   if (typeof entity === 'string') return isDeletedString(entity)
 
-  if (isThangEntity(entity)) {
+  const rawIdLower = normalizeAccountIdentity(entity.id)
+  const isDistinctIssuedRecord = Boolean(
+    rawIdLower &&
+      rawIdLower !== 'acc-thang' &&
+      rawIdLower !== 'user-dept-head' &&
+      (entity.passwordPlain !== undefined || entity.createdAt !== undefined || rawIdLower.startsWith('acc-'))
+  )
+
+  if (!isDistinctIssuedRecord && isThangEntity(entity)) {
     return (
       isDeletedString('acc-thang') ||
       isDeletedString('24310088') ||
@@ -524,7 +532,7 @@ export function evaluateCredentialLogin(params: {
     if (c) delMemberSet.add(normalizeAccountIdentity(c))
   }
 
-  if (isThangEntity(clean) || delMemberSet.has(clean)) {
+  if (delMemberSet.has(clean)) {
     return {
       success: false,
       message: 'Tài khoản hoặc thông tin thành viên này đã bị xóa khỏi hệ thống bởi Ban Chủ nhiệm.',
@@ -548,22 +556,6 @@ export function evaluateCredentialLogin(params: {
     }
   }
 
-  const activeMemberList = (membersList || []).filter(
-    (m) =>
-      m?.member_code &&
-      !delMemberSet.has(normalizeAccountIdentity(m.member_code)) &&
-      !(m.student_id && delMemberSet.has(normalizeAccountIdentity(m.student_id))) &&
-      !isThangEntity(m)
-  )
-
-  const member = activeMemberList.find(
-    (m) =>
-      normalizeAccountIdentity(m.member_code) === clean ||
-      normalizeAccountIdentity(m.student_id) === clean ||
-      normalizeAccountIdentity(m.email) === clean ||
-      normalizeAccountIdentity(m.full_name) === clean
-  )
-
   const activeIssued = (issuedAccountsList || []).filter(
     (a) =>
       !isAccountDeletedBySet(a, delAccSet) &&
@@ -572,6 +564,30 @@ export function evaluateCredentialLogin(params: {
         a.studentId.toUpperCase() !== 'STAFF-001' &&
         delMemberSet.has(normalizeAccountIdentity(a.studentId))
       )
+  )
+
+  const hasActiveThangIssued = activeIssued.some((a) => isThangEntity(a))
+  if (isThangEntity(clean) && (!hasActiveThangIssued || clean === 'acc-thang')) {
+    return {
+      success: false,
+      message: 'Tài khoản hoặc thông tin thành viên này đã bị xóa khỏi hệ thống bởi Ban Chủ nhiệm.',
+    }
+  }
+
+  const activeMemberList = (membersList || []).filter(
+    (m) =>
+      m?.member_code &&
+      !delMemberSet.has(normalizeAccountIdentity(m.member_code)) &&
+      !(m.student_id && delMemberSet.has(normalizeAccountIdentity(m.student_id))) &&
+      (hasActiveThangIssued || !isThangEntity(m))
+  )
+
+  const member = activeMemberList.find(
+    (m) =>
+      normalizeAccountIdentity(m.member_code) === clean ||
+      normalizeAccountIdentity(m.student_id) === clean ||
+      normalizeAccountIdentity(m.email) === clean ||
+      normalizeAccountIdentity(m.full_name) === clean
   )
 
   const issued = findIssuedAccountForLogin({
@@ -799,6 +815,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           invalidateSharedCloudSyncCache()
           if (Array.isArray(data.accounts)) {
             const cloudIds = new Set(data.accounts.map((a: any) => a?.id).filter(Boolean))
+            if (
+              (payload.action === 'create_account' || payload.action === 'update_account') &&
+              payload.account?.id &&
+              !cloudIds.has(payload.account.id)
+            ) {
+              setCloudSyncError('Cloud đã từ chối hoặc chưa lưu được tài khoản mới. Vui lòng thử đồng bộ lại.')
+              return false
+            }
+            if (Array.isArray(data.deletedAccountIds)) {
+              const healedAfterPost = healDeletedAccountIds({
+                rawDeletedIds: data.deletedAccountIds,
+                activeAccounts: data.accounts,
+                deletedMemberCodes: deletedMemberCodesRef.current,
+              })
+              deletedAccountIdsRef.current = new Set(healedAfterPost)
+              try {
+                localStorage.setItem('issac_deleted_account_ids', JSON.stringify(healedAfterPost))
+              } catch {}
+            }
             let changedUnsynced = false
             for (const [unsyncedId] of Array.from(unsyncedLocalAccountsRef.current.entries())) {
               if (cloudIds.has(unsyncedId)) {
@@ -955,12 +990,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const defaultThangSet = new Set(DEFAULT_DELETED_ACCOUNT_IDS.map((s) => s.toLowerCase().trim()))
       const cloudDeletedArr: string[] = Array.isArray(data.deletedAccountIds) ? data.deletedAccountIds : []
       const cloudDeletedLower = new Set(cloudDeletedArr.map((s) => String(s || '').toLowerCase().trim()).filter(Boolean))
+      const hasActiveOrPendingThang =
+        cloudAccountsArr.some((ca) => ca?.id && isThangEntity(ca) && !isAccountDeletedBySet(ca, cloudDeletedLower)) ||
+        Array.from(unsyncedLocalAccountsRef.current.values()).some((e) => e?.account?.id && isThangEntity(e.account))
 
-      // Nếu thiết bị khác vừa gỡ chặn hoặc tồn tại tài khoản đang hoạt động trên Cloud -> gỡ khỏi deletedAccountIdsRef local
+      // Nếu thiết bị khác vừa gỡ chặn hoặc tồn tại tài khoản đang hoạt động trên Cloud/local -> gỡ khỏi deletedAccountIdsRef local
       if (!skipTombstoneOverwrite) {
         for (const existingDel of Array.from(deletedAccountIdsRef.current)) {
           const cleanDel = existingDel.toLowerCase().trim()
-          if (activeCloudKeys.has(cleanDel) && (!cloudDeletedLower.has(cleanDel) || !defaultThangSet.has(cleanDel))) {
+          if (cleanDel === 'acc-thang' || cleanDel === 'user-dept-head') continue
+          if (activeCloudKeys.has(cleanDel) || unsyncedKeys.has(cleanDel) || (hasActiveOrPendingThang && defaultThangSet.has(cleanDel))) {
             deletedAccountIdsRef.current.delete(existingDel)
           }
         }
@@ -970,12 +1009,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         for (const rawId of cloudDeletedArr) {
           if (!rawId) continue
           const cleanRaw = rawId.toLowerCase().trim()
-          if ((activeCloudKeys.has(cleanRaw) || unsyncedKeys.has(cleanRaw)) && !defaultThangSet.has(cleanRaw)) {
+          if (activeCloudKeys.has(cleanRaw) || unsyncedKeys.has(cleanRaw)) {
+            continue
+          }
+          if (hasActiveOrPendingThang && defaultThangSet.has(cleanRaw) && cleanRaw !== 'acc-thang' && cleanRaw !== 'user-dept-head') {
             continue
           }
           deletedAccountIdsRef.current.add(rawId)
           deletedAccountIdsRef.current.add(cleanRaw)
-          if (defaultThangSet.has(cleanRaw)) {
+          if (!hasActiveOrPendingThang && defaultThangSet.has(cleanRaw)) {
             const aliases = resolveAllAssociatedIdentities(rawId, issuedAccountsRef.current)
             for (const a of aliases) {
               deletedAccountIdsRef.current.add(a)
@@ -1119,8 +1161,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               (deletedMemberCodesRef.current.has(current.memberCode) ||
                 deletedMemberCodesRef.current.has(currentMemLower))
           )
+          const isRevokedLegacyThang =
+            (current.id === 'acc-thang' || isThangEntity(current)) && !matchedActiveIssued
           const shouldForceLogout =
-            isThangEntity(current) ||
+            isRevokedLegacyThang ||
             isDeletedMember ||
             (!matchedActiveIssued && isEntityDeleted(current))
 
@@ -1294,14 +1338,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const mergedLocal = Array.from(accById.values())
 
       const defaultThangSet = new Set(DEFAULT_DELETED_ACCOUNT_IDS.map((s) => s.toLowerCase().trim()))
+      const hasActiveLocalThang = mergedLocal.some(
+        (a) =>
+          a?.id &&
+          a.id !== 'acc-thang' &&
+          a.id !== 'user-dept-head' &&
+          isThangEntity(a) &&
+          !deletedAccountIdsRef.current.has(a.id.toLowerCase())
+      )
       const initialDelList = Array.from(deletedAccountIdsRef.current)
-      for (const d of initialDelList) {
-        if (defaultThangSet.has(d.toLowerCase().trim())) {
-          const aliases = resolveAllAssociatedIdentities(d)
-          aliases.forEach((a) => {
-            deletedAccountIdsRef.current.add(a)
-            deletedAccountIdsRef.current.add(a.toLowerCase())
-          })
+      if (!hasActiveLocalThang) {
+        for (const d of initialDelList) {
+          if (defaultThangSet.has(d.toLowerCase().trim())) {
+            const aliases = resolveAllAssociatedIdentities(d)
+            aliases.forEach((a) => {
+              deletedAccountIdsRef.current.add(a)
+              deletedAccountIdsRef.current.add(a.toLowerCase())
+            })
+          }
         }
       }
 

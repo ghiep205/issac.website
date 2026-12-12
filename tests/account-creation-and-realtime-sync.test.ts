@@ -4,12 +4,18 @@ import { isUserCoreTeam, canUserManageAccounts } from '@/lib/auth/permissions'
 import { mergeEvents, mergeProposals, type MeetingEvent, type ProposalItem } from '@/lib/context/ClubContext'
 import { INITIAL_ISSUED_ACCOUNTS, type IssuedAccount } from '@/lib/auth/accountData'
 import { INITIAL_MEMBERS } from '@/lib/clubData'
-import type { AuthUser } from '@/lib/auth/AuthContext'
+import {
+  DEFAULT_DELETED_ACCOUNT_IDS,
+  evaluateCredentialLogin,
+  isRecordEntityDeleted,
+  type AuthUser,
+} from '@/lib/auth/AuthContext'
 import {
   dedupeAccounts,
   mergeIssuedAccountsList,
   findIssuedAccountForLogin,
   isAccountDeletedBySet,
+  reconcileAccountsAndTombstones,
 } from '@/lib/auth/accountSync'
 
 describe('Account Persistence, Role Logic & Multi-Device Sync Fixes', () => {
@@ -316,5 +322,97 @@ describe('Account Persistence, Role Logic & Multi-Device Sync Fixes', () => {
     process.env.NEXT_PUBLIC_SUPABASE_URL = '"https://example.supabase.co"'
     process.env.SUPABASE_SERVICE_ROLE_KEY = '"sb_secret_quoted_key_value_123456"'
     expect(hasGenuineServiceRoleKey()).toBe(true)
+  })
+
+  it('9. allows re-issuing a new account for Tran Duc Thang (24310088) without being reverted by legacy acc-thang tombstones and enables normal login', () => {
+    const newThangAcc: IssuedAccount = {
+      id: 'acc-1797077000-thang1',
+      fullName: 'Trần Đức Thắng',
+      email: 'tdthang@vnuis.edu.vn',
+      studentId: '24310088',
+      departmentCode: 'B04',
+      departmentName: 'Ban Chủ nhiệm',
+      departmentSlug: 'bcn',
+      role: 'bcn',
+      roleTitle: 'Phó Chủ nhiệm - Ban Chủ nhiệm',
+      passwordPlain: 'ISSAC2026@24310088',
+      status: 'active',
+      createdAt: '12/12/2026',
+      updatedAt: 1797077000000,
+    }
+
+    const legacyDelSet = new Set(DEFAULT_DELETED_ACCOUNT_IDS.map((v) => v.toLowerCase()))
+
+    // Newly issued ID must NOT be wiped by legacy 'acc-thang' / 'user-dept-head' tombstones
+    expect(isAccountDeletedBySet(newThangAcc, legacyDelSet)).toBe(false)
+    expect(isAccountDeletedBySet({ ...newThangAcc, id: 'acc-thang' }, legacyDelSet)).toBe(true)
+    expect(isRecordEntityDeleted(newThangAcc, legacyDelSet)).toBe(false)
+
+    // Server & client reconciliation must preserve the new account and heal personal identifiers
+    const merged = mergeIssuedAccountsList({
+      existingAccounts: INITIAL_ISSUED_ACCOUNTS,
+      incomingAccounts: [newThangAcc],
+      deletedSet: legacyDelSet,
+      explicitTargetId: newThangAcc.id,
+    })
+    expect(merged.some((a) => a.id === newThangAcc.id)).toBe(true)
+
+    const reconciled = reconcileAccountsAndTombstones({
+      rawAccounts: merged,
+      defaultAccounts: INITIAL_ISSUED_ACCOUNTS,
+      rawDeletedAccountIds: DEFAULT_DELETED_ACCOUNT_IDS,
+    })
+    expect(reconciled.accounts.some((a) => a.id === newThangAcc.id)).toBe(true)
+    expect(reconciled.deletedAccountIds).toContain('acc-thang')
+    expect(reconciled.deletedAccountIds).not.toContain('24310088')
+    expect(reconciled.deletedAccountIds).not.toContain('tdthang@vnuis.edu.vn')
+
+    // Login with newly issued account succeeds for email and MSSV, while legacy acc-thang stays blocked
+    const thangRosterMember = {
+      source_stt: 47,
+      member_code: '24310088',
+      full_name: 'Trần Đức Thắng',
+      department_name: 'Ban Chủ nhiệm',
+      department_code: 'B04' as const,
+      department_slug: 'bcn' as const,
+      position: 'Phó Chủ nhiệm',
+      is_core: true,
+      student_id: '24310088',
+      email: 'tdthang@vnuis.edu.vn',
+      current_score: 60,
+      absent_count_t02: 0,
+    }
+
+    const loginByEmail = evaluateCredentialLogin({
+      accountInput: 'tdthang@vnuis.edu.vn',
+      passwordInput: 'ISSAC2026@24310088',
+      issuedAccountsList: reconciled.accounts,
+      membersList: [...INITIAL_MEMBERS, thangRosterMember],
+      deletedAccountIds: reconciled.deletedAccountIds,
+    })
+    expect(loginByEmail.success).toBe(true)
+    expect(loginByEmail.user?.id).toBe(newThangAcc.id)
+    expect(loginByEmail.user?.memberCode).toBe('24310088')
+    expect(loginByEmail.user?.role).toBe('bcn')
+
+    const loginByMssv = evaluateCredentialLogin({
+      accountInput: '24310088',
+      passwordInput: 'ISSAC2026@24310088',
+      issuedAccountsList: reconciled.accounts,
+      membersList: [...INITIAL_MEMBERS, thangRosterMember],
+      deletedAccountIds: reconciled.deletedAccountIds,
+    })
+    expect(loginByMssv.success).toBe(true)
+    expect(loginByMssv.user?.id).toBe(newThangAcc.id)
+
+    // Without an active issued account, legacy deleted identity remains blocked
+    const blockedWhenUnissued = evaluateCredentialLogin({
+      accountInput: '24310088',
+      passwordInput: 'ISSAC2026@24310088',
+      issuedAccountsList: INITIAL_ISSUED_ACCOUNTS,
+      membersList: [...INITIAL_MEMBERS, thangRosterMember],
+      deletedAccountIds: DEFAULT_DELETED_ACCOUNT_IDS,
+    })
+    expect(blockedWhenUnissued.success).toBe(false)
   })
 })
