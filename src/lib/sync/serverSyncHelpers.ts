@@ -198,6 +198,7 @@ export function resolveVerifiedSyncActor(params: {
   const cleanUserIdLower = userId.toLowerCase()
   const cleanMemberCodeLower = memberCode.toLowerCase()
   const cleanUsernameLower = username.toLowerCase()
+  const reqPwVer = Number(headers.get('x-issac-pw-ver') || 0)
 
   const buildActorFromIssued = (acc: IssuedAccount): VerifiedSyncActorResult => {
     const matchedRoster = !isSharedStaffPlaceholder(acc.studentId)
@@ -239,6 +240,9 @@ export function resolveVerifiedSyncActor(params: {
     if (
       matchedIssuedById.status === 'suspended' ||
       isAccountDeletedBySet(matchedIssuedById, delAccSet) ||
+      (matchedIssuedById.passwordUpdatedAt &&
+        matchedIssuedById.passwordUpdatedAt > 0 &&
+        reqPwVer < matchedIssuedById.passwordUpdatedAt) ||
       (!matchedIssuedById.isFixed &&
         matchedIssuedById.studentId &&
         !isSharedStaffPlaceholder(matchedIssuedById.studentId) &&
@@ -247,7 +251,12 @@ export function resolveVerifiedSyncActor(params: {
       return {
         ...emptyResult,
         revoked: true,
-        error: 'Tài khoản đã bị tạm khóa hoặc xóa bởi Ban Chủ nhiệm.',
+        error:
+          matchedIssuedById.passwordUpdatedAt &&
+          matchedIssuedById.passwordUpdatedAt > 0 &&
+          reqPwVer < matchedIssuedById.passwordUpdatedAt
+            ? 'Mật khẩu tài khoản đã thay đổi. Vui lòng đăng nhập lại bằng mật khẩu mới.'
+            : 'Tài khoản đã bị tạm khóa hoặc xóa bởi Ban Chủ nhiệm.',
       }
     }
     return buildActorFromIssued(matchedIssuedById)
@@ -295,6 +304,9 @@ export function resolveVerifiedSyncActor(params: {
     if (
       matchedIssued.status === 'suspended' ||
       isAccountDeletedBySet(matchedIssued, delAccSet) ||
+      (matchedIssued.passwordUpdatedAt &&
+        matchedIssued.passwordUpdatedAt > 0 &&
+        reqPwVer < matchedIssued.passwordUpdatedAt) ||
       (!matchedIssued.isFixed &&
         matchedIssued.studentId &&
         !isSharedStaffPlaceholder(matchedIssued.studentId) &&
@@ -303,7 +315,12 @@ export function resolveVerifiedSyncActor(params: {
       return {
         ...emptyResult,
         revoked: true,
-        error: 'Tài khoản đã bị tạm khóa hoặc xóa bởi Ban Chủ nhiệm.',
+        error:
+          matchedIssued.passwordUpdatedAt &&
+          matchedIssued.passwordUpdatedAt > 0 &&
+          reqPwVer < matchedIssued.passwordUpdatedAt
+            ? 'Mật khẩu tài khoản đã thay đổi. Vui lòng đăng nhập lại bằng mật khẩu mới.'
+            : 'Tài khoản đã bị tạm khóa hoặc xóa bởi Ban Chủ nhiệm.',
       }
     }
     return buildActorFromIssued(matchedIssued)

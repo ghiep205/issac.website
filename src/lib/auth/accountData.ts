@@ -16,6 +16,7 @@ export interface IssuedAccount {
   avatarUrl?: string
   createdAt: string
   updatedAt?: number
+  passwordUpdatedAt?: number
 }
 
 export const INITIAL_ISSUED_ACCOUNTS: IssuedAccount[] = [

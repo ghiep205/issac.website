@@ -17,6 +17,7 @@ import {
   mergeIssuedAccountsList,
   normalizeAccountIdentity,
   reconcileAccountsAndTombstones,
+  sanitizeAccountsForViewer,
 } from '@/lib/auth/accountSync'
 import {
   buildServerProposalEntry,
@@ -685,6 +686,14 @@ export async function GET(request: Request) {
       }
 
       const cloudVersion = computeCloudVersionFromRows(data)
+      const viewerAuth = resolveVerifiedSyncActor({
+        headers: request.headers,
+        issuedAccounts: finalAccounts,
+        members: finalMembers,
+        deletedAccountIds: Array.from(activeDeletedAccountIds),
+        deletedMemberCodes: Array.from(activeDeletedMemberCodes),
+      })
+      const viewerIsBCN = Boolean(viewerAuth.authenticated && viewerAuth.isBCN)
       return NextResponse.json(
         {
           success: true,
@@ -701,7 +710,7 @@ export async function GET(request: Request) {
           deletedProposalIds: deletedIdsFromDb || cachedDeletedProposalIds || [],
           deletedEventIds: deletedEventIdsFromDb || cachedDeletedEventIds || [],
           deletedPeriodIds: deletedPeriodIdsFromDb || cachedDeletedPeriodIds || [],
-          accounts: finalAccounts,
+          accounts: sanitizeAccountsForViewer(finalAccounts, viewerIsBCN),
           deletedAccountIds: Array.from(activeDeletedAccountIds),
           deletedMemberCodes: Array.from(activeDeletedMemberCodes),
           activities: finalActivities,
@@ -778,6 +787,15 @@ export async function GET(request: Request) {
       fallbackActivities = fallbackActivities.filter((a: any) => a?.id && !fallbackDelActivitySet.has(a.id))
     }
 
+    const fallbackViewerAuth = resolveVerifiedSyncActor({
+      headers: request.headers,
+      issuedAccounts: fallbackAccounts,
+      members: fallbackMembers,
+      deletedAccountIds: Array.from(fallbackDeletedAccountIds),
+      deletedMemberCodes: Array.from(fallbackDelMemberSet),
+    })
+    const fallbackViewerIsBCN = Boolean(fallbackViewerAuth.authenticated && fallbackViewerAuth.isBCN)
+
     return NextResponse.json(
       {
         success: true,
@@ -793,7 +811,7 @@ export async function GET(request: Request) {
         deletedProposalIds: cachedDeletedProposalIds || [],
         deletedEventIds: cachedDeletedEventIds || [],
         deletedPeriodIds: cachedDeletedPeriodIds || [],
-        accounts: fallbackAccounts,
+        accounts: sanitizeAccountsForViewer(fallbackAccounts, fallbackViewerIsBCN),
         deletedAccountIds: Array.from(fallbackDeletedAccountIds),
         deletedMemberCodes: Array.from(fallbackDelMemberSet),
         activities: fallbackActivities,
@@ -840,6 +858,15 @@ export async function GET(request: Request) {
     const errorFallbackAccounts = reconciledErr.accounts
     const errorDelAccSet = new Set(reconciledErr.deletedAccountIds)
 
+    const errViewerAuth = resolveVerifiedSyncActor({
+      headers: request.headers,
+      issuedAccounts: errorFallbackAccounts,
+      members: errorFallbackMembers,
+      deletedAccountIds: Array.from(errorDelAccSet),
+      deletedMemberCodes: Array.from(errorDelMemberSet),
+    })
+    const errViewerIsBCN = Boolean(errViewerAuth.authenticated && errViewerAuth.isBCN)
+
     return NextResponse.json(
       {
         success: true,
@@ -854,7 +881,7 @@ export async function GET(request: Request) {
         deletedEventIds: cachedDeletedEventIds || [],
         deletedPeriodIds: cachedDeletedPeriodIds || [],
         deletedMemberCodes: Array.from(errorDelMemberSet),
-        accounts: errorFallbackAccounts,
+        accounts: sanitizeAccountsForViewer(errorFallbackAccounts, errViewerIsBCN),
         deletedAccountIds: Array.from(errorDelAccSet),
         activities: cachedActivities !== null ? cachedActivities : INITIAL_ACTIVITIES,
         deletedActivityIds: cachedDeletedActivityIds || [],
@@ -2214,10 +2241,22 @@ export async function POST(request: Request) {
 
       const incomingAccountsList: any[] = []
       if (account && typeof account === 'object') {
-        incomingAccountsList.push(account)
+        const prevTarget = existingAccs.find((a: any) => a?.id === account.id)
+        const prevPass = prevTarget?.passwordPlain ? String(prevTarget.passwordPlain).trim() : ''
+        const nextPass = account.passwordPlain ? String(account.passwordPlain).trim() : ''
+        const passChanged = Boolean(action === 'update_account' && prevPass && nextPass && prevPass !== nextPass)
+        incomingAccountsList.push(
+          passChanged
+            ? { ...account, passwordUpdatedAt: Math.max(Number(account.passwordUpdatedAt || 0), serverNowMs) }
+            : account
+        )
       }
       if (Array.isArray(accounts)) {
-        incomingAccountsList.push(...accounts)
+        for (const aItem of accounts) {
+          if (!aItem || typeof aItem !== 'object') continue
+          if (account && typeof account === 'object' && aItem.id === account.id) continue
+          incomingAccountsList.push(aItem)
+        }
       }
 
       const cleanAccounts = mergeIssuedAccountsList({
@@ -2487,7 +2526,10 @@ export async function POST(request: Request) {
           : {}),
         ...(accounts !== undefined || account !== undefined || action === 'create_account' || action === 'update_account' || action === 'delete_account'
           ? {
-              accounts: cachedAccounts,
+              accounts: sanitizeAccountsForViewer(
+                cachedAccounts,
+                Boolean(verifiedActor.authenticated && verifiedActor.isBCN)
+              ),
               deletedAccountIds: cachedDeletedAccountIds || [],
             }
           : {}),

@@ -27,6 +27,7 @@ export interface SyncActorDescriptor {
   departmentCode?: string
   memberCode?: string
   isCore?: boolean
+  passwordVersion?: number
 }
 
 const SYNC_ACTOR_STORAGE_KEY = 'issac_sync_actor_headers_v1'
@@ -54,6 +55,7 @@ export function setSyncActorHeaders(actor: SyncActorDescriptor | null | undefine
   if (actor.isCore !== undefined) nextHeaders['x-issac-core'] = String(Boolean(actor.isCore))
   if (actor.roleTitle) nextHeaders['x-issac-title'] = encodeURIComponent(String(actor.roleTitle))
   if (actor.memberCode) nextHeaders['x-issac-member-code'] = String(actor.memberCode)
+  if (actor.passwordVersion) nextHeaders['x-issac-pw-ver'] = String(actor.passwordVersion)
   if (actor.name || actor.email) {
     nextHeaders['x-issac-username'] = encodeURIComponent(String(actor.email || actor.name || ''))
   }
@@ -112,7 +114,9 @@ export function isRealtimeChannelHealthy(): boolean {
 
 export function invalidateSharedCloudSyncCache(nextCloudVersion?: string | null): void {
   lastFullSyncSnapshot = null
-  if (nextCloudVersion) {
+  if (nextCloudVersion === null) {
+    sharedCloudVersion = null
+  } else if (nextCloudVersion) {
     sharedCloudVersion = String(nextCloudVersion)
   }
 }

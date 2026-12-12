@@ -273,6 +273,18 @@ export function dedupeAccounts<T extends Partial<IssuedAccount> & Record<string,
   return result
 }
 
+export function sanitizeAccountsForViewer<T extends Partial<IssuedAccount> & Record<string, any>>(
+  accounts: T[] | null | undefined,
+  canViewPasswords: boolean
+): T[] {
+  if (!Array.isArray(accounts)) return []
+  if (canViewPasswords) return accounts
+  return accounts.map((acc) => ({
+    ...acc,
+    passwordPlain: '',
+  }))
+}
+
 export function mergeIssuedAccountsList<T extends Partial<IssuedAccount> & Record<string, any>>(params: {
   existingAccounts: T[]
   incomingAccounts: T[]
@@ -300,9 +312,16 @@ export function mergeIssuedAccountsList<T extends Partial<IssuedAccount> & Recor
       const inTime = Number(a.updatedAt || 0)
       const isExplicitTarget = Boolean(explicitTargetId && explicitTargetId === a.id)
       if (isExplicitTarget || inTime >= baseTime) {
+        const basePass = String(base.passwordPlain || '')
+        const incomingPass = typeof a.passwordPlain === 'string' && a.passwordPlain.trim() ? a.passwordPlain : basePass
+        const passChanged = Boolean(basePass && incomingPass && basePass.trim() !== incomingPass.trim())
+        const maxPwVer = Math.max(Number(base.passwordUpdatedAt || 0), Number(a.passwordUpdatedAt || 0))
+        const nextPwVer = passChanged ? Math.max(maxPwVer, Number(a.updatedAt || 0) || Date.now()) : maxPwVer || undefined
         accMap.set(a.id, {
           ...base,
           ...a,
+          passwordPlain: incomingPass,
+          ...(nextPwVer ? { passwordUpdatedAt: nextPwVer } : {}),
           updatedAt: Math.max(baseTime, inTime) || a.updatedAt || base.updatedAt,
         })
       } else if (!already) {

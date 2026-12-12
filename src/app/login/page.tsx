@@ -50,6 +50,11 @@ function LoginContent() {
         type: 'error',
         message: 'Tài khoản của bạn hiện đang bị tạm khóa bởi Ban Chủ nhiệm. Vui lòng liên hệ BCN.',
       })
+    } else if (reason === 'password_changed') {
+      setFeedback({
+        type: 'error',
+        message: 'Mật khẩu tài khoản vừa được thay đổi. Vui lòng đăng nhập lại bằng mật khẩu mới để tiếp tục.',
+      })
     }
   }, [reason])
 
