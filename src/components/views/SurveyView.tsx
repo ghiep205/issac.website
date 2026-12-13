@@ -35,13 +35,13 @@ import { isUserCoreTeam } from '@/lib/auth/permissions'
 import { useClub } from '@/lib/context/ClubContext'
 import { useLanguage } from '@/lib/context/LanguageContext'
 import { BcnSurveyReportView } from '@/components/survey/BcnSurveyReportView'
+import { SurveyEventEditModal } from '@/components/survey/SurveyEventEditModal'
 import {
   saveAndSyncSurveyFeedback,
   flushPendingSurveyFeedbacks,
   getPendingSurveyFeedbackCount,
   getStoredSurveyFeedbacks,
   getStoredSurveyEvents,
-  updateSurveyEvent,
   updateSurveyEventStatus,
   computeExtendedSurveyEndDate,
   getVietnamIsoDateToday,
@@ -178,7 +178,7 @@ export function SurveyView() {
     return 'survey'
   })
 
-  const [bcnReportInitialTab, setBcnReportInitialTab] = useState<'charts' | 'feedbacks' | 'config' | undefined>(undefined)
+  const [editingSurveyEvent, setEditingSurveyEvent] = useState<SurveyEventItem | null>(null)
 
   // Bảo vệ phân quyền tuyệt đối: Thành viên không phải BCN không bao giờ được phép vào 'bcn_report'
   useEffect(() => {
@@ -518,9 +518,12 @@ export function SurveyView() {
       currentEventItem.endDate &&
       getVietnamIsoDateToday() > currentEventItem.endDate
     ) {
-      setBcnReportInitialTab('config')
-      setViewMode('bcn_report')
-      setToastMessage('Đợt khảo sát đã quá hạn cũ — hãy chỉnh hoặc gia hạn ngày kết thúc để mở lại.')
+      setEditingSurveyEvent({
+        ...currentEventItem,
+        status: 'active',
+        endDate: computeExtendedSurveyEndDate(currentEventItem.endDate, 3),
+      })
+      setToastMessage('Đợt khảo sát đã quá hạn cũ — hãy xác nhận hạn mới để mở lại cho thành viên.')
       setTimeout(() => setToastMessage(null), 3500)
       return
     }
@@ -532,18 +535,6 @@ export function SurveyView() {
         ? `Đã khóa sổ điểm khảo sát "${currentEventItem.name}"! Điểm số đã được chốt và bảo lưu an toàn.`
         : `Đã mở lại khảo sát sự kiện "${currentEventItem.name}"!`
     )
-    setTimeout(() => setToastMessage(null), 3500)
-  }
-
-  const handleQuickExtendFromSurvey = (days = 3) => {
-    if (!currentEventItem || !isBCN) return
-    const nextEnd = computeExtendedSurveyEndDate(currentEventItem.endDate, days)
-    const updated = updateSurveyEvent(currentEventItem.id, {
-      endDate: nextEnd,
-      status: 'active',
-    })
-    setSurveyEvents(updated)
-    setToastMessage(`Đã gia hạn "${currentEventItem.name}" thêm ${days} ngày (hạn mới: ${nextEnd})!`)
     setTimeout(() => setToastMessage(null), 3500)
   }
 
@@ -1114,7 +1105,6 @@ export function SurveyView() {
             type="button"
             onClick={() => {
               if (isBCN) {
-                setBcnReportInitialTab(undefined)
                 setViewMode('bcn_report')
               } else {
                 setShowBcnLockModal(true)
@@ -1140,7 +1130,6 @@ export function SurveyView() {
           selectedEvent={selectedEvent}
           onSelectEvent={(evt) => setSelectedEvent(evt)}
           onSwitchToSurvey={() => setViewMode('survey')}
-          initialReportTab={bcnReportInitialTab}
         />
       ) : surveyEvents.length === 0 ? (
         <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/90 dark:border-slate-800 p-8 sm:p-14 text-center shadow-xs space-y-4">
@@ -1254,29 +1243,18 @@ export function SurveyView() {
               {/* Nút Gia hạn / Chỉnh ngày & Khóa sổ cho BCN */}
               {isBCN && currentEventItem && (
                 <>
-                  {isEventClosedOrExpired && (
-                    <button
-                      type="button"
-                      onClick={() => handleQuickExtendFromSurvey(3)}
-                      className="h-9 px-3 py-1.5 rounded-full text-xs font-bold border bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border-emerald-200/90 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800 transition-all cursor-pointer flex items-center gap-1.5 shadow-2xs active:scale-95 shrink-0"
-                      title="Gia hạn nhanh thêm 3 ngày từ hôm nay cho thành viên chưa làm"
-                    >
-                      <Calendar className="w-3.5 h-3.5" />
-                      <span>Gia hạn +3 ngày</span>
-                    </button>
-                  )}
-
                   <button
                     type="button"
-                    onClick={() => {
-                      setBcnReportInitialTab('config')
-                      setViewMode('bcn_report')
-                    }}
-                    className="h-9 px-3 py-1.5 rounded-full text-xs font-bold border bg-sky-50 hover:bg-sky-100 text-[#0284C7] border-sky-200/90 dark:bg-sky-950/50 dark:text-sky-300 dark:border-sky-800 transition-all cursor-pointer flex items-center gap-1.5 shadow-2xs active:scale-95 shrink-0"
-                    title="Điều chỉnh ngày bắt đầu / kết thúc đợt khảo sát"
+                    onClick={() => setEditingSurveyEvent(currentEventItem)}
+                    className={`h-9 px-3 py-1.5 rounded-full text-xs font-bold border transition-all cursor-pointer flex items-center gap-1.5 shadow-2xs active:scale-95 shrink-0 ${
+                      isEventClosedOrExpired
+                        ? 'bg-[#0284C7] hover:bg-[#0369A1] text-white border-[#0284C7]'
+                        : 'bg-sky-50 hover:bg-sky-100 text-[#0284C7] border-sky-200/90 dark:bg-sky-950/50 dark:text-sky-300 dark:border-sky-800'
+                    }`}
+                    title="Điều chỉnh ngày bắt đầu / kết thúc hoặc gia hạn thêm ngày cho thành viên chưa làm"
                   >
                     <Calendar className="w-3.5 h-3.5" />
-                    <span>Chỉnh ngày</span>
+                    <span>{isEventClosedOrExpired ? 'Gia hạn ngày' : 'Chỉnh ngày'}</span>
                   </button>
 
                   <button
@@ -2219,6 +2197,19 @@ export function SurveyView() {
           </div>
         </div>
       )}
+      <SurveyEventEditModal
+        event={editingSurveyEvent}
+        allEvents={surveyEvents}
+        onClose={() => setEditingSurveyEvent(null)}
+        onSaved={(updatedEvents, updatedItem) => {
+          setSurveyEvents(updatedEvents)
+          if (currentEventItem && selectedEvent === currentEventItem.name && updatedItem.name !== currentEventItem.name) {
+            setSelectedEvent(updatedItem.name)
+          }
+          setToastMessage(`Đã cập nhật lịch & gia hạn "${updatedItem.name}" (hạn: ${updatedItem.endDate})!`)
+          setTimeout(() => setToastMessage(null), 3500)
+        }}
+      />
     </div>
   )
 }

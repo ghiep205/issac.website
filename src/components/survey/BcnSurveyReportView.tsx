@@ -41,9 +41,7 @@ import { useClub } from '@/lib/context/ClubContext'
 import {
   getStoredSurveyFeedbacks,
   getStoredSurveyEvents,
-  updateSurveyEvent,
   updateSurveyEventStatus,
-  computeExtendedSurveyEndDate,
   isSurveyEventExpired,
   syncSurveyToCloud,
   SurveyFeedbackItem,
@@ -51,6 +49,7 @@ import {
 } from '@/lib/surveyData'
 import { formatMemberPosition } from '@/components/views/SurveyView'
 import { BcnSurveyConfigManager } from '@/components/survey/BcnSurveyConfigManager'
+import { SurveyEventEditModal } from '@/components/survey/SurveyEventEditModal'
 
 // Helper to format scores with standard decimal dots '.'
 export function fmtScore(val: number | string | undefined | null, decimals: 1 | 2 = 1): string {
@@ -87,6 +86,7 @@ export function BcnSurveyReportView({
 
   const [isEventPickerOpen, setIsEventPickerOpen] = useState(false)
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false)
+  const [editingSurveyEvent, setEditingSurveyEvent] = useState<SurveyEventItem | null>(null)
   const eventPickerRef = React.useRef<HTMLDivElement>(null)
 
   React.useEffect(() => {
@@ -439,7 +439,7 @@ export function BcnSurveyReportView({
   const handleToggleLockCurrentEvent = () => {
     if (!currentEventObj || !isBCN) return
     if (isSelectedEventLocked && isSurveyEventExpired({ ...currentEventObj, status: 'active' })) {
-      setReportTab('config')
+      setEditingSurveyEvent(currentEventObj)
       return
     }
     const nextStatus = currentEventObj.status === 'active' ? 'closed' : 'active'
@@ -450,16 +450,6 @@ export function BcnSurveyReportView({
         ? `Đã khóa sổ điểm khảo sát sự kiện "${currentEventObj.name}"! Dữ liệu điểm đã được chốt và bảo lưu an toàn.`
         : `Đã mở lại khảo sát sự kiện "${currentEventObj.name}"!`
     )
-  }
-
-  const handleQuickExtendCurrentEvent = (days = 3) => {
-    if (!currentEventObj || !isBCN) return
-    const nextEnd = computeExtendedSurveyEndDate(currentEventObj.endDate, days)
-    const updated = updateSurveyEvent(currentEventObj.id, {
-      endDate: nextEnd,
-      status: 'active',
-    })
-    setSurveyEvents(updated)
   }
 
   // Export JSON Report
@@ -597,58 +587,68 @@ export function BcnSurveyReportView({
           </div>
         </div>
 
-        {/* Hàng 2: Thanh điều hướng 3 Tab & Ngữ cảnh Sự kiện khảo sát (Gắn kết logic, co giãn linh hoạt khi tiêu đề dài) */}
-        <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3.5 pt-4">
-          {/* Vế trái: 3 Tab Switcher */}
-          <div className="inline-flex items-center gap-1.5 p-1 bg-slate-100/80 dark:bg-slate-800/80 rounded-2xl border border-slate-200/60 dark:border-slate-700/60 shrink-0 self-start xl:self-center overflow-x-auto max-w-full">
-            <button
-              type="button"
-              onClick={() => setReportTab('charts')}
-              className={`flex items-center gap-2 px-3.5 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer select-none whitespace-nowrap focus:outline-none focus:ring-0 ${
-                reportTab === 'charts'
-                  ? 'bg-white dark:bg-slate-900 text-[#061651] dark:text-white shadow-xs font-black'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-              }`}
-            >
-              <BarChart3 className="w-4 h-4 text-[#0284C7] shrink-0" />
-              <span>Biểu đồ & Xếp hạng Core Team</span>
-            </button>
+        {/* Hàng 2: Điều hướng 3 Tab & Dải ngữ cảnh Sự kiện khảo sát gọn gàng, không bao giờ tràn khung */}
+        <div className="flex flex-col gap-3.5 pt-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            {/* 3 Tab Switcher */}
+            <div className="inline-flex items-center gap-1.5 p-1 bg-slate-100/80 dark:bg-slate-800/80 rounded-2xl border border-slate-200/60 dark:border-slate-700/60 shrink-0 overflow-x-auto max-w-full">
+              <button
+                type="button"
+                onClick={() => setReportTab('charts')}
+                className={`flex items-center gap-2 px-3.5 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer select-none whitespace-nowrap focus:outline-none focus:ring-0 ${
+                  reportTab === 'charts'
+                    ? 'bg-white dark:bg-slate-900 text-[#061651] dark:text-white shadow-xs font-black'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                <BarChart3 className="w-4 h-4 text-[#0284C7] shrink-0" />
+                <span>Biểu đồ & Xếp hạng Core Team</span>
+              </button>
 
-            <button
-              type="button"
-              onClick={() => setReportTab('feedbacks')}
-              className={`flex items-center gap-2 px-3.5 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer select-none whitespace-nowrap focus:outline-none focus:ring-0 ${
-                reportTab === 'feedbacks'
-                  ? 'bg-white dark:bg-slate-900 text-[#061651] dark:text-white shadow-xs font-black'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-              }`}
-            >
-              <MessageSquare className="w-4 h-4 text-[#0284C7] shrink-0" />
-              <span>Đọc nhận xét chi tiết</span>
-              <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-sky-100 text-[#0284C7] dark:bg-sky-950/60 dark:text-sky-300">
-                {eventFeedbacks.length}
-              </span>
-            </button>
+              <button
+                type="button"
+                onClick={() => setReportTab('feedbacks')}
+                className={`flex items-center gap-2 px-3.5 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer select-none whitespace-nowrap focus:outline-none focus:ring-0 ${
+                  reportTab === 'feedbacks'
+                    ? 'bg-white dark:bg-slate-900 text-[#061651] dark:text-white shadow-xs font-black'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                <MessageSquare className="w-4 h-4 text-[#0284C7] shrink-0" />
+                <span>Đọc nhận xét chi tiết</span>
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-sky-100 text-[#0284C7] dark:bg-sky-950/60 dark:text-sky-300">
+                  {eventFeedbacks.length}
+                </span>
+              </button>
 
-            <button
-              type="button"
-              onClick={() => setReportTab('config')}
-              className={`flex items-center gap-2 px-3.5 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer select-none whitespace-nowrap focus:outline-none focus:ring-0 ${
-                reportTab === 'config'
-                  ? 'bg-white dark:bg-slate-900 text-[#061651] dark:text-white shadow-xs font-black'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-              }`}
-            >
-              <Sliders className="w-4 h-4 text-[#0284C7] shrink-0" />
-              <span>Tạo sự kiện & Câu hỏi</span>
-            </button>
+              <button
+                type="button"
+                onClick={() => setReportTab('config')}
+                className={`flex items-center gap-2 px-3.5 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer select-none whitespace-nowrap focus:outline-none focus:ring-0 ${
+                  reportTab === 'config'
+                    ? 'bg-white dark:bg-slate-900 text-[#061651] dark:text-white shadow-xs font-black'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                <Sliders className="w-4 h-4 text-[#0284C7] shrink-0" />
+                <span>Tạo sự kiện & Câu hỏi</span>
+              </button>
+            </div>
+
+            {reportTab === 'config' && (
+              <div className="flex items-center gap-2 shrink-0">
+                <span className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl text-xs font-bold bg-sky-50 dark:bg-sky-950/40 text-[#0284C7] dark:text-sky-300 border border-sky-200/80 dark:border-sky-800 whitespace-nowrap">
+                  <span>Tổng số: {surveyEvents.length} đợt khảo sát</span>
+                </span>
+              </div>
+            )}
           </div>
 
-          {/* Vế phải: Cụm Chọn Sự kiện khảo sát & Trạng thái Khóa sổ (Gắn kết trực tiếp với sự kiện) */}
-          {reportTab !== 'config' ? (
-            <div className="flex items-center gap-2.5 flex-wrap lg:flex-nowrap min-w-0 self-start xl:self-auto w-full xl:w-auto">
-              {/* Dropdown chọn sự kiện khảo sát - Rộng rãi, co giãn linh hoạt theo tiêu đề dài */}
-              <div ref={eventPickerRef} className="relative flex-1 xl:flex-initial min-w-0 sm:min-w-[240px] max-w-full xl:max-w-[400px]">
+          {/* Hàng phụ: Chọn sự kiện + Trạng thái + Điều chỉnh ngày / Khóa sổ (tách tầng riêng, tự co giãn wrap gọn trong khung) */}
+          {reportTab !== 'config' && (
+            <div className="flex flex-wrap items-center justify-between gap-2.5 p-2.5 sm:px-3.5 rounded-2xl bg-slate-50/85 dark:bg-slate-800/45 border border-slate-200/75 dark:border-slate-700/60 min-w-0">
+              {/* Dropdown chọn sự kiện khảo sát */}
+              <div ref={eventPickerRef} className="relative flex-1 min-w-[220px] sm:max-w-[420px] w-full">
                 <button
                   type="button"
                   onClick={() => setIsEventPickerOpen(!isEventPickerOpen)}
@@ -755,80 +755,66 @@ export function BcnSurveyReportView({
                 )}
               </div>
 
-              {/* Trạng thái sự kiện (Đang mở / Hết hạn / Đã khóa sổ) */}
-              {isSelectedEventLocked ? (
-                <span className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800 shadow-2xs whitespace-nowrap shrink-0">
-                  <Lock className="w-3.5 h-3.5 text-purple-600 dark:text-purple-400" />
-                  <span>Đã khóa sổ</span>
-                </span>
-              ) : isSelectedEventExpired ? (
-                <span className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-400 border border-rose-200/80 dark:border-rose-800 shadow-2xs whitespace-nowrap shrink-0">
-                  <Clock className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400" />
-                  <span>Hết hạn ({currentEventObj?.endDate})</span>
-                </span>
-              ) : (
-                <span className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 border border-emerald-200/80 dark:border-emerald-800 shadow-2xs whitespace-nowrap shrink-0">
-                  <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                  <span>Đang mở</span>
-                </span>
-              )}
+              {/* Trạng thái & Hành động nhanh cho sự kiện (Đồng bộ chiều cao h-9, wrap gọn gàng) */}
+              <div className="flex flex-wrap items-center gap-2 shrink-0 max-w-full">
+                {isSelectedEventLocked ? (
+                  <span className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl text-xs font-bold bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800 whitespace-nowrap">
+                    <Lock className="w-3.5 h-3.5 text-purple-600 dark:text-purple-400" />
+                    <span>Đã khóa sổ</span>
+                  </span>
+                ) : isSelectedEventExpired ? (
+                  <span className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl text-xs font-bold bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-400 border border-rose-200/80 dark:border-rose-800 whitespace-nowrap">
+                    <Clock className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400" />
+                    <span>Hết hạn ({currentEventObj?.endDate})</span>
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl text-xs font-bold bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 border border-emerald-200/80 dark:border-emerald-800 whitespace-nowrap">
+                    <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                    <span>Đang mở</span>
+                  </span>
+                )}
 
-              {/* Gia hạn nhanh & Điều chỉnh ngày khi sự kiện hết hạn */}
-              {currentEventObj && (isSelectedEventExpired || isSelectedEventLocked) && (
-                <button
-                  type="button"
-                  onClick={() => handleQuickExtendCurrentEvent(3)}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/50 dark:hover:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200/90 dark:border-emerald-800 shadow-2xs transition active:scale-95 whitespace-nowrap cursor-pointer shrink-0"
-                  title="Gia hạn thêm 3 ngày từ hôm nay và mở cổng cho thành viên chưa làm"
-                >
-                  <Calendar className="w-3.5 h-3.5" />
-                  <span>Gia hạn +3 ngày</span>
-                </button>
-              )}
+                {isBCN && currentEventObj && (
+                  <button
+                    type="button"
+                    onClick={() => setEditingSurveyEvent(currentEventObj)}
+                    className={`inline-flex items-center gap-1.5 h-9 px-3 rounded-xl text-xs font-bold border transition active:scale-95 whitespace-nowrap cursor-pointer ${
+                      isSelectedEventExpired || isSelectedEventLocked
+                        ? 'bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/50 dark:hover:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300 border-emerald-200/90 dark:border-emerald-800'
+                        : 'bg-white hover:bg-sky-50 dark:bg-slate-800 dark:hover:bg-slate-750 text-[#0284C7] dark:text-sky-300 border-sky-200/90 dark:border-sky-800'
+                    }`}
+                    title="Mở cửa sổ gia hạn nhanh (+1/+3/+5/+7 ngày) hoặc đổi ngày bắt đầu / kết thúc khảo sát"
+                  >
+                    <Calendar className="w-3.5 h-3.5" />
+                    <span>{isSelectedEventExpired || isSelectedEventLocked ? 'Gia hạn / Sửa ngày' : 'Chỉnh ngày'}</span>
+                  </button>
+                )}
 
-              {currentEventObj && (
-                <button
-                  type="button"
-                  onClick={() => setReportTab('config')}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-white hover:bg-sky-50 dark:bg-slate-800 dark:hover:bg-slate-750 text-[#0284C7] dark:text-sky-300 border border-sky-200/90 dark:border-sky-800 shadow-2xs transition active:scale-95 whitespace-nowrap cursor-pointer shrink-0"
-                  title="Mở phần điều chỉnh ngày bắt đầu / kết thúc sự kiện khảo sát"
-                >
-                  <Sliders className="w-3.5 h-3.5" />
-                  <span>Chỉnh ngày</span>
-                </button>
-              )}
-
-              {/* Nút Khóa sổ / Mở lại ngay bên cạnh sự kiện! */}
-              {currentEventObj && (
-                <button
-                  type="button"
-                  onClick={handleToggleLockCurrentEvent}
-                  className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold shadow-xs transition active:scale-95 whitespace-nowrap cursor-pointer shrink-0 focus:outline-none ${
-                    isSelectedEventLocked
-                      ? 'border border-purple-200 dark:border-purple-800 bg-white dark:bg-slate-800 text-purple-700 dark:text-purple-300 hover:bg-purple-50 dark:hover:bg-purple-950/50'
-                      : 'bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-white shadow-amber-500/20'
-                  }`}
-                  title={isSelectedEventLocked ? 'Mở lại kỳ khảo sát' : 'Chốt và khóa sổ điểm khảo sát'}
-                >
-                  {isSelectedEventLocked ? (
-                    <>
-                      <Unlock className="w-3.5 h-3.5 text-purple-600 dark:text-purple-400" />
-                      <span>Mở lại</span>
-                    </>
-                  ) : (
-                    <>
-                      <Lock className="w-3.5 h-3.5 text-white" />
-                      <span>Khóa sổ</span>
-                    </>
-                  )}
-                </button>
-              )}
-            </div>
-          ) : (
-            <div className="flex items-center gap-2 shrink-0 self-start xl:self-center">
-              <span className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-sky-50 dark:bg-sky-950/40 text-[#0284C7] dark:text-sky-300 border border-sky-200/80 dark:border-sky-800">
-                <span>Tổng số: {surveyEvents.length} đợt khảo sát</span>
-              </span>
+                {isBCN && currentEventObj && (
+                  <button
+                    type="button"
+                    onClick={handleToggleLockCurrentEvent}
+                    className={`inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl text-xs font-bold shadow-xs transition active:scale-95 whitespace-nowrap cursor-pointer focus:outline-none ${
+                      isSelectedEventLocked
+                        ? 'border border-purple-200 dark:border-purple-800 bg-white dark:bg-slate-800 text-purple-700 dark:text-purple-300 hover:bg-purple-50 dark:hover:bg-purple-950/50'
+                        : 'bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-white shadow-amber-500/20'
+                    }`}
+                    title={isSelectedEventLocked ? 'Mở lại kỳ khảo sát' : 'Chốt và khóa sổ điểm khảo sát'}
+                  >
+                    {isSelectedEventLocked ? (
+                      <>
+                        <Unlock className="w-3.5 h-3.5 text-purple-600 dark:text-purple-400" />
+                        <span>Mở lại</span>
+                      </>
+                    ) : (
+                      <>
+                        <Lock className="w-3.5 h-3.5 text-white" />
+                        <span>Khóa sổ</span>
+                      </>
+                    )}
+                  </button>
+                )}
+              </div>
             </div>
           )}
         </div>
@@ -1683,6 +1669,18 @@ export function BcnSurveyReportView({
       )}
         </>
       )}
+
+      <SurveyEventEditModal
+        event={editingSurveyEvent}
+        allEvents={surveyEvents}
+        onClose={() => setEditingSurveyEvent(null)}
+        onSaved={(updatedEvents, updatedItem) => {
+          setSurveyEvents(updatedEvents)
+          if (currentEventObj && currentEventObj.id === updatedItem.id && updatedItem.name !== selectedEvent) {
+            onSelectEvent?.(updatedItem.name)
+          }
+        }}
+      />
     </div>
   )
 }
