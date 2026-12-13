@@ -946,12 +946,14 @@ export async function POST(request: Request) {
       deletedActivityIds,
       activityId,
       schedulePendingRequests,
+      surveyEvent,
       surveyEvents,
       surveyFeedback,
       surveyFeedbacks,
       deletedSurveyEventIds,
       surveyEventId,
       surveyEventName,
+      previousEventName,
       surveyCustomQuestions,
       bcnSurveyNotes,
     } = body
@@ -1001,12 +1003,23 @@ export async function POST(request: Request) {
       neededKeysSet.add('issac_deleted_activity_ids')
       neededKeysSet.add('issac_activities_cloud')
     }
-    if (deletedSurveyEventIds !== undefined || action === 'delete_survey_event' || surveyEvents !== undefined || surveyFeedbacks !== undefined || surveyFeedback !== undefined) {
+    if (
+      deletedSurveyEventIds !== undefined ||
+      action === 'delete_survey_event' ||
+      action === 'update_survey_event' ||
+      action === 'save_survey_event' ||
+      surveyEvent !== undefined ||
+      surveyEvents !== undefined ||
+      surveyFeedbacks !== undefined ||
+      surveyFeedback !== undefined
+    ) {
       neededKeysSet.add('issac_deleted_survey_event_ids')
       neededKeysSet.add('issac_survey_events_cloud')
       neededKeysSet.add('issac_survey_feedbacks_cloud')
     }
-    if (surveyCustomQuestions !== undefined) neededKeysSet.add('issac_survey_custom_questions_cloud')
+    if (surveyCustomQuestions !== undefined || previousEventName !== undefined) {
+      neededKeysSet.add('issac_survey_custom_questions_cloud')
+    }
     if (bcnSurveyNotes !== undefined) neededKeysSet.add('issac_bcn_survey_notes_cloud')
 
     const batchVersions: Record<string, SettingRowVersion> =
@@ -2381,27 +2394,66 @@ export async function POST(request: Request) {
       )
     }
 
-    if (surveyEvents !== undefined) {
+    if (surveyEvents !== undefined || surveyEvent !== undefined) {
       if (cachedDeletedSurveyEventIds === null) {
         cachedDeletedSurveyEventIds = await loadSettingJson<string[]>(supabase, 'issac_deleted_survey_event_ids')
       }
-      if (cachedSurveyEvents === null) {
-        cachedSurveyEvents = await loadSettingJson<any[]>(supabase, 'issac_survey_events_cloud')
-      }
       const activeDelSurveySet = new Set(cachedDeletedSurveyEventIds || [])
-      const cleanSurveyEvents = Array.isArray(surveyEvents)
-        ? surveyEvents.filter((e: any) => e?.id && !activeDelSurveySet.has(e.id))
-        : surveyEvents
-      cachedSurveyEvents = cleanSurveyEvents
+      const incomingEvents: any[] = []
+      if (surveyEvent && typeof surveyEvent === 'object') {
+        incomingEvents.push(surveyEvent)
+      }
+      if (Array.isArray(surveyEvents)) {
+        for (const ev of surveyEvents) {
+          if (ev && typeof ev === 'object') incomingEvents.push(ev)
+        }
+      }
 
-      await saveSetting(
-        'issac_survey_events_cloud',
-        JSON.stringify(cleanSurveyEvents),
-        'Cloud synchronized survey events for iSSAC Web'
-      )
+      const casEventsRes = await saveSettingWithMergeCAS<any[]>({
+        key: 'issac_survey_events_cloud',
+        description: 'Cloud synchronized survey events for iSSAC Web',
+        transform: (currentDbEvents) => {
+          const evMap = new Map<string, any>()
+          const baseList = Array.isArray(currentDbEvents)
+            ? currentDbEvents
+            : Array.isArray(cachedSurveyEvents)
+              ? cachedSurveyEvents
+              : []
+          for (const ev of baseList) {
+            if (ev?.id && !activeDelSurveySet.has(ev.id)) {
+              evMap.set(ev.id, ev)
+            }
+          }
+          for (const inc of incomingEvents) {
+            if (!inc?.id || activeDelSurveySet.has(inc.id)) continue
+            const prev = evMap.get(inc.id)
+            if (!prev) {
+              evMap.set(inc.id, inc)
+              continue
+            }
+            const prevTs = prev.updatedAt ? Date.parse(prev.updatedAt) : prev.createdAt ? Date.parse(prev.createdAt) : 0
+            const nextTs = inc.updatedAt ? Date.parse(inc.updatedAt) : inc.createdAt ? Date.parse(inc.createdAt) : 0
+            const isExplicitTarget = Boolean(
+              (surveyEvent && surveyEvent.id === inc.id) || (surveyEventId && surveyEventId === inc.id)
+            )
+            if (isExplicitTarget || nextTs >= prevTs) {
+              evMap.set(inc.id, { ...prev, ...inc })
+            }
+          }
+          return { nextValue: Array.from(evMap.values()) }
+        },
+      })
+      if (casEventsRes.conflict) return buildConflictResponse(casEventsRes.conflict)
+      if (casEventsRes.ok && Array.isArray(casEventsRes.value)) {
+        cachedSurveyEvents = casEventsRes.value
+      }
     }
 
-    if (surveyFeedbacks !== undefined || surveyFeedback !== undefined) {
+    if (
+      surveyFeedbacks !== undefined ||
+      surveyFeedback !== undefined ||
+      (previousEventName && surveyEvent?.name && previousEventName !== surveyEvent.name)
+    ) {
       const incomingFeedbackItems: any[] = []
       if (surveyFeedback && typeof surveyFeedback === 'object') {
         incomingFeedbackItems.push(surveyFeedback)
@@ -2428,7 +2480,12 @@ export async function POST(request: Request) {
               ? cachedSurveyFeedbacks
               : []
           for (const f of existingFb) {
-            if (f) fbMap.set(getFbKey(f), f)
+            if (!f) continue
+            const normalizedFb =
+              previousEventName && surveyEvent?.name && f.event === previousEventName
+                ? { ...f, event: surveyEvent.name }
+                : f
+            fbMap.set(getFbKey(normalizedFb), normalizedFb)
           }
           for (const f of incomingFeedbackItems) {
             const k = getFbKey(f)
@@ -2465,14 +2522,24 @@ export async function POST(request: Request) {
       }
     }
 
-    if (surveyCustomQuestions !== undefined) {
+    if (
+      surveyCustomQuestions !== undefined ||
+      (previousEventName && surveyEvent?.name && previousEventName !== surveyEvent.name)
+    ) {
       if (cachedSurveyCustomQuestions === null) {
         cachedSurveyCustomQuestions = await loadSettingJson<Record<string, any>>(supabase, 'issac_survey_custom_questions_cloud')
       }
-      cachedSurveyCustomQuestions = {
+      const nextQuestionsMap: Record<string, any> = {
         ...(cachedSurveyCustomQuestions || {}),
-        ...surveyCustomQuestions,
+        ...(surveyCustomQuestions || {}),
       }
+      if (previousEventName && surveyEvent?.name && previousEventName !== surveyEvent.name) {
+        if (nextQuestionsMap[previousEventName] && !nextQuestionsMap[surveyEvent.name]) {
+          nextQuestionsMap[surveyEvent.name] = nextQuestionsMap[previousEventName]
+        }
+        delete nextQuestionsMap[previousEventName]
+      }
+      cachedSurveyCustomQuestions = nextQuestionsMap
       await saveSetting(
         'issac_survey_custom_questions_cloud',
         JSON.stringify(cachedSurveyCustomQuestions),
@@ -2569,7 +2636,7 @@ export async function POST(request: Request) {
         ...(schedulePendingRequests !== undefined
           ? { schedulePendingRequests: cachedSchedulePendingRequests || [] }
           : {}),
-        ...(wasLoaded('issac_survey_events_cloud') || surveyEvents !== undefined
+        ...(wasLoaded('issac_survey_events_cloud') || surveyEvents !== undefined || surveyEvent !== undefined
           ? { surveyEvents: cachedSurveyEvents }
           : {}),
         ...(wasLoaded('issac_survey_feedbacks_cloud') || surveyFeedbacks !== undefined || surveyFeedback !== undefined

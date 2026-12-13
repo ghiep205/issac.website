@@ -41,7 +41,10 @@ import { useClub } from '@/lib/context/ClubContext'
 import {
   getStoredSurveyFeedbacks,
   getStoredSurveyEvents,
+  updateSurveyEvent,
   updateSurveyEventStatus,
+  computeExtendedSurveyEndDate,
+  isSurveyEventExpired,
   syncSurveyToCloud,
   SurveyFeedbackItem,
   SurveyEventItem,
@@ -62,12 +65,14 @@ interface BcnSurveyReportViewProps {
   selectedEvent: string
   onSelectEvent?: (eventName: string) => void
   onSwitchToSurvey?: () => void
+  initialReportTab?: 'charts' | 'feedbacks' | 'config'
 }
 
 export function BcnSurveyReportView({
   selectedEvent,
   onSelectEvent,
   onSwitchToSurvey,
+  initialReportTab,
 }: BcnSurveyReportViewProps) {
   const { isBCN, currentUser } = useAuth()
   const { members } = useClub()
@@ -122,6 +127,7 @@ export function BcnSurveyReportView({
   }, [selectedEvent])
 
   const [reportTab, setReportTab] = useState<'charts' | 'feedbacks' | 'config'>(() => {
+    if (initialReportTab) return initialReportTab
     if (typeof window !== 'undefined') {
       const p = new URLSearchParams(window.location.search)
       if (p.get('subtab') === 'feedbacks' || p.get('reportTab') === 'feedbacks') {
@@ -133,6 +139,12 @@ export function BcnSurveyReportView({
     }
     return 'charts'
   })
+
+  React.useEffect(() => {
+    if (initialReportTab) {
+      setReportTab(initialReportTab)
+    }
+  }, [initialReportTab])
   const [selectedDeptFilter, setSelectedDeptFilter] = useState<string>('all')
   const [selectedRatingFilter, setSelectedRatingFilter] = useState<string>('all')
   const [searchQuery, setSearchQuery] = useState<string>('')
@@ -420,9 +432,16 @@ export function BcnSurveyReportView({
   }, [surveyEvents, selectedEvent])
 
   const isSelectedEventLocked = Boolean(currentEventObj && currentEventObj.status === 'closed')
+  const isSelectedEventExpired = Boolean(
+    currentEventObj && currentEventObj.status !== 'closed' && isSurveyEventExpired(currentEventObj)
+  )
 
   const handleToggleLockCurrentEvent = () => {
     if (!currentEventObj || !isBCN) return
+    if (isSelectedEventLocked && isSurveyEventExpired({ ...currentEventObj, status: 'active' })) {
+      setReportTab('config')
+      return
+    }
     const nextStatus = currentEventObj.status === 'active' ? 'closed' : 'active'
     const updated = updateSurveyEventStatus(currentEventObj.id, nextStatus)
     setSurveyEvents(updated)
@@ -431,6 +450,16 @@ export function BcnSurveyReportView({
         ? `Đã khóa sổ điểm khảo sát sự kiện "${currentEventObj.name}"! Dữ liệu điểm đã được chốt và bảo lưu an toàn.`
         : `Đã mở lại khảo sát sự kiện "${currentEventObj.name}"!`
     )
+  }
+
+  const handleQuickExtendCurrentEvent = (days = 3) => {
+    if (!currentEventObj || !isBCN) return
+    const nextEnd = computeExtendedSurveyEndDate(currentEventObj.endDate, days)
+    const updated = updateSurveyEvent(currentEventObj.id, {
+      endDate: nextEnd,
+      status: 'active',
+    })
+    setSurveyEvents(updated)
   }
 
   // Export JSON Report
@@ -726,17 +755,47 @@ export function BcnSurveyReportView({
                 )}
               </div>
 
-              {/* Trạng thái sự kiện (Đang mở / Đã khóa sổ) */}
+              {/* Trạng thái sự kiện (Đang mở / Hết hạn / Đã khóa sổ) */}
               {isSelectedEventLocked ? (
                 <span className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800 shadow-2xs whitespace-nowrap shrink-0">
                   <Lock className="w-3.5 h-3.5 text-purple-600 dark:text-purple-400" />
                   <span>Đã khóa sổ</span>
+                </span>
+              ) : isSelectedEventExpired ? (
+                <span className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-400 border border-rose-200/80 dark:border-rose-800 shadow-2xs whitespace-nowrap shrink-0">
+                  <Clock className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400" />
+                  <span>Hết hạn ({currentEventObj?.endDate})</span>
                 </span>
               ) : (
                 <span className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 border border-emerald-200/80 dark:border-emerald-800 shadow-2xs whitespace-nowrap shrink-0">
                   <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
                   <span>Đang mở</span>
                 </span>
+              )}
+
+              {/* Gia hạn nhanh & Điều chỉnh ngày khi sự kiện hết hạn */}
+              {currentEventObj && (isSelectedEventExpired || isSelectedEventLocked) && (
+                <button
+                  type="button"
+                  onClick={() => handleQuickExtendCurrentEvent(3)}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/50 dark:hover:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200/90 dark:border-emerald-800 shadow-2xs transition active:scale-95 whitespace-nowrap cursor-pointer shrink-0"
+                  title="Gia hạn thêm 3 ngày từ hôm nay và mở cổng cho thành viên chưa làm"
+                >
+                  <Calendar className="w-3.5 h-3.5" />
+                  <span>Gia hạn +3 ngày</span>
+                </button>
+              )}
+
+              {currentEventObj && (
+                <button
+                  type="button"
+                  onClick={() => setReportTab('config')}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-white hover:bg-sky-50 dark:bg-slate-800 dark:hover:bg-slate-750 text-[#0284C7] dark:text-sky-300 border border-sky-200/90 dark:border-sky-800 shadow-2xs transition active:scale-95 whitespace-nowrap cursor-pointer shrink-0"
+                  title="Mở phần điều chỉnh ngày bắt đầu / kết thúc sự kiện khảo sát"
+                >
+                  <Sliders className="w-3.5 h-3.5" />
+                  <span>Chỉnh ngày</span>
+                </button>
               )}
 
               {/* Nút Khóa sổ / Mở lại ngay bên cạnh sự kiện! */}

@@ -457,6 +457,11 @@ const BCN_ONLY_SYNC_ACTIONS = new Set([
   'create_account',
   'update_account',
   'delete_account',
+  'save_survey_event',
+  'update_survey_event',
+  'update_survey_event_status',
+  'delete_survey_event',
+  'save_survey_custom_questions',
 ])
 
 const SCHEDULE_MANAGE_ACTIONS = new Set([
@@ -573,7 +578,11 @@ export function checkSyncActionPermission(params: {
     body.activePeriodId !== undefined ||
     body.customRules !== undefined ||
     body.deletedProposalIds !== undefined ||
-    body.customPeriodScores !== undefined
+    body.customPeriodScores !== undefined ||
+    body.surveyEvent !== undefined ||
+    body.surveyEvents !== undefined ||
+    body.deletedSurveyEventIds !== undefined ||
+    body.surveyCustomQuestions !== undefined
 
   if (touchesSensitiveAdminFields) {
     if (!verified.authenticated) {

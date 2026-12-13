@@ -2,9 +2,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { INITIAL_ISSUED_ACCOUNTS } from '@/lib/auth/accountData'
 import { INITIAL_MEMBERS, type RosterMember } from '@/lib/clubData'
 import {
+  addDaysToIsoDate,
   applyCloudSurveyData,
+  computeExtendedSurveyEndDate,
   flushPendingSurveyFeedbacks,
   getPendingSurveyFeedbackCount,
+  getStoredCustomQuestions,
+  getStoredSurveyEvents,
   getStoredSurveyFeedbacks,
   getVietnamIsoDateToday,
   isSurveyEventExpired,
@@ -12,8 +16,12 @@ import {
   normalizeFeedbacksToScale10,
   PENDING_SURVEY_FEEDBACKS_KEY,
   saveAndSyncSurveyFeedback,
+  SURVEY_EVENTS_STORAGE_KEY,
+  SURVEY_QUESTIONS_STORAGE_KEY,
   SURVEY_STORAGE_KEY,
+  type SurveyEventItem,
   type SurveyFeedbackItem,
+  updateSurveyEvent,
 } from '@/lib/surveyData'
 
 interface MockSettingRow {
@@ -515,5 +523,158 @@ describe('Core Team Survey Scoring Stability, Scale-10 Preservation & CAS Cloud 
     })
     const forbiddenRes = await POST(regularMemberReq)
     expect(forbiddenRes.status).toBe(403)
+  })
+
+  it('computes extended deadlines from max(today, oldEndDate) and migrates feedbacks/questions cleanly on updateSurveyEvent', async () => {
+    const todayVn = getVietnamIsoDateToday()
+    const expiredEnd = '2026-12-12'
+    const expectedFromToday = addDaysToIsoDate(todayVn, 3)
+    expect(computeExtendedSurveyEndDate(expiredEnd, 3)).toBe(
+      expiredEnd >= todayVn ? addDaysToIsoDate(expiredEnd, 3) : expectedFromToday
+    )
+
+    const futureEnd = '2099-12-10'
+    expect(computeExtendedSurveyEndDate(futureEnd, 3)).toBe('2099-12-13')
+
+    const fetchSpy = vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({ success: true, cloudSynced: true }),
+    }))
+    const env = installMockBrowserEnv(fetchSpy as unknown as typeof fetch)
+    try {
+      const ev: SurveyEventItem = {
+        id: 'evt-1796849128162',
+        name: 'Hội nghị kiện toàn CLB',
+        date: '2026-12-11',
+        endDate: '2026-12-12',
+        status: 'active',
+        description: 'Mô tả ban đầu',
+        targetGroup: 'Toàn bộ Core Team (trừ BCN)',
+        createdAt: '2026-12-09T20:45:28.162Z',
+      }
+      env.storageMap.set(SURVEY_EVENTS_STORAGE_KEY, JSON.stringify([ev]))
+      env.storageMap.set(
+        SURVEY_STORAGE_KEY,
+        JSON.stringify([
+          {
+            id: 'fb-sub-1',
+            event: 'Hội nghị kiện toàn CLB',
+            targetMemberCode: '24070622',
+            targetMemberName: 'Nguyễn Ngọc Anh',
+            targetDepartment: 'Ban Tư vấn',
+            targetPosition: 'Phó ban',
+            evaluatorMemberCode: '25070345',
+            evaluatorName: 'Lâm Thị Bình Dương',
+            evaluatorDept: 'Ban Truyền thông',
+            evaluatorRole: 'Phó ban',
+            rating: 8.5,
+            scoreScale: 10,
+            feedback: 'Tốt',
+            improvement: 'Không',
+            criteriaScores: { responsibility: 8, taskDelivery: 9, collaboration: 8, initiative: 9 },
+            submittedAt: '2026-12-12T10:00:00.000Z',
+          },
+        ])
+      )
+      env.storageMap.set(
+        `${SURVEY_QUESTIONS_STORAGE_KEY}_Hội nghị kiện toàn CLB`,
+        JSON.stringify([{ id: 'q-1', title: 'Câu hỏi riêng', type: 'text', required: false }])
+      )
+
+      // Gia hạn + đổi tên + mở lại
+      const extendedEnd = computeExtendedSurveyEndDate(ev.endDate, 5)
+      const updatedEvents = updateSurveyEvent(ev.id, {
+        name: 'Hội nghị kiện toàn CLB (Gia hạn)',
+        endDate: extendedEnd,
+        status: 'active',
+      })
+      expect(updatedEvents).toHaveLength(1)
+      expect(updatedEvents[0].endDate).toBe(extendedEnd)
+      expect(updatedEvents[0].updatedAt).toBeTruthy()
+      expect(isSurveyEventExpired(updatedEvents[0])).toBe(false)
+      expect(getStoredSurveyEvents()[0].name).toBe('Hội nghị kiện toàn CLB (Gia hạn)')
+
+      // Phản hồi & câu hỏi mở rộng phải di chuyển theo tên mới
+      const fbs = getStoredSurveyFeedbacks()
+      expect(fbs[0].event).toBe('Hội nghị kiện toàn CLB (Gia hạn)')
+      const qs = getStoredCustomQuestions('Hội nghị kiện toàn CLB (Gia hạn)')
+      expect(qs.some((q) => q.id === 'q-1')).toBe(true)
+
+      expect(fetchSpy).toHaveBeenCalledTimes(1)
+    } finally {
+      env.restore()
+    }
+  })
+
+  it('allows only BCN to update/extend survey events on server CAS while preserving existing feedbacks', async () => {
+    const { POST } = await import('@/app/api/db/sync/route')
+
+    const initialEvt: SurveyEventItem = {
+      id: 'evt-1796849128162',
+      name: 'Hội nghị kiện toàn CLB',
+      date: '2026-12-11',
+      endDate: '2026-12-12',
+      status: 'active',
+      description: 'Đánh giá Core Team',
+      targetGroup: 'Toàn bộ Core Team (trừ BCN)',
+      createdAt: '2026-12-09T20:45:28.162Z',
+    }
+    setMockSetting('issac_survey_events_cloud', JSON.stringify([initialEvt]), '2026-12-12T00:00:00.000Z')
+    setMockSetting(
+      'issac_survey_feedbacks_cloud',
+      JSON.stringify([{ id: 'fb-keep', event: 'Hội nghị kiện toàn CLB', targetMemberCode: '24070622', evaluatorMemberCode: '25070345', rating: 9 }]),
+      '2026-12-12T00:00:00.000Z'
+    )
+
+    // Non-BCN (dept_head) attempting update_survey_event must be rejected with 403
+    const nonBcnReq = new Request('http://localhost/api/db/sync', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-issac-user-id': 'acc-duong',
+        'x-issac-member-code': '25070345',
+        'x-issac-username': encodeURIComponent('Lâm Thị Bình Dương'),
+        'x-issac-role': 'dept_head',
+        'x-issac-dept': 'B01',
+      },
+      body: JSON.stringify({
+        action: 'update_survey_event',
+        surveyEventId: initialEvt.id,
+        surveyEvent: { ...initialEvt, endDate: '2099-12-31', updatedAt: new Date().toISOString() },
+      }),
+    })
+    const nonBcnRes = await POST(nonBcnReq)
+    expect(nonBcnRes.status).toBe(403)
+
+    // BCN updating/extending endDate succeeds and saves via CAS without dropping feedbacks
+    const bcnReq = new Request('http://localhost/api/db/sync', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-issac-user-id': 'acc-hiep',
+        'x-issac-member-code': '23070691',
+        'x-issac-username': encodeURIComponent('Giang Lê Hiệp'),
+        'x-issac-role': 'bcn',
+        'x-issac-dept': 'B04',
+        'x-issac-core': 'true',
+      },
+      body: JSON.stringify({
+        action: 'update_survey_event',
+        surveyEventId: initialEvt.id,
+        surveyEvent: { ...initialEvt, endDate: '2026-12-20', status: 'active', updatedAt: new Date().toISOString() },
+        surveyEvents: [{ ...initialEvt, endDate: '2026-12-20', status: 'active', updatedAt: new Date().toISOString() }],
+      }),
+    })
+    const bcnRes = await POST(bcnReq)
+    const bcnJson = await bcnRes.json()
+    expect(bcnRes.status).toBe(200)
+    expect(bcnJson.cloudSynced).toBe(true)
+    expect(bcnJson.surveyEvents).toHaveLength(1)
+    expect(bcnJson.surveyEvents[0].endDate).toBe('2026-12-20')
+
+    const storedFeedbacks = JSON.parse(mockSettingsStore.get('issac_survey_feedbacks_cloud')!.value)
+    expect(storedFeedbacks).toHaveLength(1)
+    expect(storedFeedbacks[0].id).toBe('fb-keep')
   })
 })

@@ -105,6 +105,7 @@ export interface SurveyEventItem {
   targetGroup: string
   customQuestions?: SurveyQuestionItem[]
   createdAt: string
+  updatedAt?: string
 }
 
 export function getVietnamIsoDateToday(): string {
@@ -118,6 +119,25 @@ export function getVietnamIsoDateToday(): string {
   } catch {
     return new Date().toISOString().slice(0, 10)
   }
+}
+
+export function addDaysToIsoDate(isoDate: string, days: number): string {
+  const clean = /^\d{4}-\d{2}-\d{2}$/.test(isoDate) ? isoDate : getVietnamIsoDateToday()
+  const baseMs = Date.parse(`${clean}T00:00:00.000Z`)
+  if (!Number.isFinite(baseMs)) return getVietnamIsoDateToday()
+  const next = new Date(baseMs + days * 24 * 60 * 60 * 1000)
+  return next.toISOString().slice(0, 10)
+}
+
+export function computeExtendedSurveyEndDate(
+  currentEndDate: string | undefined,
+  addDays: number
+): string {
+  const todayVn = getVietnamIsoDateToday()
+  const validEnd =
+    currentEndDate && /^\d{4}-\d{2}-\d{2}$/.test(currentEndDate) ? currentEndDate : todayVn
+  const baseDate = validEnd >= todayVn ? validEnd : todayVn
+  return addDaysToIsoDate(baseDate, addDays)
 }
 
 export function isSurveyEventExpired(event: SurveyEventItem): boolean {
@@ -498,8 +518,8 @@ export async function flushPendingSurveyFeedbacks(): Promise<SurveyCloudSyncResu
 }
 
 // Đồng bộ dữ liệu khảo sát đa thiết bị qua Supabase Cloud API và BroadcastChannel
-export function syncSurveyToCloud(payload: Record<string, any>): void {
-  if (typeof window === 'undefined') return
+export function syncSurveyToCloud(payload: Record<string, any>): Promise<boolean> {
+  if (typeof window === 'undefined') return Promise.resolve(false)
   lastLocalSurveyMutationAt = Date.now()
   try {
     const bodyStr = JSON.stringify(payload)
@@ -515,21 +535,27 @@ export function syncSurveyToCloud(payload: Record<string, any>): void {
       body: bodyStr,
     })
       .then(async (res) => {
-        if (!res.ok) return
+        if (!res.ok) return false
         const data = await res.json().catch(() => null)
-        if (data && data.cloudSynced === false) return
+        if (data && data.cloudSynced === false) return false
         invalidateSharedCloudSyncCache()
         emitRealtimeSyncSignal('survey_sync')
+        return true
       })
-      .catch((e) => console.error('Survey cloud sync notice:', e))
+      .catch((e) => {
+        console.error('Survey cloud sync notice:', e)
+        return false
+      })
       .finally(() => {
         if (pendingSurveySync === p) {
           pendingSurveySync = null
         }
       })
     pendingSurveySync = p
+    return p
   } catch (err) {
     console.error('Failed to trigger survey cloud sync:', err)
+    return Promise.resolve(false)
   }
 }
 
@@ -615,13 +641,20 @@ export function saveNewSurveyEvent(item: SurveyEventItem): SurveyEventItem[] {
   if (typeof window === 'undefined') return [item]
   try {
     removeDeletedSurveyEventId(item.id)
+    const stampedItem: SurveyEventItem = {
+      ...item,
+      updatedAt: item.updatedAt || new Date().toISOString(),
+    }
     const current = getStoredSurveyEvents()
-    const filtered = current.filter((e) => e.id !== item.id && e.name.toLowerCase() !== item.name.toLowerCase())
-    const updated = [item, ...filtered]
+    const filtered = current.filter(
+      (e) => e.id !== stampedItem.id && e.name.toLowerCase() !== stampedItem.name.toLowerCase()
+    )
+    const updated = [stampedItem, ...filtered]
     localStorage.setItem(SURVEY_EVENTS_STORAGE_KEY, JSON.stringify(updated))
 
-    syncSurveyToCloud({
+    void syncSurveyToCloud({
       action: 'save_survey_event',
+      surveyEvent: stampedItem,
       surveyEvents: updated,
       deletedSurveyEventIds: Array.from(getDeletedSurveyEventIds()),
     })
@@ -634,24 +667,95 @@ export function saveNewSurveyEvent(item: SurveyEventItem): SurveyEventItem[] {
   }
 }
 
-export function updateSurveyEventStatus(id: string, status: 'active' | 'closed'): SurveyEventItem[] {
+export function updateSurveyEvent(
+  id: string,
+  updates: Partial<Omit<SurveyEventItem, 'id' | 'createdAt'>>
+): SurveyEventItem[] {
   if (typeof window === 'undefined') return []
   try {
     const current = getStoredSurveyEvents()
-    const updated = current.map((e) => (e.id === id ? { ...e, status } : e))
+    const existing = current.find((e) => e.id === id)
+    if (!existing) return current
+
+    const previousName = existing.name
+    const nextName =
+      typeof updates.name === 'string' && updates.name.trim()
+        ? updates.name.trim()
+        : previousName
+    const nextDate = updates.date !== undefined ? updates.date : existing.date
+    const nextEndDate = updates.endDate !== undefined ? updates.endDate : existing.endDate
+    const nowIso = new Date().toISOString()
+
+    const updatedItem: SurveyEventItem = {
+      ...existing,
+      ...updates,
+      name: nextName,
+      date: nextDate,
+      endDate: nextEndDate || undefined,
+      description:
+        updates.description !== undefined
+          ? updates.description.trim() || existing.description
+          : existing.description,
+      targetGroup:
+        updates.targetGroup !== undefined
+          ? updates.targetGroup.trim() || existing.targetGroup
+          : existing.targetGroup,
+      updatedAt: nowIso,
+    }
+
+    const updated = current.map((e) => (e.id === id ? updatedItem : e))
     localStorage.setItem(SURVEY_EVENTS_STORAGE_KEY, JSON.stringify(updated))
 
-    syncSurveyToCloud({
-      action: 'update_survey_event_status',
+    // Nếu BCN đổi tên sự kiện, di chuyển đồng bộ nhận xét & câu hỏi mở rộng theo tên mới
+    let migratedFeedbacks: SurveyFeedbackItem[] | undefined
+    let migratedCustomQuestions: Record<string, SurveyQuestionItem[]> | undefined
+    if (previousName && nextName && previousName !== nextName) {
+      try {
+        const currentFeedbacks = getStoredSurveyFeedbacks()
+        if (currentFeedbacks.some((f) => f.event === previousName)) {
+          migratedFeedbacks = currentFeedbacks.map((f) =>
+            f.event === previousName ? { ...f, event: nextName } : f
+          )
+          localStorage.setItem(SURVEY_STORAGE_KEY, JSON.stringify(migratedFeedbacks))
+        }
+        const prevQKey = `${SURVEY_QUESTIONS_STORAGE_KEY}_${previousName}`
+        const nextQKey = `${SURVEY_QUESTIONS_STORAGE_KEY}_${nextName}`
+        const prevQRaw = localStorage.getItem(prevQKey)
+        if (prevQRaw) {
+          localStorage.setItem(nextQKey, prevQRaw)
+          localStorage.removeItem(prevQKey)
+          try {
+            const parsedQ = JSON.parse(prevQRaw)
+            if (Array.isArray(parsedQ)) {
+              migratedCustomQuestions = { [nextName]: parsedQ }
+            }
+          } catch {}
+        }
+      } catch (migErr) {
+        console.error('Error migrating renamed survey event data:', migErr)
+      }
+    }
+
+    void syncSurveyToCloud({
+      action: 'update_survey_event',
+      surveyEventId: id,
+      previousEventName: previousName !== nextName ? previousName : undefined,
+      surveyEvent: updatedItem,
       surveyEvents: updated,
+      ...(migratedFeedbacks ? { surveyFeedbacks: migratedFeedbacks } : {}),
+      ...(migratedCustomQuestions ? { surveyCustomQuestions: migratedCustomQuestions } : {}),
     })
 
     window.dispatchEvent(new Event('storage'))
     return updated
   } catch (err) {
-    console.error('Failed to update survey event status:', err)
+    console.error('Failed to update survey event:', err)
     return []
   }
+}
+
+export function updateSurveyEventStatus(id: string, status: 'active' | 'closed'): SurveyEventItem[] {
+  return updateSurveyEvent(id, { status })
 }
 
 export function deleteSurveyEvent(id: string): SurveyEventItem[] {

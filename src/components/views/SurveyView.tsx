@@ -41,7 +41,10 @@ import {
   getPendingSurveyFeedbackCount,
   getStoredSurveyFeedbacks,
   getStoredSurveyEvents,
+  updateSurveyEvent,
   updateSurveyEventStatus,
+  computeExtendedSurveyEndDate,
+  getVietnamIsoDateToday,
   SurveyEventItem,
   SurveyFeedbackItem,
   CORE_EVALUATION_CRITERIA,
@@ -174,6 +177,8 @@ export function SurveyView() {
     }
     return 'survey'
   })
+
+  const [bcnReportInitialTab, setBcnReportInitialTab] = useState<'charts' | 'feedbacks' | 'config' | undefined>(undefined)
 
   // Bảo vệ phân quyền tuyệt đối: Thành viên không phải BCN không bao giờ được phép vào 'bcn_report'
   useEffect(() => {
@@ -508,6 +513,17 @@ export function SurveyView() {
 
   const handleToggleLockSurvey = () => {
     if (!currentEventItem || !isBCN) return
+    if (
+      isSurveyLocked &&
+      currentEventItem.endDate &&
+      getVietnamIsoDateToday() > currentEventItem.endDate
+    ) {
+      setBcnReportInitialTab('config')
+      setViewMode('bcn_report')
+      setToastMessage('Đợt khảo sát đã quá hạn cũ — hãy chỉnh hoặc gia hạn ngày kết thúc để mở lại.')
+      setTimeout(() => setToastMessage(null), 3500)
+      return
+    }
     const nextStatus = currentEventItem.status === 'active' ? 'closed' : 'active'
     const updated = updateSurveyEventStatus(currentEventItem.id, nextStatus)
     setSurveyEvents(updated)
@@ -516,6 +532,18 @@ export function SurveyView() {
         ? `Đã khóa sổ điểm khảo sát "${currentEventItem.name}"! Điểm số đã được chốt và bảo lưu an toàn.`
         : `Đã mở lại khảo sát sự kiện "${currentEventItem.name}"!`
     )
+    setTimeout(() => setToastMessage(null), 3500)
+  }
+
+  const handleQuickExtendFromSurvey = (days = 3) => {
+    if (!currentEventItem || !isBCN) return
+    const nextEnd = computeExtendedSurveyEndDate(currentEventItem.endDate, days)
+    const updated = updateSurveyEvent(currentEventItem.id, {
+      endDate: nextEnd,
+      status: 'active',
+    })
+    setSurveyEvents(updated)
+    setToastMessage(`Đã gia hạn "${currentEventItem.name}" thêm ${days} ngày (hạn mới: ${nextEnd})!`)
     setTimeout(() => setToastMessage(null), 3500)
   }
 
@@ -1086,6 +1114,7 @@ export function SurveyView() {
             type="button"
             onClick={() => {
               if (isBCN) {
+                setBcnReportInitialTab(undefined)
                 setViewMode('bcn_report')
               } else {
                 setShowBcnLockModal(true)
@@ -1111,6 +1140,7 @@ export function SurveyView() {
           selectedEvent={selectedEvent}
           onSelectEvent={(evt) => setSelectedEvent(evt)}
           onSwitchToSurvey={() => setViewMode('survey')}
+          initialReportTab={bcnReportInitialTab}
         />
       ) : surveyEvents.length === 0 ? (
         <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/90 dark:border-slate-800 p-8 sm:p-14 text-center shadow-xs space-y-4">
@@ -1221,30 +1251,57 @@ export function SurveyView() {
                 </span>
               )}
 
-              {/* Nút Khóa sổ / Mở lại cho BCN (Gọn gàng, vừa vặn) */}
+              {/* Nút Gia hạn / Chỉnh ngày & Khóa sổ cho BCN */}
               {isBCN && currentEventItem && (
-                <button
-                  type="button"
-                  onClick={handleToggleLockSurvey}
-                  className={`h-9 px-3 py-1.5 rounded-full text-xs font-bold border transition-all cursor-pointer flex items-center gap-1.5 shadow-2xs active:scale-95 shrink-0 ${
-                    isSurveyLocked
-                      ? 'bg-purple-50 hover:bg-purple-100 text-purple-700 border-purple-200/90 dark:bg-purple-950/50 dark:text-purple-300 dark:border-purple-800'
-                      : 'bg-amber-50 hover:bg-amber-100 text-amber-700 border-amber-200/90 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800'
-                  }`}
-                  title={isSurveyLocked ? 'Mở lại để tiếp tục nhận phiếu khảo sát' : 'Chốt và khóa sổ điểm khảo sát sự kiện'}
-                >
-                  {isSurveyLocked ? (
-                    <>
-                      <Unlock className="w-3.5 h-3.5" />
-                      <span>Mở lại</span>
-                    </>
-                  ) : (
-                    <>
-                      <Lock className="w-3.5 h-3.5" />
-                      <span>Khóa sổ</span>
-                    </>
+                <>
+                  {isEventClosedOrExpired && (
+                    <button
+                      type="button"
+                      onClick={() => handleQuickExtendFromSurvey(3)}
+                      className="h-9 px-3 py-1.5 rounded-full text-xs font-bold border bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border-emerald-200/90 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800 transition-all cursor-pointer flex items-center gap-1.5 shadow-2xs active:scale-95 shrink-0"
+                      title="Gia hạn nhanh thêm 3 ngày từ hôm nay cho thành viên chưa làm"
+                    >
+                      <Calendar className="w-3.5 h-3.5" />
+                      <span>Gia hạn +3 ngày</span>
+                    </button>
                   )}
-                </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setBcnReportInitialTab('config')
+                      setViewMode('bcn_report')
+                    }}
+                    className="h-9 px-3 py-1.5 rounded-full text-xs font-bold border bg-sky-50 hover:bg-sky-100 text-[#0284C7] border-sky-200/90 dark:bg-sky-950/50 dark:text-sky-300 dark:border-sky-800 transition-all cursor-pointer flex items-center gap-1.5 shadow-2xs active:scale-95 shrink-0"
+                    title="Điều chỉnh ngày bắt đầu / kết thúc đợt khảo sát"
+                  >
+                    <Calendar className="w-3.5 h-3.5" />
+                    <span>Chỉnh ngày</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleToggleLockSurvey}
+                    className={`h-9 px-3 py-1.5 rounded-full text-xs font-bold border transition-all cursor-pointer flex items-center gap-1.5 shadow-2xs active:scale-95 shrink-0 ${
+                      isSurveyLocked
+                        ? 'bg-purple-50 hover:bg-purple-100 text-purple-700 border-purple-200/90 dark:bg-purple-950/50 dark:text-purple-300 dark:border-purple-800'
+                        : 'bg-amber-50 hover:bg-amber-100 text-amber-700 border-amber-200/90 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800'
+                    }`}
+                    title={isSurveyLocked ? 'Mở lại để tiếp tục nhận phiếu khảo sát' : 'Chốt và khóa sổ điểm khảo sát sự kiện'}
+                  >
+                    {isSurveyLocked ? (
+                      <>
+                        <Unlock className="w-3.5 h-3.5" />
+                        <span>Mở lại</span>
+                      </>
+                    ) : (
+                      <>
+                        <Lock className="w-3.5 h-3.5" />
+                        <span>Khóa sổ</span>
+                      </>
+                    )}
+                  </button>
+                </>
               )}
             </div>
 
