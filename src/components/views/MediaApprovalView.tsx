@@ -22,7 +22,6 @@ import {
   Pencil,
   Plus,
   Search,
-  Sparkles,
   Trash2,
   Video,
   X,
@@ -647,7 +646,9 @@ export function MediaApprovalView() {
                         </p>
                       )}
                       <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                        Phản hồi bởi <strong>{notif.approvedBy}</strong> • {notif.approvedAt}
+                        Phản hồi bởi <strong>{notif.approvedBy}</strong>
+                        <span className="mx-1.5 text-slate-300 dark:text-slate-600">|</span>
+                        {notif.approvedAt}
                       </p>
                     </div>
                   </div>
@@ -725,9 +726,8 @@ export function MediaApprovalView() {
       {showNotifHistory && mediaNotifications.length > 0 && (
         <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-[0_2px_12px_rgba(0,0,0,0.04)] p-4 sm:p-5 space-y-3 animate-fadeIn">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-extrabold uppercase tracking-wider text-[#061651] dark:text-slate-200 flex items-center gap-1.5">
-              <Sparkles className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-              <span>Lịch sử phê duyệt &amp; góp ý chỉnh sửa từ BCN</span>
+            <span className="text-xs font-extrabold uppercase tracking-wider text-[#061651] dark:text-slate-200">
+              Lịch sử phê duyệt &amp; góp ý chỉnh sửa từ BCN
             </span>
             <button
               type="button"
@@ -762,7 +762,9 @@ export function MediaApprovalView() {
                       </p>
                     )}
                     <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                      {notif.approvedBy} • {notif.approvedAt}
+                      {notif.approvedBy}
+                      <span className="mx-1.5 text-slate-300 dark:text-slate-600">|</span>
+                      {notif.approvedAt}
                     </p>
                   </div>
                   {notif.mediaLink && (
@@ -1210,7 +1212,9 @@ export function MediaApprovalView() {
                                 {item.title}
                               </p>
                               <p className="text-[11px] text-slate-500 dark:text-slate-400 font-normal truncate">
-                                Gửi bởi {item.submittedByName} • {item.submittedAt}
+                                Gửi bởi {item.submittedByName}
+                                <span className="mx-1.5 text-slate-300 dark:text-slate-600">|</span>
+                                {item.submittedAt}
                               </p>
                               {item.bcnFeedback && (
                                 <div
@@ -1562,7 +1566,9 @@ export function MediaApprovalView() {
             <div className="px-5 sm:px-6 pt-5 pb-3.5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
               <div className="min-w-0">
                 <h3 className="text-base sm:text-lg font-black text-[#061651] dark:text-white tracking-tight truncate">
-                  Gửi Feedback • Yêu cầu chỉnh sửa
+                  Gửi Feedback
+                  <span className="mx-1.5 font-normal text-slate-300 dark:text-slate-600">|</span>
+                  Yêu cầu chỉnh sửa
                 </h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400 truncate mt-0.5">
                   Ấn phẩm: <strong>{revisionItem.title}</strong>
