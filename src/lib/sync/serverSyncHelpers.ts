@@ -6,6 +6,7 @@ import {
   isUserBanNhanSu,
   isUserBCN,
   isUserCoreTeam,
+  isUserCoreTruyenThong,
 } from '@/lib/auth/permissions'
 import { isAccountDeletedBySet } from '@/lib/auth/accountSync'
 import { parseFlexibleTimestampMs } from '@/lib/supabase/realtimeBus'
@@ -134,6 +135,7 @@ export interface VerifiedSyncActorResult {
   error?: string
   actor: AuthUser | null
   isBCN: boolean
+  isCoreTruyenThong: boolean
   canProposeScore: boolean
   canReviewDispute: boolean
   canManageSchedule: boolean
@@ -169,6 +171,7 @@ export function resolveVerifiedSyncActor(params: {
     authenticated: false,
     actor: null,
     isBCN: false,
+    isCoreTruyenThong: false,
     canProposeScore: false,
     canReviewDispute: false,
     canManageSchedule: false,
@@ -421,6 +424,7 @@ function buildActorCapabilities(
   members: RosterMember[]
 ): VerifiedSyncActorResult {
   const isBCN = isUserBCN(actor)
+  const isCoreTruyenThong = isUserCoreTruyenThong(actor, members)
   const canProposeScore = canUserAddOrProposeScore(actor)
   const canReviewDispute = isBCN || isUserBanNhanSu(actor)
   const canManageSchedule =
@@ -429,6 +433,7 @@ function buildActorCapabilities(
     authenticated: true,
     actor,
     isBCN,
+    isCoreTruyenThong,
     canProposeScore,
     canReviewDispute,
     canManageSchedule,
@@ -462,6 +467,14 @@ const BCN_ONLY_SYNC_ACTIONS = new Set([
   'update_survey_event_status',
   'delete_survey_event',
   'save_survey_custom_questions',
+  'approve_media_plan',
+  'unapprove_media_plan',
+])
+
+const MEDIA_PLAN_SUBMIT_ACTIONS = new Set([
+  'submit_media_plan',
+  'update_media_plan',
+  'delete_media_plan',
 ])
 
 const SCHEDULE_MANAGE_ACTIONS = new Set([
@@ -629,6 +642,64 @@ export function checkSyncActionPermission(params: {
         status: 403,
         error: 'Chỉ thành viên Core Team hoặc Ban Chủ nhiệm mới có quyền gửi khảo sát Core Team!',
       }
+    }
+  }
+
+  // Duyệt kế hoạch / ấn phẩm Truyền thông: CHỈ Core Truyền thông gửi/sửa/xóa, CHỈ BCN duyệt
+  if (MEDIA_PLAN_SUBMIT_ACTIONS.has(act)) {
+    if (!verified.authenticated) {
+      return {
+        allowed: false,
+        status: 401,
+        error: 'Vui lòng đăng nhập để gửi hoặc chỉnh sửa ấn phẩm truyền thông.',
+      }
+    }
+    if (!verified.isCoreTruyenThong) {
+      return {
+        allowed: false,
+        status: 403,
+        error: 'Chỉ thành viên Core Ban Truyền thông mới có quyền gửi, sửa hoặc xóa ấn phẩm cần duyệt!',
+      }
+    }
+    return { allowed: true }
+  }
+
+  if (act === 'mark_media_notification_read') {
+    if (!verified.authenticated) {
+      return {
+        allowed: false,
+        status: 401,
+        error: 'Vui lòng đăng nhập để xác nhận thông báo duyệt ấn phẩm.',
+      }
+    }
+    if (!verified.isCoreTruyenThong && !verified.isBCN) {
+      return {
+        allowed: false,
+        status: 403,
+        error: 'Bạn không có quyền truy cập thông báo duyệt ấn phẩm truyền thông!',
+      }
+    }
+    return { allowed: true }
+  }
+
+  const touchesMediaPlanFields =
+    body.mediaPlan !== undefined ||
+    body.mediaPlans !== undefined ||
+    body.deletedMediaPlanIds !== undefined ||
+    body.mediaNotifications !== undefined
+
+  if (touchesMediaPlanFields) {
+    if (!verified.authenticated) {
+      return {
+        allowed: false,
+        status: 401,
+        error: 'Phiên đăng nhập chưa được xác thực để đồng bộ ấn phẩm truyền thông.',
+      }
+    }
+    return {
+      allowed: false,
+      status: 403,
+      error: 'Thao tác ấn phẩm truyền thông không hợp lệ hoặc không đúng phân quyền!',
     }
   }
 

@@ -32,6 +32,13 @@ import {
 import { sanitizeMemberAvatar } from '@/lib/utils/imageCompress'
 import { applyCloudSurveyData, flushPendingSurveyFeedbacks } from '@/lib/surveyData'
 import { mergeRemainingQueueOps, shouldEnqueueFailedSyncOp } from '@/lib/sync/syncQueueUtils'
+import {
+  mergeMediaNotifications,
+  mergeMediaPlans,
+  type MediaApprovalNotification,
+  type MediaPlanItem,
+  type MediaPlanType,
+} from '@/lib/mediaPlanData'
 
 export interface CustomRuleItem {
   code: string
@@ -291,6 +298,28 @@ interface ClubContextType {
   registerForEvent: (eventId: string, memberCode: string) => { success: boolean; message: string }
   unregisterFromEvent: (eventId: string, memberCode: string) => { success: boolean; message: string }
   deleteEvent: (eventId: string) => { success: boolean; message: string }
+  // Duyệt kế hoạch / ấn phẩm Truyền thông (Core TT gửi, BCN duyệt)
+  mediaPlans: MediaPlanItem[]
+  mediaNotifications: MediaApprovalNotification[]
+  submitMediaPlan: (data: {
+    title: string
+    type: MediaPlanType
+    linkUrl: string
+    deadlineAt: string
+  }) => Promise<{ success: boolean; message: string; item?: MediaPlanItem }>
+  updateMediaPlan: (
+    mediaPlanId: string,
+    updates: {
+      title: string
+      type: MediaPlanType
+      linkUrl: string
+      deadlineAt: string
+    }
+  ) => Promise<{ success: boolean; message: string }>
+  deleteMediaPlan: (mediaPlanId: string) => Promise<{ success: boolean; message: string }>
+  approveMediaPlan: (mediaPlanId: string) => Promise<{ success: boolean; message: string }>
+  unapproveMediaPlan: (mediaPlanId: string) => Promise<{ success: boolean; message: string }>
+  markMediaNotificationsRead: (notificationIds?: string[]) => Promise<boolean>
   refreshCloudSync: () => Promise<void>
   cloudSyncError: string | null
   isCloudSyncing: boolean
@@ -544,12 +573,15 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
   const [customPeriodScores, setCustomPeriodScores] = useState<Record<string, Record<string, number>>>({})
   const [currentActivePeriodId, _setCurrentActivePeriodId] = useState<string>(initialCurrentPeriod?.id || 'month-2026-11')
   const [customRules, setCustomRules] = useState<CustomRuleItem[]>(INITIAL_CUSTOM_RULES)
+  const [mediaPlans, setMediaPlans] = useState<MediaPlanItem[]>([])
+  const [mediaNotifications, setMediaNotifications] = useState<MediaApprovalNotification[]>([])
 
   const isHydratedRef = useRef(false)
   const deletedProposalIdsRef = useRef<Set<string>>(new Set())
   const deletedEventIdsRef = useRef<Set<string>>(new Set())
   const deletedPeriodIdsRef = useRef<Set<string>>(new Set())
   const deletedMemberCodesRef = useRef<Set<string>>(new Set())
+  const deletedMediaPlanIdsRef = useRef<Set<string>>(new Set())
 
   // Các Refs chống stale closure và đảm bảo Single Source of Truth
   const proposalsRef = useRef<ProposalItem[]>(proposals)
@@ -569,6 +601,12 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
 
   const customRulesRef = useRef<CustomRuleItem[]>(customRules)
   customRulesRef.current = customRules
+
+  const mediaPlansRef = useRef<MediaPlanItem[]>(mediaPlans)
+  mediaPlansRef.current = mediaPlans
+
+  const mediaNotificationsRef = useRef<MediaApprovalNotification[]>(mediaNotifications)
+  mediaNotificationsRef.current = mediaNotifications
 
   const customPeriodScoresRef = useRef<Record<string, Record<string, number>>>(customPeriodScores)
   customPeriodScoresRef.current = customPeriodScores
@@ -1268,17 +1306,53 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
         surveyCustomQuestions: data.surveyCustomQuestions,
       })
     }
-    if (data.bcnSurveyNotes && typeof data.bcnSurveyNotes === 'object') {
-      try {
-        const currentNotesRaw = localStorage.getItem('issac_bcn_survey_notes_v1')
-        const currentNotes = currentNotesRaw ? JSON.parse(currentNotesRaw) : {}
-        const mergedNotes = { ...currentNotes, ...data.bcnSurveyNotes }
-        if (JSON.stringify(mergedNotes) !== JSON.stringify(currentNotes)) {
-          localStorage.setItem('issac_bcn_survey_notes_v1', JSON.stringify(mergedNotes))
-          window.dispatchEvent(new Event('storage'))
+      if (data.bcnSurveyNotes && typeof data.bcnSurveyNotes === 'object') {
+        try {
+          const currentNotesRaw = localStorage.getItem('issac_bcn_survey_notes_v1')
+          const currentNotes = currentNotesRaw ? JSON.parse(currentNotesRaw) : {}
+          const mergedNotes = { ...currentNotes, ...data.bcnSurveyNotes }
+          if (JSON.stringify(mergedNotes) !== JSON.stringify(currentNotes)) {
+            localStorage.setItem('issac_bcn_survey_notes_v1', JSON.stringify(mergedNotes))
+            window.dispatchEvent(new Event('storage'))
+          }
+        } catch {}
+      }
+
+      if (Array.isArray(data.deletedMediaPlanIds)) {
+        deletedMediaPlanIdsRef.current = reconcileTombstonesWithCloud({
+          cloudDeletedCodes: data.deletedMediaPlanIds,
+          localDeletedCodes: deletedMediaPlanIdsRef.current,
+          canTrustCloudTruth,
+        })
+      }
+
+      if (Array.isArray(data.mediaPlans)) {
+        const nextMediaPlans = canTrustCloudTruth
+          ? data.mediaPlans.filter(
+              (mp: MediaPlanItem) => mp?.id && !deletedMediaPlanIdsRef.current.has(mp.id)
+            )
+          : mergeMediaPlans(mediaPlansRef.current, data.mediaPlans, deletedMediaPlanIdsRef.current)
+        if (JSON.stringify(nextMediaPlans) !== JSON.stringify(mediaPlansRef.current)) {
+          mediaPlansRef.current = nextMediaPlans
+          setMediaPlans(nextMediaPlans)
         }
-      } catch {}
-    }
+      }
+
+      if (Array.isArray(data.mediaNotifications)) {
+        const activeIds = new Set(
+          (mediaPlansRef.current || []).map((m) => m.id).filter(Boolean)
+        )
+        const nextNotifs = canTrustCloudTruth
+          ? data.mediaNotifications.filter(
+              (n: MediaApprovalNotification) =>
+                n?.id && (!n.mediaPlanId || activeIds.has(n.mediaPlanId))
+            )
+          : mergeMediaNotifications(mediaNotificationsRef.current, data.mediaNotifications, activeIds)
+        if (JSON.stringify(nextNotifs) !== JSON.stringify(mediaNotificationsRef.current)) {
+          mediaNotificationsRef.current = nextNotifs
+          setMediaNotifications(nextNotifs)
+        }
+      }
   }
 
   const lastSyncFlushErrRef = useRef<string | null>(null)
@@ -1396,6 +1470,12 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
       'update_event',
       'delete_event',
       'update_event_attendees',
+      'submit_media_plan',
+      'update_media_plan',
+      'delete_media_plan',
+      'approve_media_plan',
+      'unapprove_media_plan',
+      'mark_media_notification_read',
     ])
     if (protectedActions.has(act)) return true
     return Boolean(
@@ -1737,6 +1817,11 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
     }
     const handleUserSwitched = () => {
       lastPeriodMutationAtRef.current = 0
+      deletedMediaPlanIdsRef.current = new Set()
+      mediaPlansRef.current = []
+      mediaNotificationsRef.current = []
+      setMediaPlans([])
+      setMediaNotifications([])
       void pollSync(true)
     }
     const handleStorageChange = (e: StorageEvent) => {
@@ -4285,6 +4370,141 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
     return fetchCloudSyncRef.current({ force: true })
   }, [])
 
+  // ------------------------------------------------------------
+  // Duyệt kế hoạch / ấn phẩm Truyền thông (DB-First CAS)
+  // ------------------------------------------------------------
+  const submitMediaPlan = async (data: {
+    title: string
+    type: MediaPlanType
+    linkUrl: string
+    deadlineAt: string
+  }): Promise<{ success: boolean; message: string; item?: MediaPlanItem }> => {
+    const newId = `mp-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`
+    const outcome = await syncToCloudVerified({
+      action: 'submit_media_plan',
+      mediaPlan: {
+        id: newId,
+        title: data.title,
+        type: data.type,
+        linkUrl: data.linkUrl,
+        deadlineAt: data.deadlineAt,
+      },
+    })
+    if (!outcome.ok) {
+      return {
+        success: false,
+        message: outcome.errorMsg || 'Chưa thể gửi ấn phẩm lên Cơ sở dữ liệu. Vui lòng thử lại.',
+      }
+    }
+    const createdItem = Array.isArray(outcome.serverData?.mediaPlans)
+      ? (outcome.serverData!.mediaPlans as MediaPlanItem[]).find((m) => m.id === newId)
+      : undefined
+    return {
+      success: true,
+      message: `Đã gửi ấn phẩm "${data.title.trim()}" chờ Ban Chủ nhiệm phê duyệt!`,
+      item: createdItem,
+    }
+  }
+
+  const updateMediaPlan = async (
+    mediaPlanId: string,
+    updates: {
+      title: string
+      type: MediaPlanType
+      linkUrl: string
+      deadlineAt: string
+    }
+  ): Promise<{ success: boolean; message: string }> => {
+    const outcome = await syncToCloudVerified({
+      action: 'update_media_plan',
+      mediaPlanId,
+      mediaPlan: {
+        id: mediaPlanId,
+        ...updates,
+      },
+    })
+    if (!outcome.ok) {
+      return {
+        success: false,
+        message: outcome.errorMsg || 'Không thể cập nhật ấn phẩm lên Cơ sở dữ liệu.',
+      }
+    }
+    return {
+      success: true,
+      message: `Đã lưu cập nhật ấn phẩm "${updates.title.trim()}"!`,
+    }
+  }
+
+  const deleteMediaPlan = async (
+    mediaPlanId: string
+  ): Promise<{ success: boolean; message: string }> => {
+    deletedMediaPlanIdsRef.current.add(mediaPlanId)
+    const outcome = await syncToCloudVerified({
+      action: 'delete_media_plan',
+      mediaPlanId,
+    })
+    if (!outcome.ok) {
+      deletedMediaPlanIdsRef.current.delete(mediaPlanId)
+      return {
+        success: false,
+        message: outcome.errorMsg || 'Không thể xóa ấn phẩm trên Cơ sở dữ liệu.',
+      }
+    }
+    return {
+      success: true,
+      message: 'Đã xóa ấn phẩm khỏi danh sách duyệt!',
+    }
+  }
+
+  const approveMediaPlan = async (
+    mediaPlanId: string
+  ): Promise<{ success: boolean; message: string }> => {
+    const target = mediaPlansRef.current.find((m) => m.id === mediaPlanId)
+    const outcome = await syncToCloudVerified({
+      action: 'approve_media_plan',
+      mediaPlanId,
+      expectedUpdatedAt: target?.updatedAt,
+    })
+    if (!outcome.ok) {
+      return {
+        success: false,
+        message: outcome.errorMsg || 'Không thể phê duyệt ấn phẩm trên Cơ sở dữ liệu.',
+      }
+    }
+    return {
+      success: true,
+      message: `Đã duyệt ấn phẩm "${target?.title || ''}" và gửi thông báo về Core Ban Truyền thông!`,
+    }
+  }
+
+  const unapproveMediaPlan = async (
+    mediaPlanId: string
+  ): Promise<{ success: boolean; message: string }> => {
+    const target = mediaPlansRef.current.find((m) => m.id === mediaPlanId)
+    const outcome = await syncToCloudVerified({
+      action: 'unapprove_media_plan',
+      mediaPlanId,
+    })
+    if (!outcome.ok) {
+      return {
+        success: false,
+        message: outcome.errorMsg || 'Không thể chuyển trạng thái hoàn duyệt trên Cơ sở dữ liệu.',
+      }
+    }
+    return {
+      success: true,
+      message: `Đã chuyển ấn phẩm "${target?.title || ''}" về trạng thái Chờ duyệt.`,
+    }
+  }
+
+  const markMediaNotificationsRead = async (notificationIds?: string[]): Promise<boolean> => {
+    const outcome = await syncToCloudVerified({
+      action: 'mark_media_notification_read',
+      ...(Array.isArray(notificationIds) && notificationIds.length > 0 ? { notificationIds } : {}),
+    })
+    return outcome.ok
+  }
+
   return (
     <ClubContext.Provider
       value={{
@@ -4329,6 +4549,14 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
         registerForEvent,
         unregisterFromEvent,
         deleteEvent,
+        mediaPlans,
+        mediaNotifications,
+        submitMediaPlan,
+        updateMediaPlan,
+        deleteMediaPlan,
+        approveMediaPlan,
+        unapproveMediaPlan,
+        markMediaNotificationsRead,
         refreshCloudSync,
         cloudSyncError,
         isCloudSyncing,

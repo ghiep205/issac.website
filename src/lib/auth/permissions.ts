@@ -77,6 +77,65 @@ export function canUserApproveFinanceCampaign(user: AuthUser | null | undefined)
   return isUserBCN(user)
 }
 
+export function isUserBanTruyenThong(user: AuthUser | null | undefined): boolean {
+  if (!user) return false
+  return (
+    user.departmentCode === 'B01' ||
+    Boolean(user.roleTitle && user.roleTitle.toLowerCase().includes('truyền thông')) ||
+    Boolean(user.departmentName && user.departmentName.toLowerCase().includes('truyền thông'))
+  )
+}
+
+/**
+ * Core Ban Truyền thông:
+ * - Cán bộ Ban Truyền thông (role === 'dept_head', Trưởng/Phó/Cán bộ ban Truyền thông)
+ * - Hoặc thành viên Ban Truyền thông (B01) được phân định nòng cốt chính thức (is_core === true trong danh sách CLB)
+ * Thành viên thường của Ban Truyền thông (is_core === false) KHÔNG thuộc Core Ban Truyền thông.
+ * Ban Chủ nhiệm được phân tách riêng qua `isUserBCN` để giữ cơ chế Maker-Checker công bằng.
+ */
+export function isUserCoreTruyenThong(
+  user: AuthUser | null | undefined,
+  membersList?: RosterMember[]
+): boolean {
+  if (!user || isUserBCN(user) || !isUserBanTruyenThong(user)) return false
+  if (user.role === 'dept_head') {
+    return true
+  }
+  return isUserCoreTeam(user, membersList)
+}
+
+/**
+ * Quyền truy cập trang Duyệt kế hoạch / ấn phẩm Truyền thông:
+ * DUY NHẤT Ban Chủ nhiệm (duyệt) và Core Truyền thông (gửi bài duyệt).
+ * Mọi ban khác (Ban Nhân sự, Ban Tư vấn) và thành viên thường tuyệt đối không được vào hoặc thao tác.
+ */
+export function canUserViewMediaPlans(
+  user: AuthUser | null | undefined,
+  membersList?: RosterMember[]
+): boolean {
+  if (!user) return false
+  return isUserBCN(user) || isUserCoreTruyenThong(user, membersList)
+}
+
+/**
+ * Quyền gửi, sửa, xóa ấn phẩm cần duyệt:
+ * DUY NHẤT Core Truyền thông.
+ */
+export function canUserSubmitMediaPlan(
+  user: AuthUser | null | undefined,
+  membersList?: RosterMember[]
+): boolean {
+  return isUserCoreTruyenThong(user, membersList)
+}
+
+/**
+ * Quyền phê duyệt / hoàn duyệt ấn phẩm truyền thông:
+ * DUY NHẤT Ban Chủ nhiệm (BCN).
+ */
+export function canUserApproveMediaPlan(user: AuthUser | null | undefined): boolean {
+  return isUserBCN(user)
+}
+
 /**
  * Kiểm tra xem người dùng có thuộc Core Team (hoặc BCN) hay không.
  * Thành viên thường của các ban (kể cả Ban Nhân sự, Ban Truyền thông, Ban Tư vấn) KHÔNG thuộc Core Team.

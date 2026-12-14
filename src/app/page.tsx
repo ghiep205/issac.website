@@ -16,15 +16,19 @@ import { AccountsView } from '@/components/views/AccountsView'
 import FinanceView from '@/components/views/FinanceView'
 import { SurveyView } from '@/components/views/SurveyView'
 import { ScheduleView } from '@/components/views/ScheduleView'
+import { MediaApprovalView } from '@/components/views/MediaApprovalView'
 import { useClub } from '@/lib/context/ClubContext'
 import { useAuth } from '@/lib/auth/AuthContext'
 import {
   canUserManageAccounts,
   canUserViewFinance,
+  canUserViewMediaPlans,
   isUserCoreTeam,
+  isUserCoreTruyenThong,
 } from '@/lib/auth/permissions'
+import { getUnreadMediaNotificationsForUser, type MediaApprovalNotification } from '@/lib/mediaPlanData'
 import type { RosterMember } from '@/lib/clubData'
-import { AlertCircle, RefreshCw } from 'lucide-react'
+import { AlertCircle, CheckCircle2, RefreshCw, X } from 'lucide-react'
 
 export default function AppHome() {
   const router = useRouter()
@@ -34,6 +38,9 @@ export default function AppHome() {
     disputes,
     activeEvent,
     members,
+    mediaPlans,
+    mediaNotifications,
+    markMediaNotificationsRead,
     cloudSyncError,
     isCloudSyncing,
     refreshCloudSync,
@@ -42,12 +49,36 @@ export default function AppHome() {
   const isAccountManager = isBCN || canUserManageAccounts(currentUser)
   const isCoreUser = isUserCoreTeam(currentUser, members)
   const canAccessFinance = canUserViewFinance(currentUser, members)
+  const canAccessMediaPlans = canUserViewMediaPlans(currentUser, members)
+  const isCoreTT = isUserCoreTruyenThong(currentUser, members)
+  const unreadMediaNotifications = isCoreTT
+    ? getUnreadMediaNotificationsForUser(mediaNotifications, currentUser)
+    : []
+  const pendingMediaCount = isBCN
+    ? mediaPlans.filter((m) => m.status === 'pending').length
+    : 0
 
   const [activeTab, setActiveTab] = useState<ActiveNavTab>('dashboard')
   const [selectedMember, setSelectedMember] = useState<RosterMember | null>(null)
   const [globalSearch, setGlobalSearch] = useState<string>('')
   // Mặc định đóng trên màn hình điện thoại (< 1024px) để không che khuất nội dung
   const [isSidebarOpen, setIsSidebarOpen] = useState<boolean>(false)
+  const [floatingMediaToast, setFloatingMediaToast] = useState<MediaApprovalNotification | null>(null)
+  const shownMediaToastIdsRef = React.useRef<Set<string>>(new Set())
+
+  useEffect(() => {
+    if (!isCoreTT || unreadMediaNotifications.length === 0 || activeTab === 'media-plans') {
+      if (activeTab === 'media-plans' && floatingMediaToast) {
+        setFloatingMediaToast(null)
+      }
+      return
+    }
+    const latestUnread = unreadMediaNotifications[0]
+    if (latestUnread && !shownMediaToastIdsRef.current.has(latestUnread.id)) {
+      shownMediaToastIdsRef.current.add(latestUnread.id)
+      setFloatingMediaToast(latestUnread)
+    }
+  }, [isCoreTT, unreadMediaNotifications, activeTab, floatingMediaToast])
 
   // Auth Guard: Người chưa đăng nhập lập tức bị chuyển hướng về /login
   useEffect(() => {
@@ -83,6 +114,13 @@ export default function AppHome() {
     }
   }, [activeTab, canAccessFinance])
 
+  // Quyền hạn: Chỉ Ban Chủ nhiệm và Core Ban Truyền thông mới được truy cập trang Duyệt kế hoạch TT
+  useEffect(() => {
+    if (activeTab === 'media-plans' && !canAccessMediaPlans) {
+      setActiveTab('dashboard')
+    }
+  }, [activeTab, canAccessMediaPlans])
+
   // Đọc tab từ URL param hoặc khởi tạo
   useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -94,6 +132,7 @@ export default function AppHome() {
           'dashboard',
           'members',
           'core-survey',
+          'media-plans',
           'schedule',
           'checkin',
           'history',
@@ -110,12 +149,14 @@ export default function AppHome() {
           setActiveTab('dashboard')
         } else if (tabParam === 'finance' && !canAccessFinance) {
           setActiveTab('dashboard')
+        } else if (tabParam === 'media-plans' && !canAccessMediaPlans) {
+          setActiveTab('dashboard')
         } else {
           setActiveTab(tabParam)
         }
       }
     }
-  }, [isAccountManager, isCoreUser, canAccessFinance])
+  }, [isAccountManager, isCoreUser, canAccessFinance, canAccessMediaPlans])
 
 
   if (!isAuthChecked) {
@@ -183,8 +224,14 @@ export default function AppHome() {
         searchTerm={globalSearch}
         onSearchChange={setGlobalSearch}
         pendingCount={pendingCount}
+        mediaNotifications={isCoreTT ? unreadMediaNotifications : undefined}
+        pendingMediaCount={pendingMediaCount}
         onOpenSidebar={() => setIsSidebarOpen((prev) => !prev)}
         onHomeClick={() => handleSelectTab('dashboard')}
+        onOpenMediaPlans={canAccessMediaPlans ? () => handleSelectTab('media-plans') : undefined}
+        onMarkMediaNotificationsRead={
+          canAccessMediaPlans ? (ids) => { void markMediaNotificationsRead(ids) } : undefined
+        }
         onNotificationClick={() => {
           if (isBCN || isHR) {
             handleSelectTab('history')
@@ -244,6 +291,8 @@ export default function AppHome() {
                 onNavigateToLeaderboard={() => setActiveTab('stats')}
               />
             )
+          ) : activeTab === 'media-plans' && canAccessMediaPlans ? (
+            <MediaApprovalView />
           ) : activeTab === 'schedule' ? (
             <ScheduleView />
           ) : activeTab === 'checkin' ? (
@@ -262,6 +311,61 @@ export default function AppHome() {
             <SettingsView />
           )}
         </main>
+
+        {/* Thông báo nổi real-time khi BCN vừa phê duyệt ấn phẩm cho Core Truyền thông */}
+        {floatingMediaToast && isCoreTT && activeTab !== 'media-plans' && (
+          <div className="fixed bottom-4 right-4 left-4 sm:left-auto sm:w-[390px] z-50 rounded-2xl bg-white dark:bg-slate-900 border border-emerald-300 dark:border-emerald-700 shadow-2xl p-4 animate-fadeIn">
+            <div className="flex items-start gap-3">
+              <div className="w-9 h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0">
+                <CheckCircle2 className="w-5 h-5" />
+              </div>
+              <div className="min-w-0 flex-1 space-y-1">
+                <div className="flex items-start justify-between gap-2">
+                  <p className="text-xs font-black text-emerald-700 dark:text-emerald-300 uppercase tracking-wide">
+                    BCN đã phê duyệt ấn phẩm!
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setFloatingMediaToast(null)}
+                    className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+                    aria-label="Đóng thông báo"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+                <p className="text-xs sm:text-sm font-bold text-[#061651] dark:text-white leading-snug">
+                  &ldquo;{floatingMediaToast.mediaTitle}&rdquo;
+                </p>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  {floatingMediaToast.mediaType} • Duyệt bởi {floatingMediaToast.approvedBy} ({floatingMediaToast.approvedAt})
+                </p>
+                <div className="flex items-center gap-2 pt-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFloatingMediaToast(null)
+                      handleSelectTab('media-plans')
+                    }}
+                    className="px-3 py-1.5 rounded-lg bg-[#0284C7] hover:bg-[#0369A1] text-white text-xs font-bold transition cursor-pointer"
+                  >
+                    Xem trang Duyệt TT
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const id = floatingMediaToast.id
+                      setFloatingMediaToast(null)
+                      void markMediaNotificationsRead([id])
+                    }}
+                    className="px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 text-xs font-bold border border-emerald-200 dark:border-emerald-800 transition cursor-pointer"
+                  >
+                    Đã xem
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   )

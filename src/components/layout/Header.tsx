@@ -17,13 +17,22 @@ import {
   LogOut,
   X,
   LayoutGrid,
+  CheckCircle2,
+  Check,
+  Megaphone,
+  ExternalLink as ExternalIcon,
 } from 'lucide-react'
+import type { MediaApprovalNotification } from '@/lib/mediaPlanData'
 
 interface HeaderProps {
   searchTerm: string
   onSearchChange: (val: string) => void
   pendingCount?: number
+  mediaNotifications?: MediaApprovalNotification[]
+  pendingMediaCount?: number
   onNotificationClick?: () => void
+  onOpenMediaPlans?: () => void
+  onMarkMediaNotificationsRead?: (ids?: string[]) => void
   onHomeClick?: () => void
   onOpenSidebar?: () => void
 }
@@ -32,30 +41,41 @@ export function Header({
   searchTerm,
   onSearchChange,
   pendingCount = 0,
+  mediaNotifications,
+  pendingMediaCount = 0,
   onNotificationClick,
+  onOpenMediaPlans,
+  onMarkMediaNotificationsRead,
   onHomeClick,
   onOpenSidebar,
 }: HeaderProps) {
-  const { currentUser, logout } = useAuth()
+  const { currentUser, isBCN, isHR, logout } = useAuth()
   const { language, setLanguage, t } = useLanguage()
   const [roleDropdownOpen, setRoleDropdownOpen] = useState(false)
+  const [notifDropdownOpen, setNotifDropdownOpen] = useState(false)
   const [isMobileSearchOpen, setIsMobileSearchOpen] = useState(false)
   const roleDropdownRef = useRef<HTMLDivElement>(null)
+  const notifDropdownRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
       if (roleDropdownRef.current && !roleDropdownRef.current.contains(event.target as Node)) {
         setRoleDropdownOpen(false)
       }
+      if (notifDropdownRef.current && !notifDropdownRef.current.contains(event.target as Node)) {
+        setNotifDropdownOpen(false)
+      }
     }
-    if (roleDropdownOpen) {
+    if (roleDropdownOpen || notifDropdownOpen) {
       document.addEventListener('mousedown', handleClickOutside)
       return () => document.removeEventListener('mousedown', handleClickOutside)
     }
-  }, [roleDropdownOpen])
+  }, [roleDropdownOpen, notifDropdownOpen])
 
-  // Notification count: chỉ hiển thị huy hiệu khi có đề xuất/thông báo chờ xử lý thực tế
-  const badgeDisplay = pendingCount > 0 ? pendingCount : 0
+  const unreadMediaList = Array.isArray(mediaNotifications) ? mediaNotifications : []
+  const totalNotifCount = pendingCount + unreadMediaList.length + pendingMediaCount
+  const badgeDisplay = totalNotifCount > 0 ? totalNotifCount : 0
+  const hasMediaNotifUI = Boolean(onOpenMediaPlans && (unreadMediaList.length > 0 || pendingMediaCount > 0 || (!isBCN && !isHR)))
 
   // Tên rút gọn cho màn hình điện thoại (VD: "GIANG LÊ HIỆP" -> "HIỆP")
   const shortName = currentUser?.name
@@ -244,22 +264,149 @@ export function Header({
             </button>
 
             {/* News & Notification */}
-            <button
-              type="button"
-              onClick={onNotificationClick}
-              className="flex items-center gap-1.5 text-xs sm:text-sm font-medium text-slate-700 dark:text-slate-200 hover:text-blue-600 dark:hover:text-blue-400 transition cursor-pointer w-9 h-9 sm:w-auto sm:h-auto justify-center sm:py-1 sm:px-1 rounded-full sm:rounded-md group relative"
-              title="Xem thông báo tin tức & xét duyệt thi đua"
-            >
-              <div className="relative flex items-center justify-center">
-                <Bell className="w-4 h-4 text-slate-600 dark:text-slate-300 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition shrink-0" />
-                {badgeDisplay > 0 && (
-                  <span className="absolute -top-2 -right-2 bg-[#E53E3E] text-white text-[9px] font-bold px-1 py-0.2 rounded-full shadow-xs leading-tight tracking-tight border border-white dark:border-slate-800 animate-pulse">
-                    {badgeDisplay > 99 ? '99+' : badgeDisplay}
-                  </span>
-                )}
-              </div>
-              <span className="hidden sm:inline ml-1.5">{t('header.news')}</span>
-            </button>
+            <div ref={notifDropdownRef} className="relative">
+              <button
+                type="button"
+                onClick={() => {
+                  if (hasMediaNotifUI) {
+                    setRoleDropdownOpen(false)
+                    setNotifDropdownOpen((prev) => !prev)
+                  } else {
+                    onNotificationClick?.()
+                  }
+                }}
+                className="flex items-center gap-1.5 text-xs sm:text-sm font-medium text-slate-700 dark:text-slate-200 hover:text-blue-600 dark:hover:text-blue-400 transition cursor-pointer w-9 h-9 sm:w-auto sm:h-auto justify-center sm:py-1 sm:px-1 rounded-full sm:rounded-md group relative"
+                title="Xem thông báo tin tức & xét duyệt"
+              >
+                <div className="relative flex items-center justify-center">
+                  <Bell className="w-4 h-4 text-slate-600 dark:text-slate-300 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition shrink-0" />
+                  {badgeDisplay > 0 && (
+                    <span className="absolute -top-2 -right-2 bg-[#E53E3E] text-white text-[9px] font-bold px-1 py-0.2 rounded-full shadow-xs leading-tight tracking-tight border border-white dark:border-slate-800 animate-pulse">
+                      {badgeDisplay > 99 ? '99+' : badgeDisplay}
+                    </span>
+                  )}
+                </div>
+                <span className="hidden sm:inline ml-1.5">{t('header.news')}</span>
+              </button>
+
+              {notifDropdownOpen && hasMediaNotifUI && (
+                <div className="absolute right-0 mt-2 w-[calc(100vw-24px)] max-w-[360px] sm:w-96 rounded-2xl bg-white dark:bg-slate-800 border border-slate-200/90 dark:border-slate-700 shadow-xl p-3 space-y-2.5 z-50 animate-fadeIn text-xs">
+                  <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-100 dark:border-slate-700">
+                    <span className="font-black text-[#061651] dark:text-white flex items-center gap-1.5">
+                      <Bell className="w-3.5 h-3.5 text-[#0284C7]" />
+                      <span>Thông báo &amp; Duyệt ấn phẩm TT</span>
+                    </span>
+                    {unreadMediaList.length > 0 && onMarkMediaNotificationsRead && (
+                      <button
+                        type="button"
+                        onClick={() => onMarkMediaNotificationsRead()}
+                        className="text-[11px] font-bold text-[#0284C7] dark:text-sky-400 hover:underline cursor-pointer"
+                      >
+                        Đã đọc tất cả
+                      </button>
+                    )}
+                  </div>
+
+                  {isBCN && pendingCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setNotifDropdownOpen(false)
+                        onNotificationClick?.()
+                      }}
+                      className="w-full flex items-center justify-between px-3 py-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 hover:bg-amber-100/80 border border-amber-200/70 dark:border-amber-800 text-amber-900 dark:text-amber-200 font-bold transition cursor-pointer text-left"
+                    >
+                      <span>Đề xuất điểm / khiếu nại chờ duyệt</span>
+                      <span className="px-2 py-0.5 rounded-full bg-amber-600 text-white text-[11px] font-black">
+                        {pendingCount}
+                      </span>
+                    </button>
+                  )}
+
+                  {isBCN && pendingMediaCount > 0 && onOpenMediaPlans && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setNotifDropdownOpen(false)
+                        onOpenMediaPlans()
+                      }}
+                      className="w-full flex items-center justify-between px-3 py-2.5 rounded-xl bg-sky-50 dark:bg-sky-950/40 hover:bg-sky-100/80 border border-sky-200/70 dark:border-sky-800 text-[#061651] dark:text-sky-200 font-bold transition cursor-pointer text-left"
+                    >
+                      <span className="flex items-center gap-2">
+                        <Megaphone className="w-3.5 h-3.5 text-[#0284C7]" />
+                        <span>Ấn phẩm Truyền thông chờ BCN duyệt</span>
+                      </span>
+                      <span className="px-2 py-0.5 rounded-full bg-[#0284C7] text-white text-[11px] font-black">
+                        {pendingMediaCount}
+                      </span>
+                    </button>
+                  )}
+
+                  {unreadMediaList.length > 0 ? (
+                    <div className="space-y-1.5 max-h-60 overflow-y-auto pr-0.5">
+                      {unreadMediaList.map((notif) => (
+                        <div
+                          key={notif.id}
+                          className="p-2.5 rounded-xl bg-emerald-50/75 dark:bg-emerald-950/35 border border-emerald-200/80 dark:border-emerald-800/70 space-y-1.5"
+                        >
+                          <div className="flex items-start gap-2">
+                            <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+                            <div className="min-w-0 flex-1">
+                              <p className="font-bold text-[#061651] dark:text-white leading-snug">
+                                Ấn phẩm &ldquo;{notif.mediaTitle}&rdquo; đã được duyệt!
+                              </p>
+                              <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                                {notif.mediaType} • {notif.approvedBy} • {notif.approvedAt}
+                              </p>
+                            </div>
+                          </div>
+                          <div className="flex items-center justify-end gap-2">
+                            {notif.mediaLink && (
+                              <a
+                                href={notif.mediaLink}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white dark:bg-slate-800 text-[#0284C7] dark:text-sky-400 font-bold border border-sky-200/70 dark:border-sky-800"
+                              >
+                                <ExternalIcon className="w-3 h-3" />
+                                <span>Link</span>
+                              </a>
+                            )}
+                            {onMarkMediaNotificationsRead && (
+                              <button
+                                type="button"
+                                onClick={() => onMarkMediaNotificationsRead([notif.id])}
+                                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer"
+                              >
+                                <Check className="w-3 h-3" />
+                                <span>Đã xem</span>
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  ) : !isBCN || (pendingCount === 0 && pendingMediaCount === 0) ? (
+                    <div className="py-4 text-center text-slate-400 dark:text-slate-500">
+                      Không có thông báo mới chưa đọc.
+                    </div>
+                  ) : null}
+
+                  {onOpenMediaPlans && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setNotifDropdownOpen(false)
+                        onOpenMediaPlans()
+                      }}
+                      className="w-full py-2 rounded-xl bg-slate-100 hover:bg-slate-200/80 dark:bg-slate-900 dark:hover:bg-slate-700 text-[#061651] dark:text-white font-bold transition cursor-pointer"
+                    >
+                      Mở trang Duyệt kế hoạch TT
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
 
             {/* User Account Profile Pill */}
             <div ref={roleDropdownRef} className="relative">

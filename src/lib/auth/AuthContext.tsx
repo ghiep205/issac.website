@@ -14,8 +14,12 @@ import {
 import {
   isUserBCN,
   isUserCoreBanNhanSu,
+  isUserCoreTruyenThong,
   canUserApproveFinanceCampaign,
   canUserCreateFinanceCampaign,
+  canUserViewMediaPlans,
+  canUserSubmitMediaPlan,
+  canUserApproveMediaPlan,
   canUserManageAccounts,
   canUserScoreMember,
   canUserViewFinance,
@@ -87,11 +91,15 @@ export interface AuthContextType {
   isMember: boolean
   isCoreTeam: boolean
   isCoreBanNhanSu: boolean
+  isCoreTruyenThong: boolean
   canManageAccounts: boolean
   canAddOrProposeScore: boolean
   canViewFinance: boolean
   canCreateFinanceCampaign: boolean
   canApproveFinanceCampaign: boolean
+  canViewMediaPlans: boolean
+  canSubmitMediaPlan: boolean
+  canApproveMediaPlan: boolean
   canScoreMember: (targetMember: { department_code?: string; department_slug?: string; full_name?: string } | null) => { allowed: boolean; reason?: string }
   getAllowedMembers: (members: RosterMember[]) => RosterMember[]
 }
@@ -1662,11 +1670,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     false
   const isCoreTeam = isUserCoreTeam(currentUser, cloudMembers)
   const isCoreBanNhanSu = isUserCoreBanNhanSu(currentUser, cloudMembers)
+  const isCoreTruyenThong = isUserCoreTruyenThong(currentUser, cloudMembers)
   const canManageAccounts = canUserManageAccounts(currentUser)
   const canAddOrProposeScore = Boolean(canUserAddOrProposeScore(currentUser))
   const canViewFinance = canUserViewFinance(currentUser, cloudMembers)
   const canCreateFinanceCampaign = canUserCreateFinanceCampaign(currentUser, cloudMembers)
   const canApproveFinanceCampaign = canUserApproveFinanceCampaign(currentUser)
+  const canViewMediaPlans = canUserViewMediaPlans(currentUser, cloudMembers)
+  const canSubmitMediaPlan = canUserSubmitMediaPlan(currentUser, cloudMembers)
+  const canApproveMediaPlan = canUserApproveMediaPlan(currentUser)
 
   const canScoreMember = useCallback(
     (targetMember: { department_code?: string; department_slug?: string; full_name?: string } | null) => {
@@ -1708,11 +1720,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         isMember,
         isCoreTeam,
         isCoreBanNhanSu,
+        isCoreTruyenThong,
         canManageAccounts,
         canAddOrProposeScore,
         canViewFinance,
         canCreateFinanceCampaign,
         canApproveFinanceCampaign,
+        canViewMediaPlans,
+        canSubmitMediaPlan,
+        canApproveMediaPlan,
         canScoreMember,
         getAllowedMembers,
       }}

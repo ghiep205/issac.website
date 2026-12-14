@@ -29,6 +29,14 @@ import {
   type CasConflictInfo,
   type SettingRowVersion,
 } from '@/lib/sync/serverSyncHelpers'
+import {
+  getMediaNotificationReaderIds,
+  normalizeMediaLinkUrl,
+  normalizeMediaPlanType,
+  toVietnamDateTimeLocalValue,
+  type MediaApprovalNotification,
+  type MediaPlanItem,
+} from '@/lib/mediaPlanData'
 
 const NO_STORE_HEADERS = {
   'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0',
@@ -60,6 +68,9 @@ let cachedSurveyFeedbacks: any[] | null = null
 let cachedDeletedSurveyEventIds: string[] | null = null
 let cachedSurveyCustomQuestions: Record<string, any> | null = null
 let cachedBcnSurveyNotes: Record<string, string> | null = null
+let cachedMediaPlans: MediaPlanItem[] | null = null
+let cachedDeletedMediaPlanIds: string[] | null = null
+let cachedMediaNotifications: MediaApprovalNotification[] | null = null
 
 function getTimestampMs(val: unknown): number {
   return parseFlexibleTimestampMs(val)
@@ -259,6 +270,9 @@ const SYNC_SETTING_KEYS = [
   'issac_deleted_survey_event_ids',
   'issac_survey_custom_questions_cloud',
   'issac_bcn_survey_notes_cloud',
+  'issac_media_plans_cloud',
+  'issac_deleted_media_plan_ids',
+  'issac_media_notifications_cloud',
 ]
 
 function computeCloudVersionFromRows(
@@ -360,6 +374,9 @@ export async function GET(request: Request) {
       const deletedSurveyEventIdsRow = data.find((r) => r.key === 'issac_deleted_survey_event_ids')
       const surveyCustomQuestionsRow = data.find((r) => r.key === 'issac_survey_custom_questions_cloud')
       const bcnSurveyNotesRow = data.find((r) => r.key === 'issac_bcn_survey_notes_cloud')
+      const mediaPlansRow = data.find((r) => r.key === 'issac_media_plans_cloud')
+      const deletedMediaPlanIdsRow = data.find((r) => r.key === 'issac_deleted_media_plan_ids')
+      const mediaNotificationsRow = data.find((r) => r.key === 'issac_media_notifications_cloud')
 
       let eventsFromDb = null
       let proposalsFromDb = null
@@ -384,6 +401,9 @@ export async function GET(request: Request) {
       let deletedSurveyEventIdsFromDb = null
       let surveyCustomQuestionsFromDb = null
       let bcnSurveyNotesFromDb = null
+      let mediaPlansFromDb: MediaPlanItem[] | null = null
+      let deletedMediaPlanIdsFromDb: string[] | null = null
+      let mediaNotificationsFromDb: MediaApprovalNotification[] | null = null
 
       if (eventsRow?.value) {
         try {
@@ -586,6 +606,53 @@ export async function GET(request: Request) {
         }
       }
 
+      if (mediaPlansRow?.value) {
+        try {
+          const parsedMp = JSON.parse(mediaPlansRow.value)
+          if (Array.isArray(parsedMp)) {
+            mediaPlansFromDb = parsedMp
+            cachedMediaPlans = parsedMp
+          }
+        } catch (e) {
+          console.error('Error parsing media plans JSON:', e)
+        }
+      }
+
+      if (deletedMediaPlanIdsRow?.value) {
+        try {
+          const parsedDelMp = JSON.parse(deletedMediaPlanIdsRow.value)
+          if (Array.isArray(parsedDelMp)) {
+            deletedMediaPlanIdsFromDb = parsedDelMp
+            cachedDeletedMediaPlanIds = parsedDelMp
+          }
+        } catch (e) {
+          console.error('Error parsing deleted media plan IDs JSON:', e)
+        }
+      }
+
+      if (mediaNotificationsRow?.value) {
+        try {
+          const parsedNotif = JSON.parse(mediaNotificationsRow.value)
+          if (Array.isArray(parsedNotif)) {
+            mediaNotificationsFromDb = parsedNotif
+            cachedMediaNotifications = parsedNotif
+          }
+        } catch (e) {
+          console.error('Error parsing media notifications JSON:', e)
+        }
+      }
+
+      const activeDeletedMediaPlanIds = new Set(deletedMediaPlanIdsFromDb || cachedDeletedMediaPlanIds || [])
+      const rawMediaPlans = mediaPlansFromDb !== null ? mediaPlansFromDb : (cachedMediaPlans || [])
+      const finalMediaPlans = Array.isArray(rawMediaPlans)
+        ? rawMediaPlans.filter((mp: any) => mp?.id && !activeDeletedMediaPlanIds.has(mp.id))
+        : []
+      const activeMediaPlanIdSet = new Set(finalMediaPlans.map((mp: any) => mp.id))
+      const rawMediaNotifs = mediaNotificationsFromDb !== null ? mediaNotificationsFromDb : (cachedMediaNotifications || [])
+      const finalMediaNotifications = Array.isArray(rawMediaNotifs)
+        ? rawMediaNotifs.filter((n: any) => n?.id && (!n.mediaPlanId || activeMediaPlanIdSet.has(n.mediaPlanId)))
+        : []
+
       const activeDeletedSurveyEventIds = new Set(deletedSurveyEventIdsFromDb || cachedDeletedSurveyEventIds || [])
       let finalSurveyEvents = surveyEventsFromDb || cachedSurveyEvents
       if (Array.isArray(finalSurveyEvents)) {
@@ -694,6 +761,9 @@ export async function GET(request: Request) {
         deletedMemberCodes: Array.from(activeDeletedMemberCodes),
       })
       const viewerIsBCN = Boolean(viewerAuth.authenticated && viewerAuth.isBCN)
+      const viewerCanViewMedia = Boolean(
+        viewerAuth.authenticated && (viewerAuth.isBCN || viewerAuth.isCoreTruyenThong)
+      )
       return NextResponse.json(
         {
           success: true,
@@ -721,6 +791,9 @@ export async function GET(request: Request) {
           deletedSurveyEventIds: Array.from(activeDeletedSurveyEventIds),
           surveyCustomQuestions: surveyCustomQuestionsFromDb || cachedSurveyCustomQuestions || {},
           bcnSurveyNotes: bcnSurveyNotesFromDb || cachedBcnSurveyNotes || {},
+          mediaPlans: viewerCanViewMedia ? finalMediaPlans : [],
+          deletedMediaPlanIds: viewerCanViewMedia ? Array.from(activeDeletedMediaPlanIds) : [],
+          mediaNotifications: viewerCanViewMedia ? finalMediaNotifications : [],
           serverTimestamp: Date.now(),
           source: 'supabase_cloud',
         },
@@ -795,6 +868,13 @@ export async function GET(request: Request) {
       deletedMemberCodes: Array.from(fallbackDelMemberSet),
     })
     const fallbackViewerIsBCN = Boolean(fallbackViewerAuth.authenticated && fallbackViewerAuth.isBCN)
+    const fallbackCanViewMedia = Boolean(
+      fallbackViewerAuth.authenticated && (fallbackViewerAuth.isBCN || fallbackViewerAuth.isCoreTruyenThong)
+    )
+    const fbDelMediaSet = new Set(cachedDeletedMediaPlanIds || [])
+    const fbMediaPlans = Array.isArray(cachedMediaPlans)
+      ? cachedMediaPlans.filter((mp: any) => mp?.id && !fbDelMediaSet.has(mp.id))
+      : []
 
     return NextResponse.json(
       {
@@ -822,6 +902,9 @@ export async function GET(request: Request) {
         deletedSurveyEventIds: Array.from(fallbackDeletedSurveyEventIds),
         surveyCustomQuestions: cachedSurveyCustomQuestions || {},
         bcnSurveyNotes: cachedBcnSurveyNotes || {},
+        mediaPlans: fallbackCanViewMedia ? fbMediaPlans : [],
+        deletedMediaPlanIds: fallbackCanViewMedia ? Array.from(fbDelMediaSet) : [],
+        mediaNotifications: fallbackCanViewMedia ? (cachedMediaNotifications || []) : [],
         source: 'cache_memory',
       },
       { headers: NO_STORE_HEADERS }
@@ -866,6 +949,9 @@ export async function GET(request: Request) {
       deletedMemberCodes: Array.from(errorDelMemberSet),
     })
     const errViewerIsBCN = Boolean(errViewerAuth.authenticated && errViewerAuth.isBCN)
+    const errCanViewMedia = Boolean(
+      errViewerAuth.authenticated && (errViewerAuth.isBCN || errViewerAuth.isCoreTruyenThong)
+    )
 
     return NextResponse.json(
       {
@@ -890,6 +976,9 @@ export async function GET(request: Request) {
         deletedSurveyEventIds: cachedDeletedSurveyEventIds || [],
         surveyCustomQuestions: cachedSurveyCustomQuestions || {},
         bcnSurveyNotes: cachedBcnSurveyNotes || {},
+        mediaPlans: errCanViewMedia ? (cachedMediaPlans || []) : [],
+        deletedMediaPlanIds: errCanViewMedia ? (cachedDeletedMediaPlanIds || []) : [],
+        mediaNotifications: errCanViewMedia ? (cachedMediaNotifications || []) : [],
         error: msg,
         source: 'fallback',
       },
@@ -956,6 +1045,9 @@ export async function POST(request: Request) {
       previousEventName,
       surveyCustomQuestions,
       bcnSurveyNotes,
+      mediaPlan,
+      mediaPlanId,
+      notificationIds,
     } = body
     const supabase = createAdminClient()
 
@@ -1021,6 +1113,20 @@ export async function POST(request: Request) {
       neededKeysSet.add('issac_survey_custom_questions_cloud')
     }
     if (bcnSurveyNotes !== undefined) neededKeysSet.add('issac_bcn_survey_notes_cloud')
+    if (
+      [
+        'submit_media_plan',
+        'update_media_plan',
+        'delete_media_plan',
+        'approve_media_plan',
+        'unapprove_media_plan',
+        'mark_media_notification_read',
+      ].includes(String(action || ''))
+    ) {
+      neededKeysSet.add('issac_media_plans_cloud')
+      neededKeysSet.add('issac_deleted_media_plan_ids')
+      neededKeysSet.add('issac_media_notifications_cloud')
+    }
 
     const batchVersions: Record<string, SettingRowVersion> =
       (await loadSettingsBatchWithVersions(supabase, Array.from(neededKeysSet), RAW_TEXT_SETTING_KEYS)) || {}
@@ -1050,6 +1156,9 @@ export async function POST(request: Request) {
     if (syncFromBatch('issac_deleted_survey_event_ids') !== undefined) cachedDeletedSurveyEventIds = syncFromBatch('issac_deleted_survey_event_ids') ?? null
     if (syncFromBatch('issac_survey_custom_questions_cloud') !== undefined) cachedSurveyCustomQuestions = syncFromBatch('issac_survey_custom_questions_cloud') ?? null
     if (syncFromBatch('issac_bcn_survey_notes_cloud') !== undefined) cachedBcnSurveyNotes = syncFromBatch('issac_bcn_survey_notes_cloud') ?? null
+    if (syncFromBatch('issac_media_plans_cloud') !== undefined) cachedMediaPlans = syncFromBatch('issac_media_plans_cloud') ?? null
+    if (syncFromBatch('issac_deleted_media_plan_ids') !== undefined) cachedDeletedMediaPlanIds = syncFromBatch('issac_deleted_media_plan_ids') ?? null
+    if (syncFromBatch('issac_media_notifications_cloud') !== undefined) cachedMediaNotifications = syncFromBatch('issac_media_notifications_cloud') ?? null
 
     // Xác thực danh tính & kiểm tra phân quyền RBAC trên máy chủ trước mọi thao tác ghi DB
     const verifiedActor = resolveVerifiedSyncActor({
@@ -1105,6 +1214,12 @@ export async function POST(request: Request) {
       'create_dispute',
       'review_dispute',
       'resolve_dispute',
+      'submit_media_plan',
+      'update_media_plan',
+      'delete_media_plan',
+      'approve_media_plan',
+      'unapprove_media_plan',
+      'mark_media_notification_read',
     ]).has(String(action || ''))
 
     const wasLoaded = (key: string) => key in batchVersions
@@ -1136,6 +1251,12 @@ export async function POST(request: Request) {
           members: isLightAction ? compactMembersForNarrowPost(reconciled) : reconciled,
           ...(wasLoaded('issac_deleted_proposal_ids')
             ? { deletedProposalIds: cachedDeletedProposalIds || [] }
+            : {}),
+          ...(wasLoaded('issac_media_plans_cloud')
+            ? { mediaPlans: cachedMediaPlans || [] }
+            : {}),
+          ...(wasLoaded('issac_media_notifications_cloud')
+            ? { mediaNotifications: cachedMediaNotifications || [] }
             : {}),
           serverTimestamp: serverNowMs,
         },
@@ -2562,6 +2683,476 @@ export async function POST(request: Request) {
       )
     }
 
+    // ------------------------------------------------------------
+    // Duyệt kế hoạch / ấn phẩm Truyền thông (Strict Maker-Checker CAS)
+    // ------------------------------------------------------------
+    if (action === 'submit_media_plan') {
+      const rawTitle = String(mediaPlan?.title || '').trim()
+      if (!rawTitle) {
+        return NextResponse.json(
+          { success: false, rejected: true, cloudSynced: false, error: 'Vui lòng nhập tên ấn phẩm.' },
+          { status: 400, headers: NO_STORE_HEADERS }
+        )
+      }
+      const normalizedLink = normalizeMediaLinkUrl(mediaPlan?.linkUrl ?? '')
+      if (normalizedLink === null) {
+        return NextResponse.json(
+          {
+            success: false,
+            rejected: true,
+            cloudSynced: false,
+            error: 'Liên kết ấn phẩm không hợp lệ. Vui lòng nhập URL dạng https://...',
+          },
+          { status: 400, headers: NO_STORE_HEADERS }
+        )
+      }
+
+      const activeDelMediaSet = new Set(cachedDeletedMediaPlanIds || [])
+      const newPlanId =
+        mediaPlan?.id && !activeDelMediaSet.has(String(mediaPlan.id))
+          ? String(mediaPlan.id)
+          : `mp-${serverNowMs}-${Math.random().toString(36).slice(2, 7)}`
+      const authorActor = verifiedActor.actor
+      const createdPlan: MediaPlanItem = {
+        id: newPlanId,
+        title: rawTitle,
+        type: normalizeMediaPlanType(mediaPlan?.type),
+        linkUrl: normalizedLink,
+        deadlineAt: toVietnamDateTimeLocalValue(
+          mediaPlan?.deadlineAt || new Date(serverNowMs + 3 * 60 * 60 * 1000)
+        ),
+        status: 'pending',
+        submittedById: authorActor?.id || '',
+        submittedByName: authorActor?.name || 'Core Ban Truyền thông',
+        ...(authorActor?.memberCode ? { submittedByCode: authorActor.memberCode } : {}),
+        submittedAt: serverFormattedTime,
+        createdAt: serverNowMs,
+        updatedAt: serverNowMs,
+      }
+
+      const casSubmitMedia = await saveSettingWithMergeCAS<MediaPlanItem[]>({
+        key: 'issac_media_plans_cloud',
+        description: 'Cloud synchronized media plans & approval items for iSSAC Web',
+        transform: (currentDbList) => {
+          const baseList = Array.isArray(currentDbList)
+            ? currentDbList
+            : Array.isArray(cachedMediaPlans)
+              ? cachedMediaPlans
+              : []
+          const filtered = baseList.filter((m) => m?.id && m.id !== createdPlan.id && !activeDelMediaSet.has(m.id))
+          return { nextValue: [createdPlan, ...filtered] }
+        },
+      })
+      if (casSubmitMedia.conflict) return buildConflictResponse(casSubmitMedia.conflict)
+      if (casSubmitMedia.ok && Array.isArray(casSubmitMedia.value)) {
+        cachedMediaPlans = casSubmitMedia.value
+      }
+    }
+
+    if (action === 'update_media_plan') {
+      const targetId = String(mediaPlanId || mediaPlan?.id || '').trim()
+      const rawTitle = String(mediaPlan?.title || '').trim()
+      if (!targetId || !rawTitle) {
+        return NextResponse.json(
+          { success: false, rejected: true, cloudSynced: false, error: 'Thiếu mã ấn phẩm hoặc tên ấn phẩm.' },
+          { status: 400, headers: NO_STORE_HEADERS }
+        )
+      }
+      const normalizedLink = normalizeMediaLinkUrl(mediaPlan?.linkUrl ?? '')
+      if (normalizedLink === null) {
+        return NextResponse.json(
+          {
+            success: false,
+            rejected: true,
+            cloudSynced: false,
+            error: 'Liên kết ấn phẩm không hợp lệ. Vui lòng nhập URL dạng https://...',
+          },
+          { status: 400, headers: NO_STORE_HEADERS }
+        )
+      }
+
+      const activeDelMediaSet = new Set(cachedDeletedMediaPlanIds || [])
+      let shouldClearApprovalNotifications = false
+
+      const casUpdateMedia = await saveSettingWithMergeCAS<MediaPlanItem[]>({
+        key: 'issac_media_plans_cloud',
+        description: 'Cloud synchronized media plans & approval items for iSSAC Web',
+        transform: (currentDbList) => {
+          const baseList = Array.isArray(currentDbList)
+            ? currentDbList
+            : Array.isArray(cachedMediaPlans)
+              ? cachedMediaPlans
+              : []
+          if (activeDelMediaSet.has(targetId)) {
+            return {
+              conflict: {
+                status: 409,
+                error: 'Ấn phẩm này đã bị xóa trước đó. Đang đồng bộ lại danh sách mới nhất.',
+              },
+            }
+          }
+          const idx = baseList.findIndex((m) => m?.id === targetId)
+          if (idx === -1) {
+            return {
+              conflict: {
+                status: 404,
+                error: 'Không tìm thấy ấn phẩm cần chỉnh sửa trên cơ sở dữ liệu.',
+              },
+            }
+          }
+          const prev = baseList[idx]
+          const nextType = normalizeMediaPlanType(mediaPlan?.type ?? prev.type)
+          const nextDeadline = toVietnamDateTimeLocalValue(mediaPlan?.deadlineAt || prev.deadlineAt)
+          const contentChanged =
+            rawTitle !== prev.title ||
+            nextType !== prev.type ||
+            normalizedLink !== (prev.linkUrl || '') ||
+            nextDeadline !== prev.deadlineAt
+
+          // Bảo toàn tính công bằng: nếu Core TT sửa nội dung/link của bài đã duyệt -> tự đưa về Chờ BCN duyệt lại
+          const resetToPending = prev.status === 'approved' && contentChanged
+          if (resetToPending) {
+            shouldClearApprovalNotifications = true
+          }
+
+          const updatedItem: MediaPlanItem = {
+            ...prev,
+            title: rawTitle,
+            type: nextType,
+            linkUrl: normalizedLink,
+            deadlineAt: nextDeadline,
+            status: resetToPending ? 'pending' : prev.status,
+            ...(resetToPending
+              ? { approvedById: undefined, approvedByName: undefined, approvedAt: undefined }
+              : {}),
+            updatedAt: serverNowMs,
+          }
+          const nextList = [...baseList]
+          nextList[idx] = updatedItem
+          return { nextValue: nextList }
+        },
+      })
+      if (casUpdateMedia.conflict) return buildConflictResponse(casUpdateMedia.conflict)
+      if (casUpdateMedia.ok && Array.isArray(casUpdateMedia.value)) {
+        cachedMediaPlans = casUpdateMedia.value
+      }
+
+      if (shouldClearApprovalNotifications) {
+        const casCleanupNotif = await saveSettingWithMergeCAS<MediaApprovalNotification[]>({
+          key: 'issac_media_notifications_cloud',
+          description: 'Cloud synchronized media approval notifications for iSSAC Web',
+          transform: (curNotifs) => {
+            const list = Array.isArray(curNotifs)
+              ? curNotifs
+              : Array.isArray(cachedMediaNotifications)
+                ? cachedMediaNotifications
+                : []
+            return { nextValue: list.filter((n) => n?.mediaPlanId !== targetId) }
+          },
+        })
+        if (casCleanupNotif.ok && Array.isArray(casCleanupNotif.value)) {
+          cachedMediaNotifications = casCleanupNotif.value
+        }
+      }
+    }
+
+    if (action === 'delete_media_plan') {
+      const targetId = String(mediaPlanId || mediaPlan?.id || '').trim()
+      if (!targetId) {
+        return NextResponse.json(
+          { success: false, rejected: true, cloudSynced: false, error: 'Thiếu mã ấn phẩm cần xóa.' },
+          { status: 400, headers: NO_STORE_HEADERS }
+        )
+      }
+
+      const casDelTombstone = await saveSettingWithMergeCAS<string[]>({
+        key: 'issac_deleted_media_plan_ids',
+        description: 'Cloud synchronized deleted media plan IDs',
+        transform: (curIds) => {
+          const set = new Set<string>(
+            Array.isArray(curIds)
+              ? curIds
+              : Array.isArray(cachedDeletedMediaPlanIds)
+                ? cachedDeletedMediaPlanIds
+                : []
+          )
+          if (set.has(targetId)) {
+            return { skip: true, value: Array.from(set) }
+          }
+          set.add(targetId)
+          return { nextValue: Array.from(set).slice(-300) }
+        },
+      })
+      if (casDelTombstone.ok && Array.isArray(casDelTombstone.value)) {
+        cachedDeletedMediaPlanIds = casDelTombstone.value
+      }
+
+      const delSet = new Set(cachedDeletedMediaPlanIds || [targetId])
+      const casRemovePlan = await saveSettingWithMergeCAS<MediaPlanItem[]>({
+        key: 'issac_media_plans_cloud',
+        description: 'Cloud synchronized media plans & approval items for iSSAC Web',
+        transform: (curList) => {
+          const list = Array.isArray(curList)
+            ? curList
+            : Array.isArray(cachedMediaPlans)
+              ? cachedMediaPlans
+              : []
+          const next = list.filter((m) => m?.id && m.id !== targetId && !delSet.has(m.id))
+          if (next.length === list.length) {
+            return { skip: true, value: next }
+          }
+          return { nextValue: next }
+        },
+      })
+      if (casRemovePlan.ok && Array.isArray(casRemovePlan.value)) {
+        cachedMediaPlans = casRemovePlan.value
+      }
+
+      const casRemoveNotif = await saveSettingWithMergeCAS<MediaApprovalNotification[]>({
+        key: 'issac_media_notifications_cloud',
+        description: 'Cloud synchronized media approval notifications for iSSAC Web',
+        transform: (curNotifs) => {
+          const list = Array.isArray(curNotifs)
+            ? curNotifs
+            : Array.isArray(cachedMediaNotifications)
+              ? cachedMediaNotifications
+              : []
+          const next = list.filter((n) => n?.mediaPlanId && !delSet.has(n.mediaPlanId))
+          if (next.length === list.length) {
+            return { skip: true, value: next }
+          }
+          return { nextValue: next }
+        },
+      })
+      if (casRemoveNotif.ok && Array.isArray(casRemoveNotif.value)) {
+        cachedMediaNotifications = casRemoveNotif.value
+      }
+    }
+
+    if (action === 'approve_media_plan') {
+      const targetId = String(mediaPlanId || mediaPlan?.id || '').trim()
+      if (!targetId) {
+        return NextResponse.json(
+          { success: false, rejected: true, cloudSynced: false, error: 'Thiếu mã ấn phẩm cần duyệt.' },
+          { status: 400, headers: NO_STORE_HEADERS }
+        )
+      }
+
+      const activeDelMediaSet = new Set(cachedDeletedMediaPlanIds || [])
+      let approvedItemForNotif: MediaPlanItem | null = null
+      let newlyTransitionedToApproved = false
+
+      const casApproveMedia = await saveSettingWithMergeCAS<MediaPlanItem[]>({
+        key: 'issac_media_plans_cloud',
+        description: 'Cloud synchronized media plans & approval items for iSSAC Web',
+        transform: (currentDbList) => {
+          const baseList = Array.isArray(currentDbList)
+            ? currentDbList
+            : Array.isArray(cachedMediaPlans)
+              ? cachedMediaPlans
+              : []
+          if (activeDelMediaSet.has(targetId)) {
+            return {
+              conflict: {
+                status: 409,
+                error: 'Ấn phẩm này đã bị xóa trước khi phê duyệt.',
+              },
+            }
+          }
+          const idx = baseList.findIndex((m) => m?.id === targetId)
+          if (idx === -1) {
+            return {
+              conflict: {
+                status: 404,
+                error: 'Không tìm thấy ấn phẩm trong cơ sở dữ liệu.',
+              },
+            }
+          }
+          const prev = baseList[idx]
+          if (
+            typeof expectedUpdatedAt === 'number' &&
+            expectedUpdatedAt > 0 &&
+            Number(prev.updatedAt || 0) > expectedUpdatedAt &&
+            prev.status === 'pending'
+          ) {
+            return {
+              conflict: {
+                status: 409,
+                error:
+                  'Ấn phẩm vừa được Core Truyền thông chỉnh sửa nội dung mới. Hệ thống đã tải bản mới nhất để Ban Chủ nhiệm kiểm tra trước khi duyệt!',
+              },
+            }
+          }
+          if (prev.status === 'approved') {
+            approvedItemForNotif = prev
+            return { skip: true, value: baseList }
+          }
+          newlyTransitionedToApproved = true
+          const nextItem: MediaPlanItem = {
+            ...prev,
+            status: 'approved',
+            approvedById: verifiedActor.actor?.id || 'bcn',
+            approvedByName: verifiedActor.actor?.name || 'Ban Chủ nhiệm',
+            approvedAt: serverFormattedTime,
+            updatedAt: serverNowMs,
+          }
+          approvedItemForNotif = nextItem
+          const nextList = [...baseList]
+          nextList[idx] = nextItem
+          return { nextValue: nextList }
+        },
+      })
+      if (casApproveMedia.conflict) return buildConflictResponse(casApproveMedia.conflict)
+      if (casApproveMedia.ok && Array.isArray(casApproveMedia.value)) {
+        cachedMediaPlans = casApproveMedia.value
+      }
+
+      if (newlyTransitionedToApproved && approvedItemForNotif) {
+        const item = approvedItemForNotif as MediaPlanItem
+        const newNotif: MediaApprovalNotification = {
+          id: `mnot-${serverNowMs}-${Math.random().toString(36).slice(2, 7)}`,
+          mediaPlanId: item.id,
+          mediaTitle: item.title,
+          mediaType: item.type,
+          ...(item.linkUrl ? { mediaLink: item.linkUrl } : {}),
+          approvedBy: item.approvedByName || 'Ban Chủ nhiệm',
+          approvedAt: item.approvedAt || serverFormattedTime,
+          createdAtMs: serverNowMs,
+          message: `Ban Chủ nhiệm (${item.approvedByName || 'BCN'}) đã phê duyệt ấn phẩm "${item.title}" (${item.type}).`,
+          readByUserIds: [],
+        }
+
+        const casNotif = await saveSettingWithMergeCAS<MediaApprovalNotification[]>({
+          key: 'issac_media_notifications_cloud',
+          description: 'Cloud synchronized media approval notifications for iSSAC Web',
+          transform: (curNotifs) => {
+            const list = Array.isArray(curNotifs)
+              ? curNotifs
+              : Array.isArray(cachedMediaNotifications)
+                ? cachedMediaNotifications
+                : []
+            const withoutSamePlan = list.filter((n) => n?.mediaPlanId !== item.id)
+            return { nextValue: [newNotif, ...withoutSamePlan].slice(0, 50) }
+          },
+        })
+        if (casNotif.ok && Array.isArray(casNotif.value)) {
+          cachedMediaNotifications = casNotif.value
+        }
+      }
+    }
+
+    if (action === 'unapprove_media_plan') {
+      const targetId = String(mediaPlanId || mediaPlan?.id || '').trim()
+      if (!targetId) {
+        return NextResponse.json(
+          { success: false, rejected: true, cloudSynced: false, error: 'Thiếu mã ấn phẩm cần hoàn duyệt.' },
+          { status: 400, headers: NO_STORE_HEADERS }
+        )
+      }
+
+      const casUnapproveMedia = await saveSettingWithMergeCAS<MediaPlanItem[]>({
+        key: 'issac_media_plans_cloud',
+        description: 'Cloud synchronized media plans & approval items for iSSAC Web',
+        transform: (currentDbList) => {
+          const baseList = Array.isArray(currentDbList)
+            ? currentDbList
+            : Array.isArray(cachedMediaPlans)
+              ? cachedMediaPlans
+              : []
+          const idx = baseList.findIndex((m) => m?.id === targetId)
+          if (idx === -1) {
+            return {
+              conflict: {
+                status: 404,
+                error: 'Không tìm thấy ấn phẩm trong cơ sở dữ liệu.',
+              },
+            }
+          }
+          const prev = baseList[idx]
+          if (prev.status === 'pending') {
+            return { skip: true, value: baseList }
+          }
+          const nextItem: MediaPlanItem = {
+            ...prev,
+            status: 'pending',
+            approvedById: undefined,
+            approvedByName: undefined,
+            approvedAt: undefined,
+            updatedAt: serverNowMs,
+          }
+          const nextList = [...baseList]
+          nextList[idx] = nextItem
+          return { nextValue: nextList }
+        },
+      })
+      if (casUnapproveMedia.conflict) return buildConflictResponse(casUnapproveMedia.conflict)
+      if (casUnapproveMedia.ok && Array.isArray(casUnapproveMedia.value)) {
+        cachedMediaPlans = casUnapproveMedia.value
+      }
+
+      const casRemoveNotif = await saveSettingWithMergeCAS<MediaApprovalNotification[]>({
+        key: 'issac_media_notifications_cloud',
+        description: 'Cloud synchronized media approval notifications for iSSAC Web',
+        transform: (curNotifs) => {
+          const list = Array.isArray(curNotifs)
+            ? curNotifs
+            : Array.isArray(cachedMediaNotifications)
+              ? cachedMediaNotifications
+              : []
+          const next = list.filter((n) => n?.mediaPlanId !== targetId)
+          if (next.length === list.length) {
+            return { skip: true, value: next }
+          }
+          return { nextValue: next }
+        },
+      })
+      if (casRemoveNotif.ok && Array.isArray(casRemoveNotif.value)) {
+        cachedMediaNotifications = casRemoveNotif.value
+      }
+    }
+
+    if (action === 'mark_media_notification_read') {
+      const readerKeys = getMediaNotificationReaderIds(verifiedActor.actor)
+      if (readerKeys.length > 0) {
+        const targetNotifIdSet =
+          Array.isArray(notificationIds) && notificationIds.length > 0
+            ? new Set(notificationIds.map((v: any) => String(v)))
+            : null
+        const casReadNotif = await saveSettingWithMergeCAS<MediaApprovalNotification[]>({
+          key: 'issac_media_notifications_cloud',
+          description: 'Cloud synchronized media approval notifications for iSSAC Web',
+          transform: (curNotifs) => {
+            const list = Array.isArray(curNotifs)
+              ? curNotifs
+              : Array.isArray(cachedMediaNotifications)
+                ? cachedMediaNotifications
+                : []
+            let changed = false
+            const nextList = list.map((n) => {
+              if (!n?.id) return n
+              if (targetNotifIdSet && !targetNotifIdSet.has(n.id)) return n
+              const existingReaders = Array.isArray(n.readByUserIds) ? n.readByUserIds : []
+              const existingSet = new Set(existingReaders.map((r) => String(r).toLowerCase()))
+              const missing = readerKeys.filter((rk) => !existingSet.has(rk))
+              if (missing.length === 0) return n
+              changed = true
+              return {
+                ...n,
+                readByUserIds: Array.from(new Set([...existingReaders, ...missing])),
+              }
+            })
+            if (!changed) {
+              return { skip: true, value: list }
+            }
+            return { nextValue: nextList }
+          },
+        })
+        if (casReadNotif.ok && Array.isArray(casReadNotif.value)) {
+          cachedMediaNotifications = casReadNotif.value
+        }
+      }
+    }
+
     const allSavesOk = attemptedSaves > 0 ? succeededSaves === attemptedSaves : hasSupabaseConfig() && !dbErrorMsg
     if (allSavesOk && succeededSaves > 0) {
       await scheduleBroadcastClubRealtimeEvent(action, clientSenderId)
@@ -2650,6 +3241,15 @@ export async function POST(request: Request) {
           : {}),
         ...(wasLoaded('issac_bcn_survey_notes_cloud') || bcnSurveyNotes !== undefined
           ? { bcnSurveyNotes: cachedBcnSurveyNotes || {} }
+          : {}),
+        ...(wasLoaded('issac_media_plans_cloud') && (verifiedActor.isBCN || verifiedActor.isCoreTruyenThong)
+          ? { mediaPlans: cachedMediaPlans || [] }
+          : {}),
+        ...(wasLoaded('issac_deleted_media_plan_ids') && (verifiedActor.isBCN || verifiedActor.isCoreTruyenThong)
+          ? { deletedMediaPlanIds: cachedDeletedMediaPlanIds || [] }
+          : {}),
+        ...(wasLoaded('issac_media_notifications_cloud') && (verifiedActor.isBCN || verifiedActor.isCoreTruyenThong)
+          ? { mediaNotifications: cachedMediaNotifications || [] }
           : {}),
         serverTimestamp: serverNowMs,
         attemptedSaves,

@@ -14,14 +14,18 @@ import {
   Calendar,
   ClipboardCheck,
   Coins,
+  Megaphone,
   X,
 } from 'lucide-react'
 import { useAuth } from '@/lib/auth/AuthContext'
 import {
   canUserManageAccounts,
   canUserViewFinance,
+  canUserViewMediaPlans,
   isUserCoreTeam,
+  isUserCoreTruyenThong,
 } from '@/lib/auth/permissions'
+import { getUnreadMediaNotificationsForUser } from '@/lib/mediaPlanData'
 import { useClub } from '@/lib/context/ClubContext'
 import { useLanguage } from '@/lib/context/LanguageContext'
 
@@ -29,6 +33,7 @@ export type ActiveNavTab =
   | 'dashboard'
   | 'members'
   | 'core-survey'
+  | 'media-plans'
   | 'schedule'
   | 'checkin'
   | 'history'
@@ -118,7 +123,7 @@ export function Sidebar({
   onToggle,
 }: SidebarProps) {
   const { currentUser, isBCN, isHR, canManageAccounts } = useAuth()
-  const { members, proposals, disputes } = useClub()
+  const { members, proposals, disputes, mediaPlans, mediaNotifications } = useClub()
   const { t } = useLanguage()
 
   // Chỉ Ban Chủ nhiệm mới có quyền quản trị và xem Cấp tài khoản Ban
@@ -130,6 +135,17 @@ export function Sidebar({
 
   // Chỉ Ban Chủ nhiệm và Core Ban Nhân sự mới có quyền xem Sổ cái & Quỹ CLB
   const canViewFinance = canUserViewFinance(currentUser, members)
+
+  // Chỉ Ban Chủ nhiệm và Core Ban Truyền thông mới có quyền truy cập trang Duyệt kế hoạch TT
+  const canViewMediaPlans = canUserViewMediaPlans(currentUser, members)
+  const isCoreTT = isUserCoreTruyenThong(currentUser, members)
+
+  const mediaBadgeCount = isBCN
+    ? mediaPlans?.filter((m) => m.status === 'pending').length || 0
+    : isCoreTT
+    ? getUnreadMediaNotificationsForUser(mediaNotifications || [], currentUser).length
+    : 0
+  const displayMediaBadge = mediaBadgeCount > 0 ? mediaBadgeCount : undefined
 
   // Theme state: defaults to Royal Blue (#1451D8)
   const [themeId, setThemeId] = useState<string>('blue')
@@ -198,6 +214,17 @@ export function Sidebar({
             id: 'core-survey' as ActiveNavTab,
             label: t('nav.core_survey', 'Khảo sát Core Team'),
             icon: Award,
+          },
+        ]
+      : []),
+    ...(canViewMediaPlans
+      ? [
+          {
+            id: 'media-plans' as ActiveNavTab,
+            label: t('nav.media_plans', 'Duyệt kế hoạch TT'),
+            icon: Megaphone,
+            badge: displayMediaBadge,
+            badgeType: 'counter' as const,
           },
         ]
       : []),
