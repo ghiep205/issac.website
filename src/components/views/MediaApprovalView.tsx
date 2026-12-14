@@ -2,6 +2,8 @@
 
 import React, { useMemo, useState } from 'react'
 import {
+  AlertCircle,
+  AlertTriangle,
   ArrowUpDown,
   Bell,
   Calendar,
@@ -10,6 +12,7 @@ import {
   Clock,
   ExternalLink,
   FileText,
+  Filter,
   Image as ImageIcon,
   Images,
   Layers,
@@ -23,7 +26,6 @@ import {
   Trash2,
   Video,
   X,
-  AlertCircle,
 } from 'lucide-react'
 import { useAuth } from '@/lib/auth/AuthContext'
 import {
@@ -43,7 +45,8 @@ import {
   type MediaPlanType,
 } from '@/lib/mediaPlanData'
 
-type FilterTab = 'all' | 'pending' | 'approved'
+type StatusFilter = 'all' | 'pending' | 'approved' | 'overdue'
+type TypeFilter = 'all' | MediaPlanType
 type DeadlineSortOrder = 'asc' | 'desc' | 'default'
 
 function getTypeVisualMeta(type: MediaPlanType) {
@@ -52,31 +55,41 @@ function getTypeVisualMeta(type: MediaPlanType) {
       return {
         icon: ImageIcon,
         boxClass:
-          'bg-sky-50 text-[#0284C7] border-sky-200/80 dark:bg-sky-950/60 dark:text-sky-300 dark:border-sky-800/70',
+          'bg-[#F0F9FF] text-[#0284C7] border-sky-200/80 dark:bg-sky-950/60 dark:text-sky-300 dark:border-sky-800/70',
+        pillClass:
+          'bg-blue-50 text-blue-600 border border-blue-200/80 dark:bg-blue-950/50 dark:text-blue-300 dark:border-blue-800/70',
       }
     case 'Bài viết':
       return {
         icon: FileText,
         boxClass:
-          'bg-amber-50 text-amber-600 border-amber-200/80 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800/70',
+          'bg-amber-50 text-amber-700 border-amber-200/80 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800/70',
+        pillClass:
+          'bg-amber-50 text-amber-700 border border-amber-200/80 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800/70',
       }
     case 'Video':
       return {
         icon: Video,
         boxClass:
-          'bg-violet-50 text-violet-600 border-violet-200/80 dark:bg-violet-950/60 dark:text-violet-300 dark:border-violet-800/70',
+          'bg-purple-50 text-purple-600 border-purple-200/80 dark:bg-purple-950/60 dark:text-purple-300 dark:border-purple-800/70',
+        pillClass:
+          'bg-indigo-50 text-indigo-600 border border-indigo-200/80 dark:bg-indigo-950/50 dark:text-indigo-300 dark:border-indigo-800/70',
       }
     case 'Album ảnh':
       return {
         icon: Images,
         boxClass:
-          'bg-teal-50 text-teal-600 border-teal-200/80 dark:bg-teal-950/60 dark:text-teal-300 dark:border-teal-800/70',
+          'bg-pink-50 text-pink-600 border-pink-200/80 dark:bg-pink-950/60 dark:text-pink-300 dark:border-pink-800/70',
+        pillClass:
+          'bg-pink-50 text-pink-600 border border-pink-200/80 dark:bg-pink-950/50 dark:text-pink-300 dark:border-pink-800/70',
       }
     default:
       return {
         icon: Layers,
         boxClass:
           'bg-slate-100 text-slate-600 border-slate-200/80 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700',
+        pillClass:
+          'bg-slate-50 text-slate-700 border border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700',
       }
   }
 }
@@ -99,10 +112,26 @@ export function MediaApprovalView() {
   const canSubmit = canUserSubmitMediaPlan(currentUser, members)
   const canApprove = canUserApproveMediaPlan(currentUser)
 
+  const [selectedType, setSelectedType] = useState<TypeFilter>('all')
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
   const [searchQuery, setSearchQuery] = useState('')
-  const [statusFilter, setStatusFilter] = useState<FilterTab>('all')
   const [deadlineSort, setDeadlineSort] = useState<DeadlineSortOrder>('asc')
   const [showNotifHistory, setShowNotifHistory] = useState(false)
+
+  // Mascot interaction matching MembersView / project header style
+  const [isMascotCheering, setIsMascotCheering] = useState(false)
+  const [mascotMessageIdx, setMascotMessageIdx] = useState(0)
+  const mascotMessages = [
+    'Truyền thông iSSAC bùng nổ!',
+    'Đúng deadline, chuẩn nhận diện!',
+    'BCN duyệt bài siêu tốc!',
+    'Sản phẩm chất lượng cao!',
+  ]
+  const handleMascotClick = () => {
+    setIsMascotCheering(true)
+    setMascotMessageIdx((prev) => (prev + 1) % mascotMessages.length)
+    setTimeout(() => setIsMascotCheering(false), 850)
+  }
 
   // Modal Add / Edit
   const [isModalOpen, setIsModalOpen] = useState(false)
@@ -143,15 +172,46 @@ export function MediaApprovalView() {
 
   const counts = useMemo(() => {
     const total = mediaPlans.length
-    const pending = mediaPlans.filter((m) => m.status === 'pending').length
-    const approved = mediaPlans.filter((m) => m.status === 'approved').length
-    return { total, pending, approved }
+    let pending = 0
+    let approved = 0
+    let overdue = 0
+    const byType: Record<MediaPlanType, number> = {
+      'Thiết kế': 0,
+      'Bài viết': 0,
+      'Video': 0,
+      'Album ảnh': 0,
+      'Khác': 0,
+    }
+    for (const item of mediaPlans) {
+      if (item.status === 'approved') {
+        approved += 1
+      } else {
+        pending += 1
+        if (formatMediaDeadlineParts(item.deadlineAt).isOverdue) {
+          overdue += 1
+        }
+      }
+      if (byType[item.type] !== undefined) {
+        byType[item.type] += 1
+      } else {
+        byType['Khác'] += 1
+      }
+    }
+    return { total, pending, approved, overdue, byType }
   }, [mediaPlans])
 
   const filteredPlans = useMemo(() => {
     const q = searchQuery.trim().toLowerCase()
     const list = mediaPlans.filter((item) => {
-      if (statusFilter !== 'all' && item.status !== statusFilter) return false
+      if (selectedType !== 'all' && item.type !== selectedType) return false
+      if (statusFilter === 'pending' && item.status !== 'pending') return false
+      if (statusFilter === 'approved' && item.status !== 'approved') return false
+      if (
+        statusFilter === 'overdue' &&
+        (item.status === 'approved' || !formatMediaDeadlineParts(item.deadlineAt).isOverdue)
+      ) {
+        return false
+      }
       if (q) {
         const titleMatch = item.title.toLowerCase().includes(q)
         const typeMatch = item.type.toLowerCase().includes(q)
@@ -175,7 +235,7 @@ export function MediaApprovalView() {
       sorted.sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0))
     }
     return sorted
-  }, [mediaPlans, searchQuery, statusFilter, deadlineSort])
+  }, [mediaPlans, searchQuery, selectedType, statusFilter, deadlineSort])
 
   const openAddModal = () => {
     if (!canSubmit) return
@@ -291,7 +351,7 @@ export function MediaApprovalView() {
 
   if (!canView) {
     return (
-      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-8 sm:p-12 text-center shadow-sm max-w-2xl mx-auto">
+      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-8 sm:p-12 text-center shadow-[0_2px_12px_rgba(0,0,0,0.04)] max-w-2xl mx-auto">
         <div className="w-14 h-14 mx-auto rounded-2xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 text-rose-600 dark:text-rose-400 flex items-center justify-center mb-4">
           <Lock className="w-7 h-7" />
         </div>
@@ -308,7 +368,168 @@ export function MediaApprovalView() {
   }
 
   return (
-    <div className="space-y-4 sm:space-y-5 max-w-[1440px] mx-auto">
+    <div className="space-y-6">
+      {/* 1. HEADER TRANG CHUẨN NHẬN DIỆN DỰ ÁN CLB (Khớp 100% MembersView & các trang chính) */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-1">
+        <div className="flex items-center gap-3.5 sm:gap-4 min-w-0 flex-1">
+          <div className="min-w-0 flex-1">
+            <h1 className="text-xl sm:text-[28px] font-extrabold text-[#061651] dark:text-white tracking-tight leading-tight">
+              Duyệt ấn phẩm &amp; kế hoạch truyền thông
+            </h1>
+            <p className="text-xs sm:text-[13px] text-[#64748B] dark:text-slate-400 mt-1 font-normal">
+              {canSubmit
+                ? 'Core Ban Truyền thông gửi ấn phẩm chờ duyệt và nhận thông báo ngay khi Ban Chủ nhiệm phê duyệt.'
+                : 'Ban Chủ nhiệm kiểm tra liên kết, hạn duyệt và phê duyệt ấn phẩm do Core Ban Truyền thông gửi lên.'}
+            </p>
+          </div>
+
+          {/* Mascot Chibi tương tác đồng bộ phong cách toàn hệ thống */}
+          <div
+            onClick={handleMascotClick}
+            className="relative group cursor-pointer inline-flex items-center shrink-0 select-none"
+          >
+            <img
+              src="/issac-mascot.png"
+              alt="iSSAC Media Mascot"
+              className={`w-12 h-14 sm:w-14 sm:h-16 object-contain drop-shadow-[0_4px_12px_rgba(2,132,199,0.22)] transition-all duration-300 ${
+                isMascotCheering
+                  ? 'animate-mascot-pop drop-shadow-[0_8px_20px_rgba(2,132,199,0.45)]'
+                  : 'animate-mascot-fly hover:scale-120 hover:rotate-6'
+              }`}
+            />
+            <div
+              className={`absolute left-full ml-3 top-1/2 -translate-y-1/2 px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-[#0284C7] to-[#0369A1] text-white text-[11px] font-bold shadow-lg pointer-events-none whitespace-nowrap z-40 transition-all duration-200 hidden sm:flex items-center border border-white/25 ${
+                isMascotCheering
+                  ? 'opacity-100 scale-105 translate-x-1'
+                  : 'opacity-0 group-hover:opacity-100 group-hover:translate-x-0.5'
+              }`}
+            >
+              <div className="absolute -left-1 top-1/2 -translate-y-1/2 w-2 h-2 bg-[#0284C7] rotate-45 border-l border-b border-white/25" />
+              <span className="relative z-10 select-none tracking-tight">
+                {mascotMessages[mascotMessageIdx]}
+              </span>
+            </div>
+          </div>
+        </div>
+
+        {/* Cụm nút hành động góc phải (Khớp style nút trang chủ / MembersView) */}
+        <div className="flex items-center flex-wrap gap-2 sm:gap-2.5 flex-shrink-0 self-start md:self-center">
+          {mediaNotifications.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setShowNotifHistory((v) => !v)}
+              className={`px-3.5 py-2.5 rounded-xl border font-bold text-xs sm:text-[13px] transition shadow-2xs hover:shadow-xs flex items-center gap-1.5 active:scale-95 cursor-pointer ${
+                showNotifHistory
+                  ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
+                  : 'bg-white dark:bg-slate-800 hover:bg-slate-50 text-[#061651] dark:text-slate-100 border-slate-200/90 dark:border-slate-700 hover:border-slate-300'
+              }`}
+              title="Xem nhật ký ấn phẩm đã được BCN duyệt"
+            >
+              <Bell className="w-4 h-4 text-slate-500 dark:text-slate-400 flex-shrink-0" />
+              <span>Đã duyệt ({mediaNotifications.length})</span>
+            </button>
+          )}
+
+          {canSubmit ? (
+            <button
+              type="button"
+              onClick={openAddModal}
+              className="px-4 py-2.5 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] text-white font-bold text-xs sm:text-[13px] transition shadow-xs hover:shadow flex items-center gap-1.5 active:scale-95 cursor-pointer"
+              title="Gửi ấn phẩm mới chờ Ban Chủ nhiệm duyệt (Quyền Core Truyền thông)"
+            >
+              <Plus className="w-4 h-4 stroke-[2.4] flex-shrink-0" />
+              <span>Thêm ấn phẩm</span>
+            </button>
+          ) : (
+            <span
+              className="px-3.5 py-2.5 rounded-xl bg-white dark:bg-slate-800 text-amber-800 dark:text-amber-300 border border-amber-200/90 dark:border-amber-800 font-bold text-xs sm:text-[13px] shadow-2xs inline-flex items-center gap-1.5"
+              title="Chỉ Core Ban Truyền thông mới có quyền gửi bài; Ban Chủ nhiệm giữ quyền phê duyệt công bằng"
+            >
+              <ShieldCheck className="w-4 h-4 text-amber-600 dark:text-amber-400 flex-shrink-0" />
+              <span>Ban Chủ nhiệm • Quyền phê duyệt</span>
+            </span>
+          )}
+        </div>
+      </div>
+
+      {/* 2. BỐN THẺ CHỈ SỐ KPI PASTEL (Đồng bộ 100% MembersView & Dashboard) */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4">
+        {/* Card 1: Tổng số ấn phẩm */}
+        <div
+          onClick={() => {
+            setSelectedType('all')
+            setStatusFilter('all')
+          }}
+          className="h-full p-3 sm:p-5 rounded-2xl bg-[#F0F9FF] dark:bg-sky-950/35 flex items-center justify-between gap-2 cursor-pointer transition-all duration-200 shadow-[0_2px_8px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.04)] hover:shadow-[0_4px_14px_rgba(0,0,0,0.1)] sm:hover:-translate-y-0.5"
+        >
+          <div className="space-y-0.5 sm:space-y-1 min-w-0 flex-1">
+            <span className="text-[11px] sm:text-[13px] font-medium text-slate-600 dark:text-slate-300 block leading-snug">
+              Tổng số ấn phẩm
+            </span>
+            <span className="text-xl sm:text-[28px] font-black text-[#0284C7] dark:text-sky-400 block tracking-tight leading-none py-0.5">
+              {counts.total}
+            </span>
+          </div>
+          <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-full border border-sky-300/70 bg-white/70 dark:bg-slate-800/80 flex items-center justify-center text-[#0284C7] shrink-0">
+            <Layers className="w-4 h-4 sm:w-4.5 sm:h-4.5 stroke-[1.75]" />
+          </div>
+        </div>
+
+        {/* Card 2: Đang chờ BCN duyệt */}
+        <div
+          onClick={() => setStatusFilter(statusFilter === 'pending' ? 'all' : 'pending')}
+          className="h-full p-3 sm:p-5 rounded-2xl bg-[#FFFBEB] dark:bg-amber-950/35 flex items-center justify-between gap-2 cursor-pointer transition-all duration-200 shadow-[0_2px_8px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.04)] hover:shadow-[0_4px_14px_rgba(0,0,0,0.1)] sm:hover:-translate-y-0.5"
+        >
+          <div className="space-y-0.5 sm:space-y-1 min-w-0 flex-1">
+            <span className="text-[11px] sm:text-[13px] font-medium text-slate-600 dark:text-slate-300 block leading-snug">
+              Đang chờ BCN duyệt
+            </span>
+            <span className="text-xl sm:text-[28px] font-black text-[#D97706] dark:text-amber-400 block tracking-tight leading-none py-0.5">
+              {counts.pending}
+            </span>
+          </div>
+          <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-full border border-amber-300/70 bg-white/70 dark:bg-slate-800/80 flex items-center justify-center text-[#D97706] shrink-0">
+            <Clock className="w-4 h-4 sm:w-4.5 sm:h-4.5 stroke-[1.75]" />
+          </div>
+        </div>
+
+        {/* Card 3: Đã được phê duyệt */}
+        <div
+          onClick={() => setStatusFilter(statusFilter === 'approved' ? 'all' : 'approved')}
+          className="h-full p-3 sm:p-5 rounded-2xl bg-[#F0FDF4] dark:bg-emerald-950/35 flex items-center justify-between gap-2 cursor-pointer transition-all duration-200 shadow-[0_2px_8px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.04)] hover:shadow-[0_4px_14px_rgba(0,0,0,0.1)] sm:hover:-translate-y-0.5"
+        >
+          <div className="space-y-0.5 sm:space-y-1 min-w-0 flex-1">
+            <span className="text-[11px] sm:text-[13px] font-medium text-slate-600 dark:text-slate-300 block leading-snug">
+              Đã được phê duyệt
+            </span>
+            <span className="text-xl sm:text-[28px] font-black text-[#16A34A] dark:text-emerald-400 block tracking-tight leading-none py-0.5">
+              {counts.approved}
+            </span>
+          </div>
+          <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-full border border-emerald-300/70 bg-white/70 dark:bg-slate-800/80 flex items-center justify-center text-[#16A34A] shrink-0">
+            <CheckCircle2 className="w-4 h-4 sm:w-4.5 sm:h-4.5 stroke-[1.75]" />
+          </div>
+        </div>
+
+        {/* Card 4: Quá hạn chưa duyệt */}
+        <div
+          onClick={() => setStatusFilter(statusFilter === 'overdue' ? 'all' : 'overdue')}
+          className="h-full p-3 sm:p-5 rounded-2xl bg-[#FAF5FF] dark:bg-purple-950/35 flex items-center justify-between gap-2 cursor-pointer transition-all duration-200 shadow-[0_2px_8px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.04)] hover:shadow-[0_4px_14px_rgba(0,0,0,0.1)] sm:hover:-translate-y-0.5"
+        >
+          <div className="space-y-0.5 sm:space-y-1 min-w-0 flex-1">
+            <span className="text-[11px] sm:text-[13px] font-medium text-slate-600 dark:text-slate-300 block leading-snug">
+              Quá hạn cần xử lý
+            </span>
+            <span className="text-xl sm:text-[28px] font-black text-[#9333EA] dark:text-purple-400 block tracking-tight leading-none py-0.5">
+              {counts.overdue}
+            </span>
+          </div>
+          <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-full border border-purple-300/70 bg-white/70 dark:bg-slate-800/80 flex items-center justify-center text-[#9333EA] shrink-0">
+            <AlertTriangle className="w-4 h-4 sm:w-4.5 sm:h-4.5 stroke-[1.75]" />
+          </div>
+        </div>
+      </div>
+
       {/* Thông báo thời gian thực cho Core Truyền thông khi BCN vừa phê duyệt ấn phẩm */}
       {canSubmit && unreadNotifications.length > 0 && (
         <div className="rounded-2xl bg-gradient-to-r from-emerald-50 via-teal-50/80 to-sky-50/70 dark:from-emerald-950/50 dark:via-teal-950/40 dark:to-slate-900 border border-emerald-200 dark:border-emerald-800/80 p-4 sm:p-5 shadow-xs animate-fadeIn">
@@ -412,126 +633,119 @@ export function MediaApprovalView() {
         </div>
       )}
 
-      {/* Main White Card Container (khớp style ảnh mẫu & hệ thống iSSAC) */}
-      <div className="bg-white dark:bg-slate-900 rounded-2xl sm:rounded-3xl border border-slate-200/80 dark:border-slate-800 shadow-[0_2px_12px_rgba(0,0,0,0.06),0_1px_3px_rgba(0,0,0,0.04)] p-4 sm:p-6 md:p-7 space-y-5">
-        {/* Header Row */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3.5">
-          <div className="space-y-1 min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-xl sm:text-2xl font-black text-[#061651] dark:text-white tracking-tight">
-                Duyệt ấn phẩm truyền thông
-              </h1>
-              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[#F0F9FF] dark:bg-sky-950/60 text-[#0284C7] dark:text-sky-300 border border-sky-200/70 dark:border-sky-800">
-                Quản lý truyền thông
-              </span>
-            </div>
-            <p className="text-xs text-[#64748B] dark:text-slate-400 font-medium">
-              {canSubmit
-                ? 'Core Ban Truyền thông gửi và cập nhật bài đăng/ấn phẩm • Sau khi Ban Chủ nhiệm duyệt sẽ tự động báo về Core TT.'
-                : 'Ban Chủ nhiệm kiểm tra liên kết và phê duyệt ấn phẩm do Core Ban Truyền thông gửi lên.'}
-            </p>
+      {/* Nhật ký thông báo ấn phẩm đã được duyệt */}
+      {showNotifHistory && mediaNotifications.length > 0 && (
+        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-[0_2px_12px_rgba(0,0,0,0.04)] p-4 sm:p-5 space-y-3 animate-fadeIn">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-extrabold uppercase tracking-wider text-[#061651] dark:text-slate-200 flex items-center gap-1.5">
+              <Sparkles className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+              <span>Nhật ký ấn phẩm đã được Ban Chủ nhiệm phê duyệt</span>
+            </span>
+            <button
+              type="button"
+              onClick={() => setShowNotifHistory(false)}
+              className="text-xs font-bold text-slate-500 hover:text-slate-800 dark:hover:text-white cursor-pointer"
+            >
+              Thu gọn
+            </button>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5 max-h-60 overflow-y-auto pr-1">
+            {mediaNotifications.map((notif) => (
+              <div
+                key={notif.id}
+                className="flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl bg-slate-50/80 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700/70 text-xs"
+              >
+                <div className="min-w-0">
+                  <p className="font-bold text-[#061651] dark:text-white truncate">
+                    {notif.mediaTitle}
+                  </p>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    {notif.mediaType} • {notif.approvedBy} ({notif.approvedAt})
+                  </p>
+                </div>
+                {notif.mediaLink && (
+                  <a
+                    href={notif.mediaLink}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-[#0284C7] dark:text-sky-400 hover:underline font-bold shrink-0 inline-flex items-center gap-1"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" />
+                    <span>Link</span>
+                  </a>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* 3. KHỐI CONTAINER TRẮNG LIỀN MẠCH (Đồng bộ 100% MembersView) */}
+      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-[0_2px_12px_rgba(0,0,0,0.04)] p-3.5 sm:p-5 space-y-4">
+        {/* Hàng 1: Subtabs theo Loại ấn phẩm + Counter bên phải */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar max-w-full pb-1 sm:pb-0">
+            {[
+              { id: 'all' as TypeFilter, label: 'Tất cả ấn phẩm', count: counts.total },
+              ...MEDIA_PLAN_TYPES.map((t) => ({
+                id: t as TypeFilter,
+                label: t,
+                count: counts.byType[t] || 0,
+              })),
+            ].map((tab) => {
+              const isSelected = selectedType === tab.id
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setSelectedType(tab.id)}
+                  className={`px-3 sm:px-3.5 py-2 min-h-[38px] rounded-full text-xs transition-all whitespace-nowrap flex items-center gap-1.5 flex-shrink-0 cursor-pointer ${
+                    isSelected
+                      ? 'bg-[#0284C7] text-white font-bold shadow-xs'
+                      : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200/80 dark:hover:bg-slate-700 font-medium'
+                  }`}
+                >
+                  <span>{tab.label}</span>
+                  <span
+                    className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${
+                      isSelected
+                        ? 'bg-white/20 text-white'
+                        : 'bg-slate-200/90 dark:bg-slate-700 text-slate-700 dark:text-slate-200'
+                    }`}
+                  >
+                    {tab.count}
+                  </span>
+                </button>
+              )
+            })}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-            {mediaNotifications.length > 0 && (
-              <button
-                type="button"
-                onClick={() => setShowNotifHistory((v) => !v)}
-                className={`inline-flex items-center gap-1.5 h-10 px-3.5 rounded-xl text-xs font-bold border transition cursor-pointer ${
-                  showNotifHistory
-                    ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
-                    : 'bg-slate-50 hover:bg-slate-100 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border-slate-200/80 dark:border-slate-700'
-                }`}
-              >
-                <Bell className="w-3.5 h-3.5" />
-                <span>Đã duyệt ({mediaNotifications.length})</span>
-              </button>
-            )}
-
-            {canSubmit ? (
-              <button
-                type="button"
-                onClick={openAddModal}
-                className="inline-flex items-center justify-center gap-2 h-10 px-4 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] text-white text-xs sm:text-sm font-bold shadow-sm hover:shadow transition active:scale-95 cursor-pointer"
-              >
-                <Plus className="w-4 h-4 stroke-[2.5]" />
-                <span>Thêm ấn phẩm</span>
-              </button>
-            ) : (
-              <span
-                className="inline-flex items-center gap-2 h-10 px-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-200 border border-amber-200/80 dark:border-amber-800/80 text-xs font-bold"
-                title="Chỉ Core Ban Truyền thông mới có quyền thêm/gửi bài duyệt. Ban Chủ nhiệm giữ quyền phê duyệt công bằng."
-              >
-                <ShieldCheck className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
-                <span>Ban Chủ nhiệm • Quyền phê duyệt</span>
-              </span>
-            )}
+          {/* Quick Counter khớp y hệt MembersView */}
+          <div className="text-xs text-slate-500 dark:text-slate-400 font-medium whitespace-nowrap flex items-center gap-1 self-end sm:self-auto px-1">
+            <span>Hiển thị:</span>
+            <strong className="text-[#061651] dark:text-white font-bold">
+              {filteredPlans.length}
+            </strong>
+            <span>/ {mediaPlans.length} ấn phẩm</span>
           </div>
         </div>
 
-        {/* Nhật ký thông báo ấn phẩm đã được duyệt (xem lại bất kỳ lúc nào) */}
-        {showNotifHistory && mediaNotifications.length > 0 && (
-          <div className="rounded-2xl bg-slate-50/90 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-700/70 p-3.5 sm:p-4 space-y-2.5 animate-fadeIn">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-extrabold uppercase tracking-wider text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
-                <Sparkles className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                <span>Nhật ký ấn phẩm đã được BCN phê duyệt</span>
-              </span>
-              <button
-                type="button"
-                onClick={() => setShowNotifHistory(false)}
-                className="text-xs font-bold text-slate-500 hover:text-slate-800 dark:hover:text-white cursor-pointer"
-              >
-                Thu gọn
-              </button>
-            </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-2 max-h-60 overflow-y-auto pr-1">
-              {mediaNotifications.map((notif) => (
-                <div
-                  key={notif.id}
-                  className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-700/70 text-xs"
-                >
-                  <div className="min-w-0">
-                    <p className="font-bold text-[#061651] dark:text-white truncate">
-                      {notif.mediaTitle}
-                    </p>
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                      {notif.mediaType} • {notif.approvedBy} duyệt lúc {notif.approvedAt}
-                    </p>
-                  </div>
-                  {notif.mediaLink && (
-                    <a
-                      href={notif.mediaLink}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-[#0284C7] dark:text-sky-400 hover:underline font-bold shrink-0 inline-flex items-center gap-1"
-                    >
-                      <ExternalLink className="w-3.5 h-3.5" />
-                      <span>Link</span>
-                    </a>
-                  )}
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {/* Toolbar: Search Input & Status Filter Pills */}
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-          <div className="relative w-full lg:max-w-md">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+        {/* Hàng 2: Thanh tìm kiếm bo tròn dài & Chip Tiêu chí lọc (Khớp 100% MembersView) */}
+        <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3 pt-1">
+          <div className="relative w-full sm:w-80">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
+              placeholder="Tìm theo tên ấn phẩm, loại, người gửi..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Tìm kiếm tên ấn phẩm..."
-              className="w-full h-10 rounded-full sm:rounded-xl bg-white dark:bg-slate-800/90 border border-slate-200/90 dark:border-slate-700 hover:border-slate-300 focus:border-[#0284C7] focus:ring-2 focus:ring-[#0284C7]/15 pl-10 pr-9 text-sm text-slate-800 dark:text-slate-100 placeholder:text-slate-400 outline-none transition shadow-2xs"
+              className="w-full pl-9 pr-8 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-full text-base sm:text-xs font-medium text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:border-[#0284C7] focus:ring-1 focus:ring-[#0284C7]/20 transition shadow-2xs"
             />
             {searchQuery && (
               <button
                 type="button"
                 onClick={() => setSearchQuery('')}
-                className="absolute right-2 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full flex items-center justify-center text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer"
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
                 aria-label="Xóa tìm kiếm"
               >
                 <X className="w-3.5 h-3.5" />
@@ -539,140 +753,296 @@ export function MediaApprovalView() {
             )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setStatusFilter('all')}
-              className={`inline-flex items-center gap-2 h-9 px-3.5 rounded-xl text-xs font-bold transition cursor-pointer border ${
-                statusFilter === 'all'
-                  ? 'bg-[#0284C7] text-white border-[#0284C7] shadow-xs'
-                  : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-750'
-              }`}
-            >
-              <span>Tất cả</span>
-              <span
-                className={`px-1.5 py-0.5 rounded-full text-[11px] font-black leading-none ${
-                  statusFilter === 'all'
-                    ? 'bg-white/25 text-white'
-                    : 'bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-200'
-                }`}
-              >
-                {counts.total}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setStatusFilter('pending')}
-              className={`inline-flex items-center gap-2 h-9 px-3.5 rounded-xl text-xs font-bold transition cursor-pointer border ${
-                statusFilter === 'pending'
-                  ? 'bg-[#0284C7] text-white border-[#0284C7] shadow-xs'
-                  : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-rose-50/60 dark:hover:bg-rose-950/20'
-              }`}
-            >
-              <span
-                className={`w-2 h-2 rounded-full ${
-                  statusFilter === 'pending' ? 'bg-rose-300' : 'bg-rose-500'
-                }`}
-              />
-              <span>Chờ duyệt</span>
-              <span
-                className={`px-1.5 py-0.5 rounded-full text-[11px] font-black leading-none ${
-                  statusFilter === 'pending'
-                    ? 'bg-white/25 text-white'
-                    : 'bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-200'
-                }`}
-              >
-                {counts.pending}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setStatusFilter('approved')}
-              className={`inline-flex items-center gap-2 h-9 px-3.5 rounded-xl text-xs font-bold transition cursor-pointer border ${
-                statusFilter === 'approved'
-                  ? 'bg-[#0284C7] text-white border-[#0284C7] shadow-xs'
-                  : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-emerald-50/60 dark:hover:bg-emerald-950/20'
-              }`}
-            >
-              <span
-                className={`w-2 h-2 rounded-full ${
-                  statusFilter === 'approved' ? 'bg-emerald-300' : 'bg-emerald-500'
-                }`}
-              />
-              <span>Đã duyệt</span>
-              <span
-                className={`px-1.5 py-0.5 rounded-full text-[11px] font-black leading-none ${
-                  statusFilter === 'approved'
-                    ? 'bg-white/25 text-white'
-                    : 'bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-200'
-                }`}
-              >
-                {counts.approved}
-              </span>
-            </button>
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1 lg:pb-0 text-xs max-w-full">
+            <span className="text-slate-500 dark:text-slate-400 font-bold text-[11px] whitespace-nowrap flex items-center gap-1 pr-1 shrink-0">
+              <Filter className="w-3.5 h-3.5 text-slate-400" />
+              <span>Tiêu chí:</span>
+            </span>
+            {[
+              { id: 'all' as StatusFilter, label: 'Tất cả' },
+              {
+                id: 'pending' as StatusFilter,
+                label: `Chờ duyệt (${counts.pending})`,
+                icon: Clock,
+              },
+              {
+                id: 'approved' as StatusFilter,
+                label: `Đã duyệt (${counts.approved})`,
+                icon: CheckCircle2,
+              },
+              {
+                id: 'overdue' as StatusFilter,
+                label: `Quá hạn (${counts.overdue})`,
+                icon: AlertTriangle,
+              },
+            ].map((chip) => {
+              const isSelected = statusFilter === chip.id
+              const ChipIcon = chip.icon
+              return (
+                <button
+                  key={chip.id}
+                  type="button"
+                  onClick={() => setStatusFilter(chip.id)}
+                  className={`px-3 py-2 min-h-[38px] rounded-lg text-xs whitespace-nowrap transition-all inline-flex items-center gap-1.5 cursor-pointer shadow-2xs shrink-0 ${
+                    isSelected
+                      ? 'bg-[#0284C7] text-white font-bold'
+                      : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 font-medium'
+                  }`}
+                >
+                  {ChipIcon && (
+                    <ChipIcon
+                      className={`w-3.5 h-3.5 ${isSelected ? 'text-white' : 'text-slate-500'}`}
+                    />
+                  )}
+                  <span>{chip.label}</span>
+                </button>
+              )
+            })}
           </div>
         </div>
 
-        {/* Empty State */}
-        {filteredPlans.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-slate-200 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-800/30 py-12 px-4 text-center space-y-3">
-            <div className="w-12 h-12 mx-auto rounded-2xl bg-sky-50 dark:bg-sky-950/50 border border-sky-200/80 dark:border-sky-800 text-[#0284C7] dark:text-sky-400 flex items-center justify-center">
-              <ImageIcon className="w-6 h-6" />
-            </div>
-            <div className="space-y-1 max-w-md mx-auto">
-              <p className="text-sm sm:text-base font-black text-[#061651] dark:text-white">
+        {/* Hàng 3: Mobile Card List (< md) */}
+        <div className="md:hidden space-y-2.5">
+          {filteredPlans.length === 0 ? (
+            <div className="p-6 text-center rounded-xl border border-slate-200/90 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/50 space-y-2">
+              <Search className="w-8 h-8 text-slate-300 mx-auto" />
+              <p className="font-semibold text-xs text-slate-500">
                 {mediaPlans.length === 0
                   ? 'Chưa có ấn phẩm truyền thông nào cần duyệt'
                   : 'Không tìm thấy ấn phẩm phù hợp với bộ lọc'}
               </p>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                {mediaPlans.length === 0
-                  ? canSubmit
-                    ? 'Bấm "+ Thêm ấn phẩm" ở góc phải trên để gửi bài viết, thiết kế, video hoặc album ảnh lên Ban Chủ nhiệm duyệt.'
-                    : 'Khi Core Ban Truyền thông gửi ấn phẩm mới, danh sách sẽ hiển thị ngay lập tức tại đây để Ban Chủ nhiệm phê duyệt.'
-                  : 'Hãy thử đổi từ khóa tìm kiếm hoặc chọn bộ lọc Tất cả.'}
-              </p>
+              {mediaPlans.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchQuery('')
+                    setSelectedType('all')
+                    setStatusFilter('all')
+                  }}
+                  className="text-xs text-[#1351D8] font-semibold hover:underline cursor-pointer"
+                >
+                  Xóa toàn bộ bộ lọc
+                </button>
+              )}
             </div>
-            {mediaPlans.length === 0 && canSubmit && (
-              <button
-                type="button"
-                onClick={openAddModal}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] text-white text-xs font-bold shadow-xs transition cursor-pointer"
-              >
-                <Plus className="w-4 h-4" />
-                <span>Thêm ấn phẩm đầu tiên</span>
-              </button>
-            )}
-          </div>
-        ) : (
-          <>
-            {/* DESKTOP TABLE (khớp style ảnh mẫu với header xanh dương bo góc & màu nền theo trạng thái) */}
-            <div className="hidden md:block overflow-x-auto rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-2xs">
-              <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="bg-[#0284C7] dark:bg-[#0369A1] text-white text-[11px] font-extrabold uppercase tracking-wider">
-                    <th className="py-3.5 px-4 text-center w-14">STT</th>
-                    <th className="py-3.5 px-4">TÊN ẤN PHẨM</th>
-                    <th className="py-3.5 px-4 text-center w-36">LIÊN KẾT</th>
-                    <th className="py-3.5 px-4 text-center w-40">
+          ) : (
+            filteredPlans.map((item, idx) => {
+              const typeMeta = getTypeVisualMeta(item.type)
+              const TypeIcon = typeMeta.icon
+              const deadlineParts = formatMediaDeadlineParts(item.deadlineAt)
+              const isApproved = item.status === 'approved'
+              const isBusy = busyPlanId === item.id
+              const sttText = String(idx + 1).padStart(2, '0')
+
+              return (
+                <div
+                  key={item.id}
+                  className="p-3.5 rounded-xl border border-slate-200/90 dark:border-slate-700 bg-white dark:bg-slate-800/70 shadow-2xs space-y-2.5"
+                >
+                  <div className="flex items-start justify-between gap-2.5">
+                    <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                      <div
+                        className={`w-9.5 h-9.5 rounded-full border flex items-center justify-center shrink-0 ${typeMeta.boxClass}`}
+                      >
+                        <TypeIcon className="w-4 h-4" />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="font-mono text-[10px] font-bold text-slate-400">
+                            #{sttText}
+                          </span>
+                          <span className="font-bold text-[#061651] dark:text-white text-sm leading-tight break-words">
+                            {item.title}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                          Gửi bởi {item.submittedByName}
+                        </p>
+                      </div>
+                    </div>
+
+                    <span
+                      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold shrink-0 border ${
+                        isApproved
+                          ? 'bg-emerald-50 text-emerald-700 border-emerald-200/90 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800'
+                          : 'bg-rose-50 text-rose-700 border-rose-200/90 dark:bg-rose-950/50 dark:text-rose-300 dark:border-rose-800'
+                      }`}
+                    >
+                      {isApproved ? (
+                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                      ) : (
+                        <Clock className="w-3.5 h-3.5 text-rose-500" />
+                      )}
+                      <span>{isApproved ? 'Đã duyệt' : 'Chờ duyệt'}</span>
+                    </span>
+                  </div>
+
+                  <div className="flex items-center flex-wrap justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-700/70 text-xs">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span
+                        className={`inline-block px-2.5 py-0.5 rounded-lg text-[11px] font-bold shadow-2xs ${typeMeta.pillClass}`}
+                      >
+                        {item.type}
+                      </span>
+                      <span className="text-[11px] text-slate-600 dark:text-slate-300 font-semibold inline-flex items-center gap-1">
+                        <Calendar className="w-3 h-3 text-[#0284C7]" />
+                        <span>
+                          {deadlineParts.time} {deadlineParts.date}
+                        </span>
+                      </span>
+                    </div>
+
+                    {item.linkUrl ? (
+                      <a
+                        href={item.linkUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 font-bold text-[#0284C7] dark:text-sky-400 hover:underline"
+                      >
+                        <Link2 className="w-3.5 h-3.5" />
+                        <span>Mở link</span>
+                      </a>
+                    ) : canSubmit ? (
                       <button
                         type="button"
-                        onClick={toggleDeadlineSort}
-                        className="inline-flex items-center gap-1.5 hover:opacity-90 transition cursor-pointer uppercase font-extrabold tracking-wider"
-                        title="Sắp xếp theo hạn cần duyệt"
+                        onClick={() => openEditModal(item)}
+                        className="inline-flex items-center gap-1 font-bold text-[#0284C7] dark:text-sky-400 cursor-pointer"
                       >
-                        <span>CẦN DUYỆT TRƯỚC</span>
-                        <ArrowUpDown className="w-3.5 h-3.5 opacity-90" />
+                        <Link2 className="w-3.5 h-3.5" />
+                        <span>Gắn link</span>
                       </button>
-                    </th>
-                    <th className="py-3.5 px-4 text-center w-36">BCN DUYỆT</th>
-                    <th className="py-3.5 px-4 text-center w-44">THAO TÁC</th>
+                    ) : (
+                      <span className="text-slate-400 text-[11px]">Chưa gắn link</span>
+                    )}
+                  </div>
+
+                  <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-700/70">
+                    {canSubmit && (
+                      <>
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => openEditModal(item)}
+                          className="flex-1 min-h-[36px] inline-flex items-center justify-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold text-amber-800 dark:text-amber-300 bg-amber-50/70 dark:bg-amber-950/40 hover:bg-amber-100 border border-amber-300/90 cursor-pointer"
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                          <span>Sửa</span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => setConfirmState({ mode: 'delete', item })}
+                          className="flex-1 min-h-[36px] inline-flex items-center justify-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold text-rose-700 dark:text-rose-300 bg-rose-50/70 dark:bg-rose-950/40 hover:bg-rose-100 border border-rose-300/90 cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          <span>Xóa</span>
+                        </button>
+                      </>
+                    )}
+
+                    {canApprove && (
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => void handleToggleApproval(item)}
+                        className={`w-full min-h-[38px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold shadow-2xs transition cursor-pointer ${
+                          isApproved
+                            ? 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700'
+                            : 'bg-[#0284C7] hover:bg-[#0369A1] text-white'
+                        }`}
+                      >
+                        <Check className="w-4 h-4" />
+                        <span>
+                          {isBusy
+                            ? 'Đang lưu...'
+                            : isApproved
+                            ? 'Chuyển về Chờ duyệt'
+                            : 'Ban Chủ nhiệm Duyệt bài'}
+                        </span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )
+            })
+          )}
+        </div>
+
+        {/* DESKTOP TABLE (Khớp 100% MembersView: #0284C7 header, divide-x, nền trắng tinh khiết, pill pastel mềm) */}
+        <div className="rounded-xl overflow-hidden border border-slate-200/90 dark:border-slate-800 shadow-2xs">
+          <div className="hidden md:block overflow-x-auto">
+            <table className="w-full text-left text-xs sm:text-sm text-slate-700 dark:text-slate-200 border-collapse">
+              <thead className="bg-[#0284C7] text-xs font-bold text-white uppercase tracking-wider select-none shadow-xs">
+                <tr className="divide-x divide-white/15">
+                  <th className="py-3 px-3 w-[64px] text-center font-bold text-sky-100 whitespace-nowrap">
+                    STT
+                  </th>
+                  <th className="py-3 px-4 min-w-[260px] font-bold text-white whitespace-nowrap">
+                    TÊN ẤN PHẨM &amp; NGƯỜI GỬI
+                  </th>
+                  <th className="py-3 px-3 text-center w-[140px] font-bold text-white whitespace-nowrap">
+                    LOẠI ẤN PHẨM
+                  </th>
+                  <th className="py-3 px-3 text-center w-[130px] font-bold text-white whitespace-nowrap">
+                    LIÊN KẾT
+                  </th>
+                  <th className="py-3 px-3 text-center w-[160px] font-bold text-white whitespace-nowrap">
+                    <button
+                      type="button"
+                      onClick={toggleDeadlineSort}
+                      className="inline-flex items-center justify-center gap-1.5 hover:opacity-90 transition cursor-pointer font-bold uppercase text-white"
+                      title="Sắp xếp theo hạn cần duyệt"
+                    >
+                      <span>CẦN DUYỆT TRƯỚC</span>
+                      <ArrowUpDown className="w-3.5 h-3.5 text-sky-100 shrink-0" />
+                    </button>
+                  </th>
+                  <th className="py-3 px-3 text-center w-[160px] font-bold text-white whitespace-nowrap">
+                    BCN DUYỆT
+                  </th>
+                  <th className="py-3 px-3 text-center w-[160px] font-bold text-sky-100 whitespace-nowrap">
+                    THAO TÁC
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800 bg-white dark:bg-slate-900">
+                {filteredPlans.length === 0 ? (
+                  <tr>
+                    <td colSpan={7} className="py-12 text-center text-slate-400">
+                      <div className="space-y-2">
+                        <Search className="w-8 h-8 text-slate-300 dark:text-slate-600 mx-auto" />
+                        <p className="font-semibold text-xs sm:text-sm">
+                          {mediaPlans.length === 0
+                            ? 'Chưa có ấn phẩm truyền thông nào cần duyệt'
+                            : 'Không tìm thấy ấn phẩm phù hợp với bộ lọc'}
+                        </p>
+                        {mediaPlans.length === 0 && canSubmit ? (
+                          <button
+                            type="button"
+                            onClick={openAddModal}
+                            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] text-white text-xs font-bold shadow-xs transition cursor-pointer"
+                          >
+                            <Plus className="w-3.5 h-3.5" />
+                            <span>Thêm ấn phẩm đầu tiên</span>
+                          </button>
+                        ) : mediaPlans.length > 0 ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSearchQuery('')
+                              setSelectedType('all')
+                              setStatusFilter('all')
+                            }}
+                            className="text-xs sm:text-sm text-[#1351D8] font-semibold hover:underline cursor-pointer"
+                          >
+                            Xóa toàn bộ bộ lọc
+                          </button>
+                        ) : null}
+                      </div>
+                    </td>
                   </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-200/70 dark:divide-slate-800 text-sm">
-                  {filteredPlans.map((item, idx) => {
+                ) : (
+                  filteredPlans.map((item, idx) => {
                     const typeMeta = getTypeVisualMeta(item.type)
                     const TypeIcon = typeMeta.icon
                     const deadlineParts = formatMediaDeadlineParts(item.deadlineAt)
@@ -683,46 +1053,49 @@ export function MediaApprovalView() {
                     return (
                       <tr
                         key={item.id}
-                        className={`transition-colors ${
-                          isApproved
-                            ? 'bg-emerald-50/70 hover:bg-emerald-50 dark:bg-emerald-950/20 dark:hover:bg-emerald-950/35'
-                            : 'bg-rose-50/55 hover:bg-rose-50/90 dark:bg-rose-950/15 dark:hover:bg-rose-950/30'
-                        }`}
+                        className="hover:bg-blue-50/25 dark:hover:bg-slate-800/50 transition-colors group divide-x divide-slate-100 dark:divide-slate-800"
                       >
-                        {/* STT */}
-                        <td className="py-3.5 px-4 text-center font-bold text-slate-600 dark:text-slate-300 tabular-nums">
-                          {sttText}
+                        {/* 1. STT */}
+                        <td className="py-3 px-2.5 text-center font-mono text-xs font-medium text-slate-400 group-hover:text-[#061651] dark:group-hover:text-white align-middle tabular-nums">
+                          #{sttText}
                         </td>
 
-                        {/* TÊN ẤN PHẨM */}
-                        <td className="py-3.5 px-4">
+                        {/* 2. TÊN ẤN PHẨM & NGƯỜI GỬI */}
+                        <td className="py-3 px-4 align-middle">
                           <div className="flex items-center gap-3 min-w-0">
                             <div
-                              className={`w-9.5 h-9.5 rounded-xl border flex items-center justify-center shrink-0 shadow-2xs ${typeMeta.boxClass}`}
+                              className={`w-9 h-9 rounded-full border font-bold flex items-center justify-center shrink-0 shadow-2xs ${typeMeta.boxClass}`}
                             >
-                              <TypeIcon className="w-4.5 h-4.5" />
+                              <TypeIcon className="w-4 h-4" />
                             </div>
                             <div className="min-w-0">
-                              <p className="font-bold text-[#061651] dark:text-white leading-snug break-words">
+                              <p className="font-bold text-[#061651] dark:text-white text-xs sm:text-[13.5px] group-hover:text-[#0284C7] dark:group-hover:text-sky-400 transition-colors leading-snug break-words">
                                 {item.title}
                               </p>
-                              <p className="text-xs text-slate-500 dark:text-slate-400 font-medium mt-0.5 flex flex-wrap items-center gap-x-1.5">
-                                <span>{item.type}</span>
-                                <span className="text-slate-300 dark:text-slate-600">•</span>
-                                <span>Gửi bởi {item.submittedByName}</span>
+                              <p className="text-[11px] text-slate-500 dark:text-slate-400 font-normal mt-0.5 truncate">
+                                Gửi bởi {item.submittedByName} • {item.submittedAt}
                               </p>
                             </div>
                           </div>
                         </td>
 
-                        {/* LIÊN KẾT */}
-                        <td className="py-3.5 px-4 text-center">
+                        {/* 3. LOẠI ẤN PHẨM (Pill mềm mại chuẩn MembersView) */}
+                        <td className="py-3 px-3 text-center align-middle">
+                          <span
+                            className={`inline-block px-3 py-1 rounded-lg text-xs font-bold whitespace-nowrap shadow-2xs ${typeMeta.pillClass}`}
+                          >
+                            {item.type}
+                          </span>
+                        </td>
+
+                        {/* 4. LIÊN KẾT */}
+                        <td className="py-3 px-3 text-center align-middle">
                           {item.linkUrl ? (
                             <a
                               href={item.linkUrl}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0284C7] dark:text-sky-400 hover:text-[#0369A1] hover:underline transition"
+                              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#F0F9FF] hover:bg-sky-100 dark:bg-sky-950/50 dark:hover:bg-sky-900/50 text-[#0284C7] dark:text-sky-300 border border-sky-200/80 dark:border-sky-800 text-xs font-bold transition shadow-2xs whitespace-nowrap"
                               title={item.linkUrl}
                             >
                               <Link2 className="w-3.5 h-3.5 shrink-0" />
@@ -732,89 +1105,90 @@ export function MediaApprovalView() {
                             <button
                               type="button"
                               onClick={() => openEditModal(item)}
-                              className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0284C7] dark:text-sky-400 hover:underline cursor-pointer"
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-50 hover:bg-sky-50 text-[#0284C7] border border-slate-200 text-xs font-bold transition cursor-pointer whitespace-nowrap"
                             >
                               <Link2 className="w-3.5 h-3.5 shrink-0" />
                               <span>Gắn link</span>
                             </button>
                           ) : (
-                            <span className="text-xs font-medium text-slate-400 dark:text-slate-500">
+                            <span className="inline-block px-2.5 py-1 rounded-lg text-xs font-medium text-slate-400 bg-slate-50 dark:bg-slate-800 border border-slate-200/60 dark:border-slate-700 whitespace-nowrap">
                               Chưa gắn link
                             </span>
                           )}
                         </td>
 
-                        {/* CẦN DUYỆT TRƯỚC */}
-                        <td className="py-3.5 px-4 text-center">
-                          <div className="inline-flex flex-col items-center">
-                            <span className="text-xs font-extrabold text-[#061651] dark:text-white tabular-nums">
+                        {/* 5. CẦN DUYỆT TRƯỚC */}
+                        <td className="py-3 px-3 text-center align-middle">
+                          <div className="flex flex-col items-center justify-center gap-0.5 whitespace-nowrap">
+                            <span className="text-xs sm:text-[13px] font-black text-[#061651] dark:text-white tabular-nums">
                               {deadlineParts.time}
                             </span>
                             <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 tabular-nums">
                               {deadlineParts.date}
                             </span>
                             {!isApproved && deadlineParts.isOverdue && (
-                              <span className="mt-0.5 px-1.5 py-0.2 rounded text-[10px] font-black bg-rose-100 text-rose-700 dark:bg-rose-900/50 dark:text-rose-300">
+                              <span className="mt-0.5 inline-flex items-center gap-1 px-2 py-0.2 rounded-md text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200">
                                 Quá hạn
                               </span>
                             )}
                           </div>
                         </td>
 
-                        {/* BCN DUYỆT */}
-                        <td className="py-3.5 px-4 text-center">
+                        {/* 6. BCN DUYỆT */}
+                        <td className="py-3 px-3 text-center align-middle">
                           {canApprove ? (
                             <button
                               type="button"
                               disabled={isBusy}
                               onClick={() => void handleToggleApproval(item)}
-                              className="inline-flex flex-col items-center gap-1 group cursor-pointer disabled:opacity-60 transition active:scale-95"
+                              className={`inline-flex flex-col items-center justify-center gap-0.5 px-3 py-1.5 rounded-lg border text-xs font-bold transition shadow-2xs cursor-pointer disabled:opacity-60 active:scale-95 ${
+                                isApproved
+                                  ? 'bg-emerald-50 hover:bg-emerald-100/80 text-emerald-700 border-emerald-200/90 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800'
+                                  : 'bg-rose-50/80 hover:bg-sky-50 text-rose-700 hover:text-[#0284C7] border-rose-200/90 hover:border-sky-300 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800'
+                              }`}
                               title={
                                 isApproved
                                   ? `Đã duyệt bởi ${item.approvedByName || 'BCN'} (${item.approvedAt || ''}). Bấm để chuyển về Chờ duyệt.`
                                   : 'Bấm để Ban Chủ nhiệm phê duyệt ấn phẩm này ngay'
                               }
                             >
-                              {isApproved ? (
-                                <span className="w-6 h-6 rounded-md bg-emerald-600 group-hover:bg-emerald-700 text-white flex items-center justify-center shadow-2xs transition">
-                                  <Check className="w-4 h-4 stroke-[2.8]" />
+                              <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                                {isApproved ? (
+                                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                                ) : (
+                                  <span className="w-3.5 h-3.5 rounded border-2 border-rose-400 bg-white dark:bg-slate-800 shrink-0" />
+                                )}
+                                <span>
+                                  {isBusy ? 'Đang lưu...' : isApproved ? 'Đã duyệt' : 'Chờ duyệt'}
                                 </span>
-                              ) : (
-                                <span className="w-6 h-6 rounded-md bg-white dark:bg-slate-800 border-2 border-rose-400 group-hover:border-[#0284C7] group-hover:bg-sky-50 flex items-center justify-center shadow-2xs transition" />
-                              )}
-                              <span
-                                className={`text-[11px] font-bold ${
-                                  isApproved
-                                    ? 'text-emerald-700 dark:text-emerald-400'
-                                    : 'text-rose-600 dark:text-rose-400 group-hover:text-[#0284C7]'
-                                }`}
-                              >
-                                {isBusy ? 'Đang lưu...' : isApproved ? 'Đã duyệt' : 'Chờ duyệt'}
                               </span>
+                              {isApproved && item.approvedByName && (
+                                <span className="text-[10px] font-semibold text-emerald-700/80 dark:text-emerald-300/80 max-w-[130px] truncate">
+                                  {item.approvedByName}
+                                </span>
+                              )}
                             </button>
                           ) : (
                             <div
-                              className="inline-flex flex-col items-center gap-1 select-none"
+                              className="inline-flex flex-col items-center justify-center gap-0.5 select-none"
                               title="Chỉ Ban Chủ nhiệm mới có quyền phê duyệt để đảm bảo công bằng"
                             >
-                              {isApproved ? (
-                                <span className="w-6 h-6 rounded-md bg-emerald-600 text-white flex items-center justify-center shadow-2xs">
-                                  <Check className="w-4 h-4 stroke-[2.8]" />
-                                </span>
-                              ) : (
-                                <span className="w-6 h-6 rounded-md bg-white/80 dark:bg-slate-800 border-2 border-rose-300 dark:border-rose-700 flex items-center justify-center" />
-                              )}
                               <span
-                                className={`text-[11px] font-bold ${
+                                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-bold border whitespace-nowrap shadow-2xs ${
                                   isApproved
-                                    ? 'text-emerald-700 dark:text-emerald-400'
-                                    : 'text-rose-600 dark:text-rose-400'
+                                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200/90 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800'
+                                    : 'bg-rose-50 text-rose-700 border-rose-200/90 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800'
                                 }`}
                               >
-                                {isApproved ? 'Đã duyệt' : 'Chờ duyệt'}
+                                {isApproved ? (
+                                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                                ) : (
+                                  <Clock className="w-3.5 h-3.5 text-rose-500 shrink-0" />
+                                )}
+                                <span>{isApproved ? 'Đã duyệt' : 'Chờ duyệt'}</span>
                               </span>
                               {isApproved && item.approvedByName && (
-                                <span className="text-[10px] text-emerald-700/80 dark:text-emerald-300/80 font-medium max-w-[120px] truncate">
+                                <span className="text-[10px] font-semibold text-emerald-700/80 dark:text-emerald-300/80 max-w-[130px] truncate">
                                   {item.approvedByName}
                                 </span>
                               )}
@@ -822,15 +1196,16 @@ export function MediaApprovalView() {
                           )}
                         </td>
 
-                        {/* THAO TÁC */}
-                        <td className="py-3.5 px-4 text-center">
+                        {/* 7. THAO TÁC (Sửa & Xóa chuẩn MembersView cho Core TT; Duyệt nhanh cho BCN) */}
+                        <td className="py-3 px-3 text-center align-middle whitespace-nowrap">
                           {canSubmit ? (
-                            <div className="inline-flex items-center justify-center gap-2">
+                            <div className="flex items-center justify-center gap-1.5">
                               <button
                                 type="button"
                                 disabled={isBusy}
                                 onClick={() => openEditModal(item)}
-                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/50 dark:hover:bg-amber-900/50 text-amber-700 dark:text-amber-300 border border-amber-200/90 dark:border-amber-800 text-xs font-bold transition active:scale-95 cursor-pointer disabled:opacity-50"
+                                className="px-2.5 py-1 rounded-lg text-xs font-bold text-amber-800 dark:text-amber-300 bg-amber-50/70 dark:bg-amber-950/40 hover:bg-amber-100 border border-amber-300/90 dark:border-amber-800 transition shadow-2xs inline-flex items-center gap-1 cursor-pointer active:scale-95 disabled:opacity-50"
+                                title="Chỉnh sửa thông tin ấn phẩm"
                               >
                                 <Pencil className="w-3 h-3" />
                                 <span>Sửa</span>
@@ -839,17 +1214,18 @@ export function MediaApprovalView() {
                                 type="button"
                                 disabled={isBusy}
                                 onClick={() => setConfirmState({ mode: 'delete', item })}
-                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/50 dark:hover:bg-rose-900/50 text-rose-700 dark:text-rose-300 border border-rose-200/90 dark:border-rose-800 text-xs font-bold transition active:scale-95 cursor-pointer disabled:opacity-50"
+                                className="px-2.5 py-1 rounded-lg text-xs font-bold text-rose-700 dark:text-rose-300 bg-rose-50/70 dark:bg-rose-950/40 hover:bg-rose-100 border border-rose-300/90 dark:border-rose-800 transition shadow-2xs inline-flex items-center gap-1 cursor-pointer active:scale-95 disabled:opacity-50"
+                                title="Xóa ấn phẩm"
                               >
                                 <Trash2 className="w-3 h-3" />
                                 <span>Xóa</span>
                               </button>
                             </div>
                           ) : (
-                            <div className="inline-flex items-center justify-center">
+                            <div className="flex items-center justify-center">
                               {isApproved ? (
-                                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/80 dark:bg-slate-800 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-800 text-[11px] font-bold">
-                                  <CheckCircle2 className="w-3 h-3" />
+                                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200/90 dark:border-emerald-800 text-[11px] font-bold shadow-2xs">
+                                  <Clock className="w-3 h-3" />
                                   <span>{item.approvedAt || 'Đã duyệt'}</span>
                                 </span>
                               ) : (
@@ -857,7 +1233,7 @@ export function MediaApprovalView() {
                                   type="button"
                                   disabled={isBusy}
                                   onClick={() => void handleToggleApproval(item)}
-                                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-2xs transition active:scale-95 cursor-pointer disabled:opacity-50"
+                                  className="px-3 py-1 rounded-lg text-xs font-bold text-white bg-[#0284C7] hover:bg-[#0369A1] transition shadow-2xs inline-flex items-center gap-1 cursor-pointer active:scale-95 disabled:opacity-50"
                                 >
                                   <Check className="w-3.5 h-3.5" />
                                   <span>Duyệt bài</span>
@@ -868,160 +1244,18 @@ export function MediaApprovalView() {
                         </td>
                       </tr>
                     )
-                  })}
-                </tbody>
-              </table>
-            </div>
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
 
-            {/* MOBILE CARD LIST (< md) */}
-            <div className="md:hidden space-y-3">
-              {filteredPlans.map((item, idx) => {
-                const typeMeta = getTypeVisualMeta(item.type)
-                const TypeIcon = typeMeta.icon
-                const deadlineParts = formatMediaDeadlineParts(item.deadlineAt)
-                const isApproved = item.status === 'approved'
-                const isBusy = busyPlanId === item.id
-                const sttText = String(idx + 1).padStart(2, '0')
-
-                return (
-                  <div
-                    key={item.id}
-                    className={`rounded-2xl border p-3.5 space-y-3 transition-colors ${
-                      isApproved
-                        ? 'bg-emerald-50/70 border-emerald-200/80 dark:bg-emerald-950/25 dark:border-emerald-800/70'
-                        : 'bg-rose-50/55 border-rose-200/80 dark:bg-rose-950/20 dark:border-rose-800/60'
-                    }`}
-                  >
-                    <div className="flex items-start justify-between gap-2.5">
-                      <div className="flex items-start gap-2.5 min-w-0">
-                        <div
-                          className={`w-9 h-9 rounded-xl border flex items-center justify-center shrink-0 mt-0.5 ${typeMeta.boxClass}`}
-                        >
-                          <TypeIcon className="w-4 h-4" />
-                        </div>
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-1.5 flex-wrap">
-                            <span className="text-[11px] font-black text-slate-500 dark:text-slate-400">
-                              #{sttText}
-                            </span>
-                            <span className="text-[11px] font-bold text-slate-600 dark:text-slate-300">
-                              {item.type}
-                            </span>
-                          </div>
-                          <p className="text-sm font-black text-[#061651] dark:text-white leading-snug break-words mt-0.5">
-                            {item.title}
-                          </p>
-                          <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                            Gửi bởi {item.submittedByName}
-                          </p>
-                        </div>
-                      </div>
-
-                      <span
-                        className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold shrink-0 border ${
-                          isApproved
-                            ? 'bg-emerald-100 text-emerald-800 border-emerald-300 dark:bg-emerald-900/60 dark:text-emerald-200 dark:border-emerald-700'
-                            : 'bg-white text-rose-600 border-rose-300 dark:bg-slate-800 dark:text-rose-300 dark:border-rose-700'
-                        }`}
-                      >
-                        {isApproved ? (
-                          <Check className="w-3 h-3 stroke-[2.5]" />
-                        ) : (
-                          <Clock className="w-3 h-3" />
-                        )}
-                        <span>{isApproved ? 'Đã duyệt' : 'Chờ duyệt'}</span>
-                      </span>
-                    </div>
-
-                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-black/5 dark:border-white/5 text-xs">
-                      <div className="flex items-center gap-1.5 text-slate-600 dark:text-slate-300 font-semibold">
-                        <Calendar className="w-3.5 h-3.5 text-[#0284C7]" />
-                        <span>
-                          Hạn: <strong>{deadlineParts.time}</strong> {deadlineParts.date}
-                        </span>
-                      </div>
-
-                      {item.linkUrl ? (
-                        <a
-                          href={item.linkUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 font-bold text-[#0284C7] dark:text-sky-400 hover:underline"
-                        >
-                          <Link2 className="w-3.5 h-3.5" />
-                          <span>Mở link</span>
-                        </a>
-                      ) : canSubmit ? (
-                        <button
-                          type="button"
-                          onClick={() => openEditModal(item)}
-                          className="inline-flex items-center gap-1 font-bold text-[#0284C7] dark:text-sky-400 cursor-pointer"
-                        >
-                          <Link2 className="w-3.5 h-3.5" />
-                          <span>Gắn link</span>
-                        </button>
-                      ) : (
-                        <span className="text-slate-400">Chưa gắn link</span>
-                      )}
-                    </div>
-
-                    <div className="flex items-center justify-end gap-2 pt-1">
-                      {canSubmit && (
-                        <>
-                          <button
-                            type="button"
-                            disabled={isBusy}
-                            onClick={() => openEditModal(item)}
-                            className="flex-1 min-h-[40px] inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 text-xs font-bold cursor-pointer"
-                          >
-                            <Pencil className="w-3.5 h-3.5" />
-                            <span>Sửa</span>
-                          </button>
-                          <button
-                            type="button"
-                            disabled={isBusy}
-                            onClick={() => setConfirmState({ mode: 'delete', item })}
-                            className="flex-1 min-h-[40px] inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold cursor-pointer"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                            <span>Xóa</span>
-                          </button>
-                        </>
-                      )}
-
-                      {canApprove && (
-                        <button
-                          type="button"
-                          disabled={isBusy}
-                          onClick={() => void handleToggleApproval(item)}
-                          className={`w-full min-h-[40px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold shadow-xs transition cursor-pointer ${
-                            isApproved
-                              ? 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700'
-                              : 'bg-emerald-600 hover:bg-emerald-700 text-white'
-                          }`}
-                        >
-                          <Check className="w-4 h-4" />
-                          <span>
-                            {isBusy
-                              ? 'Đang lưu...'
-                              : isApproved
-                              ? 'Hoàn về Chờ duyệt'
-                              : 'Ban Chủ nhiệm Duyệt bài'}
-                          </span>
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                )
-              })}
-            </div>
-          </>
-        )}
-
-        {/* Table Footer Count */}
+        {/* Footer Sync Indicator */}
         <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs font-medium text-slate-500 dark:text-slate-400">
           <span>
-            Hiển thị {filteredPlans.length} / {mediaPlans.length} ấn phẩm
+            Đang hiển thị <strong className="text-[#061651] dark:text-white">{filteredPlans.length}</strong> /{' '}
+            {mediaPlans.length} ấn phẩm
           </span>
           <span className="inline-flex items-center gap-1.5 text-[11px] text-slate-400 dark:text-slate-500">
             <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
@@ -1065,7 +1299,8 @@ export function MediaApprovalView() {
                 <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-200 text-xs font-semibold flex items-start gap-2">
                   <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
                   <span>
-                    Ấn phẩm này đã được duyệt. Nếu bạn chỉnh sửa nội dung hoặc liên kết, hệ thống sẽ tự chuyển lại trạng thái <strong>Chờ duyệt</strong> để Ban Chủ nhiệm kiểm tra lại.
+                    Ấn phẩm này đã được duyệt. Nếu bạn chỉnh sửa nội dung hoặc liên kết, hệ thống sẽ tự chuyển lại trạng thái{' '}
+                    <strong>Chờ duyệt</strong> để Ban Chủ nhiệm kiểm tra lại.
                   </span>
                 </div>
               )}
