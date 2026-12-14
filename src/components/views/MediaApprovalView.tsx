@@ -18,10 +18,10 @@ import {
   Layers,
   Link2,
   Lock,
+  MessageSquare,
   Pencil,
   Plus,
   Search,
-  ShieldCheck,
   Sparkles,
   Trash2,
   Video,
@@ -45,7 +45,7 @@ import {
   type MediaPlanType,
 } from '@/lib/mediaPlanData'
 
-type StatusFilter = 'all' | 'pending' | 'approved' | 'overdue'
+type StatusFilter = 'all' | 'pending' | 'needs_revision' | 'approved' | 'overdue'
 type TypeFilter = 'all' | MediaPlanType
 type DeadlineSortOrder = 'asc' | 'desc' | 'default'
 
@@ -104,6 +104,7 @@ export function MediaApprovalView() {
     updateMediaPlan,
     deleteMediaPlan,
     approveMediaPlan,
+    requestMediaRevision,
     unapproveMediaPlan,
     markMediaNotificationsRead,
   } = useClub()
@@ -133,7 +134,7 @@ export function MediaApprovalView() {
     setTimeout(() => setIsMascotCheering(false), 850)
   }
 
-  // Modal Add / Edit
+  // Modal Add / Edit (Core Truyền thông)
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [editingItem, setEditingItem] = useState<MediaPlanItem | null>(null)
   const [formTitle, setFormTitle] = useState('')
@@ -142,6 +143,12 @@ export function MediaApprovalView() {
   const [formDeadline, setFormDeadline] = useState('')
   const [formError, setFormError] = useState('')
   const [isSubmittingForm, setIsSubmittingForm] = useState(false)
+
+  // Modal BCN Feedback / Cần chỉnh sửa
+  const [revisionItem, setRevisionItem] = useState<MediaPlanItem | null>(null)
+  const [revisionFeedback, setRevisionFeedback] = useState('')
+  const [revisionError, setRevisionError] = useState('')
+  const [isSubmittingRevision, setIsSubmittingRevision] = useState(false)
 
   // Busy ID for approve/unapprove/delete actions
   const [busyPlanId, setBusyPlanId] = useState<string | null>(null)
@@ -173,6 +180,7 @@ export function MediaApprovalView() {
   const counts = useMemo(() => {
     const total = mediaPlans.length
     let pending = 0
+    let needsRevision = 0
     let approved = 0
     let overdue = 0
     const byType: Record<MediaPlanType, number> = {
@@ -185,6 +193,11 @@ export function MediaApprovalView() {
     for (const item of mediaPlans) {
       if (item.status === 'approved') {
         approved += 1
+      } else if (item.status === 'needs_revision') {
+        needsRevision += 1
+        if (formatMediaDeadlineParts(item.deadlineAt).isOverdue) {
+          overdue += 1
+        }
       } else {
         pending += 1
         if (formatMediaDeadlineParts(item.deadlineAt).isOverdue) {
@@ -197,7 +210,7 @@ export function MediaApprovalView() {
         byType['Khác'] += 1
       }
     }
-    return { total, pending, approved, overdue, byType }
+    return { total, pending, needsRevision, approved, overdue, byType }
   }, [mediaPlans])
 
   const filteredPlans = useMemo(() => {
@@ -205,6 +218,7 @@ export function MediaApprovalView() {
     const list = mediaPlans.filter((item) => {
       if (selectedType !== 'all' && item.type !== selectedType) return false
       if (statusFilter === 'pending' && item.status !== 'pending') return false
+      if (statusFilter === 'needs_revision' && item.status !== 'needs_revision') return false
       if (statusFilter === 'approved' && item.status !== 'approved') return false
       if (
         statusFilter === 'overdue' &&
@@ -216,7 +230,8 @@ export function MediaApprovalView() {
         const titleMatch = item.title.toLowerCase().includes(q)
         const typeMatch = item.type.toLowerCase().includes(q)
         const authorMatch = (item.submittedByName || '').toLowerCase().includes(q)
-        if (!titleMatch && !typeMatch && !authorMatch) return false
+        const fbMatch = (item.bcnFeedback || '').toLowerCase().includes(q)
+        if (!titleMatch && !typeMatch && !authorMatch && !fbMatch) return false
       }
       return true
     })
@@ -264,6 +279,20 @@ export function MediaApprovalView() {
     setIsModalOpen(false)
     setEditingItem(null)
     setFormError('')
+  }
+
+  const openRevisionModal = (item: MediaPlanItem) => {
+    if (!canApprove) return
+    setRevisionItem(item)
+    setRevisionFeedback(item.bcnFeedback || '')
+    setRevisionError('')
+  }
+
+  const closeRevisionModal = () => {
+    if (isSubmittingRevision) return
+    setRevisionItem(null)
+    setRevisionFeedback('')
+    setRevisionError('')
   }
 
   const handleSubmitForm = async (e: React.FormEvent) => {
@@ -314,9 +343,33 @@ export function MediaApprovalView() {
     }
   }
 
-  const handleToggleApproval = async (item: MediaPlanItem) => {
+  const handleSubmitRevision = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!canApprove || !revisionItem || isSubmittingRevision) return
+    const cleanFb = revisionFeedback.trim()
+    if (!cleanFb) {
+      setRevisionError('Vui lòng nhập nội dung feedback cần Core Truyền thông chỉnh sửa.')
+      return
+    }
+    setIsSubmittingRevision(true)
+    setRevisionError('')
+    try {
+      const res = await requestMediaRevision(revisionItem.id, cleanFb)
+      if (!res.success) {
+        setRevisionError(res.message)
+        return
+      }
+      setRevisionItem(null)
+      setRevisionFeedback('')
+      showFeedback('success', res.message)
+    } finally {
+      setIsSubmittingRevision(false)
+    }
+  }
+
+  const handleApproveDirect = async (item: MediaPlanItem) => {
     if (!canApprove || busyPlanId) return
-    if (item.status === 'pending') {
+    if (item.status !== 'approved') {
       setBusyPlanId(item.id)
       try {
         const res = await approveMediaPlan(item.id)
@@ -361,7 +414,7 @@ export function MediaApprovalView() {
         <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
           Trang <strong>Duyệt kế hoạch Truyền thông</strong> được phân quyền riêng nhằm đảm bảo tính công bằng:
           chỉ <strong>Core Ban Truyền thông</strong> được gửi bài duyệt và chỉ{' '}
-          <strong>Ban Chủ nhiệm</strong> mới có quyền phê duyệt.
+          <strong>Ban Chủ nhiệm</strong> mới có quyền phê duyệt / góp ý chỉnh sửa.
         </p>
       </div>
     )
@@ -369,7 +422,7 @@ export function MediaApprovalView() {
 
   return (
     <div className="space-y-6">
-      {/* 1. HEADER TRANG CHUẨN NHẬN DIỆN DỰ ÁN CLB (Khớp 100% MembersView & các trang chính) */}
+      {/* 1. HEADER TRANG CHUẨN NHẬN DIỆN DỰ ÁN CLB (Khớp 100% MembersView) */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-1">
         <div className="flex items-center gap-3.5 sm:gap-4 min-w-0 flex-1">
           <div className="min-w-0 flex-1">
@@ -378,12 +431,12 @@ export function MediaApprovalView() {
             </h1>
             <p className="text-xs sm:text-[13px] text-[#64748B] dark:text-slate-400 mt-1 font-normal">
               {canSubmit
-                ? 'Core Ban Truyền thông gửi ấn phẩm chờ duyệt và nhận thông báo ngay khi Ban Chủ nhiệm phê duyệt.'
-                : 'Ban Chủ nhiệm kiểm tra liên kết, hạn duyệt và phê duyệt ấn phẩm do Core Ban Truyền thông gửi lên.'}
+                ? 'Core Ban Truyền thông gửi ấn phẩm, nhận feedback cần chỉnh sửa hoặc thông báo phê duyệt từ Ban Chủ nhiệm.'
+                : 'Ban Chủ nhiệm kiểm tra liên kết, gửi feedback cần chỉnh sửa hoặc phê duyệt ấn phẩm từ Core Ban Truyền thông.'}
             </p>
           </div>
 
-          {/* Mascot Chibi tương tác đồng bộ phong cách toàn hệ thống */}
+          {/* Mascot Chibi tương tác */}
           <div
             onClick={handleMascotClick}
             className="relative group cursor-pointer inline-flex items-center shrink-0 select-none"
@@ -412,47 +465,41 @@ export function MediaApprovalView() {
           </div>
         </div>
 
-        {/* Cụm nút hành động góc phải (Khớp style nút trang chủ / MembersView) */}
-        <div className="flex items-center flex-wrap gap-2 sm:gap-2.5 flex-shrink-0 self-start md:self-center">
-          {mediaNotifications.length > 0 && (
-            <button
-              type="button"
-              onClick={() => setShowNotifHistory((v) => !v)}
-              className={`px-3.5 py-2.5 rounded-xl border font-bold text-xs sm:text-[13px] transition shadow-2xs hover:shadow-xs flex items-center gap-1.5 active:scale-95 cursor-pointer ${
-                showNotifHistory
-                  ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
-                  : 'bg-white dark:bg-slate-800 hover:bg-slate-50 text-[#061651] dark:text-slate-100 border-slate-200/90 dark:border-slate-700 hover:border-slate-300'
-              }`}
-              title="Xem nhật ký ấn phẩm đã được BCN duyệt"
-            >
-              <Bell className="w-4 h-4 text-slate-500 dark:text-slate-400 flex-shrink-0" />
-              <span>Đã duyệt ({mediaNotifications.length})</span>
-            </button>
-          )}
+        {/* Cụm nút hành động góc phải (Sạch gọn, bỏ pill nhãn BCN thừa) */}
+        {(mediaNotifications.length > 0 || canSubmit) && (
+          <div className="flex items-center flex-wrap gap-2 sm:gap-2.5 flex-shrink-0 self-start md:self-center">
+            {mediaNotifications.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setShowNotifHistory((v) => !v)}
+                className={`px-3.5 py-2.5 rounded-xl border font-bold text-xs sm:text-[13px] transition shadow-2xs hover:shadow-xs flex items-center gap-1.5 active:scale-95 cursor-pointer ${
+                  showNotifHistory
+                    ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
+                    : 'bg-white dark:bg-slate-800 hover:bg-slate-50 text-[#061651] dark:text-slate-100 border-slate-200/90 dark:border-slate-700 hover:border-slate-300'
+                }`}
+                title="Xem lịch sử phản hồi & phê duyệt"
+              >
+                <Bell className="w-4 h-4 text-slate-500 dark:text-slate-400 flex-shrink-0" />
+                <span>Lịch sử duyệt ({mediaNotifications.length})</span>
+              </button>
+            )}
 
-          {canSubmit ? (
-            <button
-              type="button"
-              onClick={openAddModal}
-              className="px-4 py-2.5 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] text-white font-bold text-xs sm:text-[13px] transition shadow-xs hover:shadow flex items-center gap-1.5 active:scale-95 cursor-pointer"
-              title="Gửi ấn phẩm mới chờ Ban Chủ nhiệm duyệt (Quyền Core Truyền thông)"
-            >
-              <Plus className="w-4 h-4 stroke-[2.4] flex-shrink-0" />
-              <span>Thêm ấn phẩm</span>
-            </button>
-          ) : (
-            <span
-              className="px-3.5 py-2.5 rounded-xl bg-white dark:bg-slate-800 text-amber-800 dark:text-amber-300 border border-amber-200/90 dark:border-amber-800 font-bold text-xs sm:text-[13px] shadow-2xs inline-flex items-center gap-1.5"
-              title="Chỉ Core Ban Truyền thông mới có quyền gửi bài; Ban Chủ nhiệm giữ quyền phê duyệt công bằng"
-            >
-              <ShieldCheck className="w-4 h-4 text-amber-600 dark:text-amber-400 flex-shrink-0" />
-              <span>Ban Chủ nhiệm • Quyền phê duyệt</span>
-            </span>
-          )}
-        </div>
+            {canSubmit && (
+              <button
+                type="button"
+                onClick={openAddModal}
+                className="px-4 py-2.5 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] text-white font-bold text-xs sm:text-[13px] transition shadow-xs hover:shadow flex items-center gap-1.5 active:scale-95 cursor-pointer"
+                title="Gửi ấn phẩm mới chờ Ban Chủ nhiệm duyệt"
+              >
+                <Plus className="w-4 h-4 stroke-[2.4] flex-shrink-0" />
+                <span>Thêm ấn phẩm</span>
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
-      {/* 2. BỐN THẺ CHỈ SỐ KPI PASTEL (Đồng bộ 100% MembersView & Dashboard) */}
+      {/* 2. BỐN THẺ CHỈ SỐ KPI PASTEL (Tổng = Chờ duyệt + Đã duyệt + Cần chỉnh sửa) */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4">
         {/* Card 1: Tổng số ấn phẩm */}
         <div
@@ -511,46 +558,48 @@ export function MediaApprovalView() {
           </div>
         </div>
 
-        {/* Card 4: Quá hạn chưa duyệt */}
+        {/* Card 4: Cần chỉnh sửa (Feedback BCN) */}
         <div
-          onClick={() => setStatusFilter(statusFilter === 'overdue' ? 'all' : 'overdue')}
+          onClick={() =>
+            setStatusFilter(statusFilter === 'needs_revision' ? 'all' : 'needs_revision')
+          }
           className="h-full p-3 sm:p-5 rounded-2xl bg-[#FAF5FF] dark:bg-purple-950/35 flex items-center justify-between gap-2 cursor-pointer transition-all duration-200 shadow-[0_2px_8px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.04)] hover:shadow-[0_4px_14px_rgba(0,0,0,0.1)] sm:hover:-translate-y-0.5"
         >
           <div className="space-y-0.5 sm:space-y-1 min-w-0 flex-1">
             <span className="text-[11px] sm:text-[13px] font-medium text-slate-600 dark:text-slate-300 block leading-snug">
-              Quá hạn cần xử lý
+              Cần chỉnh sửa
             </span>
             <span className="text-xl sm:text-[28px] font-black text-[#9333EA] dark:text-purple-400 block tracking-tight leading-none py-0.5">
-              {counts.overdue}
+              {counts.needsRevision}
             </span>
           </div>
           <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-full border border-purple-300/70 bg-white/70 dark:bg-slate-800/80 flex items-center justify-center text-[#9333EA] shrink-0">
-            <AlertTriangle className="w-4 h-4 sm:w-4.5 sm:h-4.5 stroke-[1.75]" />
+            <MessageSquare className="w-4 h-4 sm:w-4.5 sm:h-4.5 stroke-[1.75]" />
           </div>
         </div>
       </div>
 
-      {/* Thông báo thời gian thực cho Core Truyền thông khi BCN vừa phê duyệt ấn phẩm */}
+      {/* Thông báo thời gian thực cho Core Truyền thông khi BCN vừa phê duyệt hoặc góp ý chỉnh sửa */}
       {canSubmit && unreadNotifications.length > 0 && (
-        <div className="rounded-2xl bg-gradient-to-r from-emerald-50 via-teal-50/80 to-sky-50/70 dark:from-emerald-950/50 dark:via-teal-950/40 dark:to-slate-900 border border-emerald-200 dark:border-emerald-800/80 p-4 sm:p-5 shadow-xs animate-fadeIn">
+        <div className="rounded-2xl bg-gradient-to-r from-sky-50 via-emerald-50/70 to-amber-50/60 dark:from-slate-900 dark:via-emerald-950/30 dark:to-amber-950/30 border border-sky-200 dark:border-slate-700 p-4 sm:p-5 shadow-xs animate-fadeIn">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-3">
             <div className="flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0 shadow-xs">
+              <div className="w-9 h-9 rounded-xl bg-[#0284C7] text-white flex items-center justify-center shrink-0 shadow-xs">
                 <Bell className="w-4.5 h-4.5" />
               </div>
               <div>
-                <h3 className="text-sm sm:text-base font-black text-emerald-900 dark:text-emerald-200">
-                  Có {unreadNotifications.length} ấn phẩm vừa được Ban Chủ nhiệm phê duyệt!
+                <h3 className="text-sm sm:text-base font-black text-[#061651] dark:text-white">
+                  Có {unreadNotifications.length} thông báo mới từ Ban Chủ nhiệm!
                 </h3>
-                <p className="text-xs text-emerald-700/90 dark:text-emerald-300/80 font-medium">
-                  Core Ban Truyền thông có thể kiểm tra chi tiết từng ấn phẩm đã duyệt ngay bên dưới.
+                <p className="text-xs text-slate-600 dark:text-slate-300 font-medium">
+                  Core Ban Truyền thông kiểm tra các ấn phẩm đã duyệt hoặc feedback cần chỉnh sửa ngay bên dưới.
                 </p>
               </div>
             </div>
             <button
               type="button"
               onClick={() => void markMediaNotificationsRead()}
-              className="self-start sm:self-center inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white dark:bg-slate-800 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 text-emerald-800 dark:text-emerald-200 border border-emerald-300/80 dark:border-emerald-700 text-xs font-bold transition cursor-pointer shrink-0 shadow-2xs"
+              className="self-start sm:self-center inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-[#061651] dark:text-white border border-slate-200 dark:border-slate-700 text-xs font-bold transition cursor-pointer shrink-0 shadow-2xs"
             >
               <Check className="w-3.5 h-3.5" />
               <span>Đánh dấu đã đọc tất cả</span>
@@ -558,49 +607,88 @@ export function MediaApprovalView() {
           </div>
 
           <div className="space-y-2">
-            {unreadNotifications.map((notif) => (
-              <div
-                key={notif.id}
-                className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-xl bg-white/95 dark:bg-slate-900/90 border border-emerald-200/75 dark:border-emerald-800/60"
-              >
-                <div className="flex items-start gap-2.5 min-w-0">
-                  <CheckCircle2 className="w-4.5 h-4.5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
-                  <div className="min-w-0">
-                    <p className="text-xs sm:text-sm font-bold text-[#061651] dark:text-white break-words">
-                      <span className="text-emerald-700 dark:text-emerald-300">Đã duyệt:</span>{' '}
-                      {notif.mediaTitle}{' '}
-                      <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 ml-1">
-                        {notif.mediaType}
-                      </span>
-                    </p>
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                      Phê duyệt bởi <strong>{notif.approvedBy}</strong> • {notif.approvedAt}
-                    </p>
+            {unreadNotifications.map((notif) => {
+              const isRevision = notif.notificationType === 'needs_revision'
+              const matchedItem = mediaPlans.find((m) => m.id === notif.mediaPlanId)
+              return (
+                <div
+                  key={notif.id}
+                  className={`flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-xl bg-white/95 dark:bg-slate-900/90 border ${
+                    isRevision
+                      ? 'border-amber-200/90 dark:border-amber-800/70'
+                      : 'border-emerald-200/80 dark:border-emerald-800/60'
+                  }`}
+                >
+                  <div className="flex items-start gap-2.5 min-w-0">
+                    {isRevision ? (
+                      <AlertCircle className="w-4.5 h-4.5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                    ) : (
+                      <CheckCircle2 className="w-4.5 h-4.5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+                    )}
+                    <div className="min-w-0">
+                      <p className="text-xs sm:text-sm font-bold text-[#061651] dark:text-white break-words">
+                        <span
+                          className={
+                            isRevision
+                              ? 'text-amber-700 dark:text-amber-300'
+                              : 'text-emerald-700 dark:text-emerald-300'
+                          }
+                        >
+                          {isRevision ? 'Cần chỉnh sửa:' : 'Đã duyệt:'}
+                        </span>{' '}
+                        {notif.mediaTitle}{' '}
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 ml-1">
+                          {notif.mediaType}
+                        </span>
+                      </p>
+                      {notif.feedback && (
+                        <p className="text-xs font-semibold text-amber-800 dark:text-amber-200 mt-0.5 break-words">
+                          Feedback BCN: &ldquo;{notif.feedback}&rdquo;
+                        </p>
+                      )}
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                        Phản hồi bởi <strong>{notif.approvedBy}</strong> • {notif.approvedAt}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0 pl-7 sm:pl-0">
+                    {isRevision && matchedItem && (
+                      <button
+                        type="button"
+                        onClick={() => openEditModal(matchedItem)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold transition cursor-pointer"
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                        <span>Sửa ngay</span>
+                      </button>
+                    )}
+                    {notif.mediaLink && (
+                      <a
+                        href={notif.mediaLink}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-sky-50 hover:bg-sky-100 dark:bg-sky-950/60 dark:hover:bg-sky-900/60 text-[#0284C7] dark:text-sky-300 text-xs font-bold transition"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5" />
+                        <span>Mở link</span>
+                      </a>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => void markMediaNotificationsRead([notif.id])}
+                      className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer ${
+                        isRevision
+                          ? 'bg-amber-50 hover:bg-amber-100 text-amber-800 border-amber-200 dark:bg-amber-950/50 dark:text-amber-200 dark:border-amber-800'
+                          : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800'
+                      }`}
+                    >
+                      <Check className="w-3.5 h-3.5" />
+                      <span>Đã xem</span>
+                    </button>
                   </div>
                 </div>
-                <div className="flex items-center gap-2 shrink-0 pl-7 sm:pl-0">
-                  {notif.mediaLink && (
-                    <a
-                      href={notif.mediaLink}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-sky-50 hover:bg-sky-100 dark:bg-sky-950/60 dark:hover:bg-sky-900/60 text-[#0284C7] dark:text-sky-300 text-xs font-bold transition"
-                    >
-                      <ExternalLink className="w-3.5 h-3.5" />
-                      <span>Mở link</span>
-                    </a>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => void markMediaNotificationsRead([notif.id])}
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 text-xs font-bold border border-emerald-200 dark:border-emerald-800 transition cursor-pointer"
-                  >
-                    <Check className="w-3.5 h-3.5" />
-                    <span>Đã xem</span>
-                  </button>
-                </div>
-              </div>
-            ))}
+              )
+            })}
           </div>
         </div>
       )}
@@ -633,13 +721,13 @@ export function MediaApprovalView() {
         </div>
       )}
 
-      {/* Nhật ký thông báo ấn phẩm đã được duyệt */}
+      {/* Nhật ký phản hồi & phê duyệt */}
       {showNotifHistory && mediaNotifications.length > 0 && (
         <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-[0_2px_12px_rgba(0,0,0,0.04)] p-4 sm:p-5 space-y-3 animate-fadeIn">
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-extrabold uppercase tracking-wider text-[#061651] dark:text-slate-200 flex items-center gap-1.5">
               <Sparkles className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-              <span>Nhật ký ấn phẩm đã được Ban Chủ nhiệm phê duyệt</span>
+              <span>Lịch sử phê duyệt &amp; góp ý chỉnh sửa từ BCN</span>
             </span>
             <button
               type="button"
@@ -650,32 +738,47 @@ export function MediaApprovalView() {
             </button>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5 max-h-60 overflow-y-auto pr-1">
-            {mediaNotifications.map((notif) => (
-              <div
-                key={notif.id}
-                className="flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl bg-slate-50/80 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700/70 text-xs"
-              >
-                <div className="min-w-0">
-                  <p className="font-bold text-[#061651] dark:text-white truncate">
-                    {notif.mediaTitle}
-                  </p>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                    {notif.mediaType} • {notif.approvedBy} ({notif.approvedAt})
-                  </p>
+            {mediaNotifications.map((notif) => {
+              const isRevision = notif.notificationType === 'needs_revision'
+              return (
+                <div
+                  key={notif.id}
+                  className="flex items-start justify-between gap-2 px-3 py-2.5 rounded-xl bg-slate-50/80 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700/70 text-xs"
+                >
+                  <div className="min-w-0">
+                    <p className="font-bold text-[#061651] dark:text-white truncate">
+                      <span
+                        className={
+                          isRevision ? 'text-amber-600 mr-1' : 'text-emerald-600 mr-1'
+                        }
+                      >
+                        [{isRevision ? 'Cần sửa' : 'Đã duyệt'}]
+                      </span>
+                      {notif.mediaTitle}
+                    </p>
+                    {notif.feedback && (
+                      <p className="text-[11px] text-amber-700 dark:text-amber-300 mt-0.5 line-clamp-2">
+                        FB: {notif.feedback}
+                      </p>
+                    )}
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                      {notif.approvedBy} • {notif.approvedAt}
+                    </p>
+                  </div>
+                  {notif.mediaLink && (
+                    <a
+                      href={notif.mediaLink}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-[#0284C7] dark:text-sky-400 hover:underline font-bold shrink-0 inline-flex items-center gap-1"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" />
+                      <span>Link</span>
+                    </a>
+                  )}
                 </div>
-                {notif.mediaLink && (
-                  <a
-                    href={notif.mediaLink}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-[#0284C7] dark:text-sky-400 hover:underline font-bold shrink-0 inline-flex items-center gap-1"
-                  >
-                    <ExternalLink className="w-3.5 h-3.5" />
-                    <span>Link</span>
-                  </a>
-                )}
-              </div>
-            ))}
+              )
+            })}
           </div>
         </div>
       )}
@@ -720,7 +823,6 @@ export function MediaApprovalView() {
             })}
           </div>
 
-          {/* Quick Counter khớp y hệt MembersView */}
           <div className="text-xs text-slate-500 dark:text-slate-400 font-medium whitespace-nowrap flex items-center gap-1 self-end sm:self-auto px-1">
             <span>Hiển thị:</span>
             <strong className="text-[#061651] dark:text-white font-bold">
@@ -730,13 +832,13 @@ export function MediaApprovalView() {
           </div>
         </div>
 
-        {/* Hàng 2: Thanh tìm kiếm bo tròn dài & Chip Tiêu chí lọc (Khớp 100% MembersView) */}
+        {/* Hàng 2: Thanh tìm kiếm bo tròn dài & Chip Tiêu chí lọc */}
         <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3 pt-1">
           <div className="relative w-full sm:w-80">
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
-              placeholder="Tìm theo tên ấn phẩm, loại, người gửi..."
+              placeholder="Tìm theo tên ấn phẩm, feedback, người gửi..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="w-full pl-9 pr-8 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-full text-base sm:text-xs font-medium text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:border-[#0284C7] focus:ring-1 focus:ring-[#0284C7]/20 transition shadow-2xs"
@@ -764,6 +866,11 @@ export function MediaApprovalView() {
                 id: 'pending' as StatusFilter,
                 label: `Chờ duyệt (${counts.pending})`,
                 icon: Clock,
+              },
+              {
+                id: 'needs_revision' as StatusFilter,
+                label: `Cần chỉnh sửa (${counts.needsRevision})`,
+                icon: MessageSquare,
               },
               {
                 id: 'approved' as StatusFilter,
@@ -831,6 +938,7 @@ export function MediaApprovalView() {
               const TypeIcon = typeMeta.icon
               const deadlineParts = formatMediaDeadlineParts(item.deadlineAt)
               const isApproved = item.status === 'approved'
+              const isRevision = item.status === 'needs_revision'
               const isBusy = busyPlanId === item.id
               const sttText = String(idx + 1).padStart(2, '0')
 
@@ -865,17 +973,38 @@ export function MediaApprovalView() {
                       className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold shrink-0 border ${
                         isApproved
                           ? 'bg-emerald-50 text-emerald-700 border-emerald-200/90 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800'
-                          : 'bg-rose-50 text-rose-700 border-rose-200/90 dark:bg-rose-950/50 dark:text-rose-300 dark:border-rose-800'
+                          : isRevision
+                          ? 'bg-purple-50 text-purple-700 border-purple-200/90 dark:bg-purple-950/60 dark:text-purple-300 dark:border-purple-800'
+                          : 'bg-amber-50 text-amber-800 border-amber-200/90 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800'
                       }`}
                     >
                       {isApproved ? (
                         <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                      ) : isRevision ? (
+                        <MessageSquare className="w-3.5 h-3.5 text-purple-600 dark:text-purple-400" />
                       ) : (
-                        <Clock className="w-3.5 h-3.5 text-rose-500" />
+                        <Clock className="w-3.5 h-3.5 text-amber-600" />
                       )}
-                      <span>{isApproved ? 'Đã duyệt' : 'Chờ duyệt'}</span>
+                      <span>
+                        {isApproved ? 'Đã duyệt' : isRevision ? 'Cần chỉnh sửa' : 'Chờ duyệt'}
+                      </span>
                     </span>
                   </div>
+
+                  {item.bcnFeedback && (
+                    <div
+                      className={`px-3 py-2 rounded-xl border text-xs ${
+                        isRevision
+                          ? 'bg-amber-50/80 dark:bg-amber-950/30 border-amber-200/80 dark:border-amber-800 text-amber-900 dark:text-amber-200'
+                          : 'bg-slate-50 dark:bg-slate-800/80 border-slate-200/80 dark:border-slate-700 text-slate-700 dark:text-slate-200'
+                      }`}
+                    >
+                      <span className="font-bold block text-[11px]">
+                        Feedback BCN ({item.feedbackByName || 'BCN'}):
+                      </span>
+                      <span className="break-words">{item.bcnFeedback}</span>
+                    </div>
+                  )}
 
                   <div className="flex items-center flex-wrap justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-700/70 text-xs">
                     <div className="flex items-center gap-1.5 flex-wrap">
@@ -926,7 +1055,7 @@ export function MediaApprovalView() {
                           className="flex-1 min-h-[36px] inline-flex items-center justify-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold text-amber-800 dark:text-amber-300 bg-amber-50/70 dark:bg-amber-950/40 hover:bg-amber-100 border border-amber-300/90 cursor-pointer"
                         >
                           <Pencil className="w-3.5 h-3.5" />
-                          <span>Sửa</span>
+                          <span>{isRevision ? 'Sửa & gửi lại' : 'Sửa'}</span>
                         </button>
                         <button
                           type="button"
@@ -941,25 +1070,32 @@ export function MediaApprovalView() {
                     )}
 
                     {canApprove && (
-                      <button
-                        type="button"
-                        disabled={isBusy}
-                        onClick={() => void handleToggleApproval(item)}
-                        className={`w-full min-h-[38px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold shadow-2xs transition cursor-pointer ${
-                          isApproved
-                            ? 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700'
-                            : 'bg-[#0284C7] hover:bg-[#0369A1] text-white'
-                        }`}
-                      >
-                        <Check className="w-4 h-4" />
-                        <span>
-                          {isBusy
-                            ? 'Đang lưu...'
-                            : isApproved
-                            ? 'Chuyển về Chờ duyệt'
-                            : 'Ban Chủ nhiệm Duyệt bài'}
-                        </span>
-                      </button>
+                      <>
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => openRevisionModal(item)}
+                          className="flex-1 min-h-[38px] inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold text-amber-800 dark:text-amber-300 bg-amber-50/80 hover:bg-amber-100 border border-amber-300/90 dark:bg-amber-950/40 dark:border-amber-800 cursor-pointer"
+                        >
+                          <MessageSquare className="w-3.5 h-3.5" />
+                          <span>{isRevision ? 'Sửa FB' : 'Cần sửa (FB)'}</span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => void handleApproveDirect(item)}
+                          className={`flex-1 min-h-[38px] inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold shadow-2xs transition cursor-pointer ${
+                            isApproved
+                              ? 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700'
+                              : 'bg-[#0284C7] hover:bg-[#0369A1] text-white'
+                          }`}
+                        >
+                          <Check className="w-4 h-4" />
+                          <span>
+                            {isBusy ? 'Đang lưu...' : isApproved ? 'Hoàn duyệt' : 'Duyệt bài'}
+                          </span>
+                        </button>
+                      </>
                     )}
                   </div>
                 </div>
@@ -968,7 +1104,7 @@ export function MediaApprovalView() {
           )}
         </div>
 
-        {/* DESKTOP TABLE (Khớp 100% MembersView: #0284C7 header, divide-x, nền trắng tinh khiết, pill pastel mềm) */}
+        {/* DESKTOP TABLE (Khớp 100% MembersView) */}
         <div className="rounded-xl overflow-hidden border border-slate-200/90 dark:border-slate-800 shadow-2xs">
           <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-left text-xs sm:text-sm text-slate-700 dark:text-slate-200 border-collapse">
@@ -978,15 +1114,15 @@ export function MediaApprovalView() {
                     STT
                   </th>
                   <th className="py-3 px-4 min-w-[260px] font-bold text-white whitespace-nowrap">
-                    TÊN ẤN PHẨM &amp; NGƯỜI GỬI
-                  </th>
-                  <th className="py-3 px-3 text-center w-[140px] font-bold text-white whitespace-nowrap">
-                    LOẠI ẤN PHẨM
+                    TÊN ẤN PHẨM &amp; FEEDBACK
                   </th>
                   <th className="py-3 px-3 text-center w-[130px] font-bold text-white whitespace-nowrap">
+                    LOẠI ẤN PHẨM
+                  </th>
+                  <th className="py-3 px-3 text-center w-[125px] font-bold text-white whitespace-nowrap">
                     LIÊN KẾT
                   </th>
-                  <th className="py-3 px-3 text-center w-[160px] font-bold text-white whitespace-nowrap">
+                  <th className="py-3 px-3 text-center w-[150px] font-bold text-white whitespace-nowrap">
                     <button
                       type="button"
                       onClick={toggleDeadlineSort}
@@ -997,10 +1133,10 @@ export function MediaApprovalView() {
                       <ArrowUpDown className="w-3.5 h-3.5 text-sky-100 shrink-0" />
                     </button>
                   </th>
-                  <th className="py-3 px-3 text-center w-[160px] font-bold text-white whitespace-nowrap">
+                  <th className="py-3 px-3 text-center w-[155px] font-bold text-white whitespace-nowrap">
                     BCN DUYỆT
                   </th>
-                  <th className="py-3 px-3 text-center w-[160px] font-bold text-sky-100 whitespace-nowrap">
+                  <th className="py-3 px-3 text-center w-[195px] font-bold text-sky-100 whitespace-nowrap">
                     THAO TÁC
                   </th>
                 </tr>
@@ -1047,6 +1183,7 @@ export function MediaApprovalView() {
                     const TypeIcon = typeMeta.icon
                     const deadlineParts = formatMediaDeadlineParts(item.deadlineAt)
                     const isApproved = item.status === 'approved'
+                    const isRevision = item.status === 'needs_revision'
                     const isBusy = busyPlanId === item.id
                     const sttText = String(idx + 1).padStart(2, '0')
 
@@ -1060,26 +1197,40 @@ export function MediaApprovalView() {
                           #{sttText}
                         </td>
 
-                        {/* 2. TÊN ẤN PHẨM & NGƯỜI GỬI */}
+                        {/* 2. TÊN ẤN PHẨM & FEEDBACK */}
                         <td className="py-3 px-4 align-middle">
-                          <div className="flex items-center gap-3 min-w-0">
+                          <div className="flex items-start gap-3 min-w-0">
                             <div
-                              className={`w-9 h-9 rounded-full border font-bold flex items-center justify-center shrink-0 shadow-2xs ${typeMeta.boxClass}`}
+                              className={`w-9 h-9 rounded-full border font-bold flex items-center justify-center shrink-0 shadow-2xs mt-0.5 ${typeMeta.boxClass}`}
                             >
                               <TypeIcon className="w-4 h-4" />
                             </div>
-                            <div className="min-w-0">
+                            <div className="min-w-0 space-y-1">
                               <p className="font-bold text-[#061651] dark:text-white text-xs sm:text-[13.5px] group-hover:text-[#0284C7] dark:group-hover:text-sky-400 transition-colors leading-snug break-words">
                                 {item.title}
                               </p>
-                              <p className="text-[11px] text-slate-500 dark:text-slate-400 font-normal mt-0.5 truncate">
+                              <p className="text-[11px] text-slate-500 dark:text-slate-400 font-normal truncate">
                                 Gửi bởi {item.submittedByName} • {item.submittedAt}
                               </p>
+                              {item.bcnFeedback && (
+                                <div
+                                  className={`mt-1 px-2.5 py-1.5 rounded-lg border text-[11px] leading-snug break-words ${
+                                    isRevision
+                                      ? 'bg-amber-50/90 dark:bg-amber-950/35 border-amber-200/90 dark:border-amber-800 text-amber-900 dark:text-amber-200'
+                                      : 'bg-slate-50 dark:bg-slate-800/80 border-slate-200/80 dark:border-slate-700 text-slate-700 dark:text-slate-300'
+                                  }`}
+                                >
+                                  <span className="font-bold">
+                                    Feedback ({item.feedbackByName || 'BCN'}):{' '}
+                                  </span>
+                                  <span>{item.bcnFeedback}</span>
+                                </div>
+                              )}
                             </div>
                           </div>
                         </td>
 
-                        {/* 3. LOẠI ẤN PHẨM (Pill mềm mại chuẩn MembersView) */}
+                        {/* 3. LOẠI ẤN PHẨM */}
                         <td className="py-3 px-3 text-center align-middle">
                           <span
                             className={`inline-block px-3 py-1 rounded-lg text-xs font-bold whitespace-nowrap shadow-2xs ${typeMeta.pillClass}`}
@@ -1136,67 +1287,45 @@ export function MediaApprovalView() {
 
                         {/* 6. BCN DUYỆT */}
                         <td className="py-3 px-3 text-center align-middle">
-                          {canApprove ? (
-                            <button
-                              type="button"
-                              disabled={isBusy}
-                              onClick={() => void handleToggleApproval(item)}
-                              className={`inline-flex flex-col items-center justify-center gap-0.5 px-3 py-1.5 rounded-lg border text-xs font-bold transition shadow-2xs cursor-pointer disabled:opacity-60 active:scale-95 ${
+                          <div className="inline-flex flex-col items-center justify-center gap-0.5">
+                            <span
+                              className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-bold border whitespace-nowrap shadow-2xs ${
                                 isApproved
-                                  ? 'bg-emerald-50 hover:bg-emerald-100/80 text-emerald-700 border-emerald-200/90 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800'
-                                  : 'bg-rose-50/80 hover:bg-sky-50 text-rose-700 hover:text-[#0284C7] border-rose-200/90 hover:border-sky-300 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800'
+                                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200/90 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800'
+                                  : isRevision
+                                  ? 'bg-purple-50 text-purple-700 border-purple-200/90 dark:bg-purple-950/50 dark:text-purple-300 dark:border-purple-800'
+                                  : 'bg-amber-50 text-amber-800 border-amber-200/90 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800'
                               }`}
-                              title={
-                                isApproved
-                                  ? `Đã duyệt bởi ${item.approvedByName || 'BCN'} (${item.approvedAt || ''}). Bấm để chuyển về Chờ duyệt.`
-                                  : 'Bấm để Ban Chủ nhiệm phê duyệt ấn phẩm này ngay'
-                              }
                             >
-                              <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
-                                {isApproved ? (
-                                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                                ) : (
-                                  <span className="w-3.5 h-3.5 rounded border-2 border-rose-400 bg-white dark:bg-slate-800 shrink-0" />
-                                )}
-                                <span>
-                                  {isBusy ? 'Đang lưu...' : isApproved ? 'Đã duyệt' : 'Chờ duyệt'}
-                                </span>
-                              </span>
-                              {isApproved && item.approvedByName && (
-                                <span className="text-[10px] font-semibold text-emerald-700/80 dark:text-emerald-300/80 max-w-[130px] truncate">
-                                  {item.approvedByName}
-                                </span>
+                              {isApproved ? (
+                                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                              ) : isRevision ? (
+                                <MessageSquare className="w-3.5 h-3.5 text-purple-600 dark:text-purple-400 shrink-0" />
+                              ) : (
+                                <Clock className="w-3.5 h-3.5 text-amber-600 shrink-0" />
                               )}
-                            </button>
-                          ) : (
-                            <div
-                              className="inline-flex flex-col items-center justify-center gap-0.5 select-none"
-                              title="Chỉ Ban Chủ nhiệm mới có quyền phê duyệt để đảm bảo công bằng"
-                            >
-                              <span
-                                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-bold border whitespace-nowrap shadow-2xs ${
-                                  isApproved
-                                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200/90 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800'
-                                    : 'bg-rose-50 text-rose-700 border-rose-200/90 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800'
-                                }`}
-                              >
-                                {isApproved ? (
-                                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                                ) : (
-                                  <Clock className="w-3.5 h-3.5 text-rose-500 shrink-0" />
-                                )}
-                                <span>{isApproved ? 'Đã duyệt' : 'Chờ duyệt'}</span>
+                              <span>
+                                {isApproved
+                                  ? 'Đã duyệt'
+                                  : isRevision
+                                  ? 'Cần chỉnh sửa'
+                                  : 'Chờ duyệt'}
                               </span>
-                              {isApproved && item.approvedByName && (
-                                <span className="text-[10px] font-semibold text-emerald-700/80 dark:text-emerald-300/80 max-w-[130px] truncate">
-                                  {item.approvedByName}
-                                </span>
-                              )}
-                            </div>
-                          )}
+                            </span>
+                            {isApproved && item.approvedByName && (
+                              <span className="text-[10px] font-semibold text-emerald-700/80 dark:text-emerald-300/80 max-w-[135px] truncate">
+                                {item.approvedByName}
+                              </span>
+                            )}
+                            {isRevision && item.feedbackByName && (
+                              <span className="text-[10px] font-semibold text-purple-700/80 dark:text-purple-300/80 max-w-[135px] truncate">
+                                {item.feedbackByName}
+                              </span>
+                            )}
+                          </div>
                         </td>
 
-                        {/* 7. THAO TÁC (Sửa & Xóa chuẩn MembersView cho Core TT; Duyệt nhanh cho BCN) */}
+                        {/* 7. THAO TÁC */}
                         <td className="py-3 px-3 text-center align-middle whitespace-nowrap">
                           {canSubmit ? (
                             <div className="flex items-center justify-center gap-1.5">
@@ -1205,10 +1334,14 @@ export function MediaApprovalView() {
                                 disabled={isBusy}
                                 onClick={() => openEditModal(item)}
                                 className="px-2.5 py-1 rounded-lg text-xs font-bold text-amber-800 dark:text-amber-300 bg-amber-50/70 dark:bg-amber-950/40 hover:bg-amber-100 border border-amber-300/90 dark:border-amber-800 transition shadow-2xs inline-flex items-center gap-1 cursor-pointer active:scale-95 disabled:opacity-50"
-                                title="Chỉnh sửa thông tin ấn phẩm"
+                                title={
+                                  isRevision
+                                    ? 'Chỉnh sửa theo feedback BCN và gửi duyệt lại'
+                                    : 'Chỉnh sửa thông tin ấn phẩm'
+                                }
                               >
                                 <Pencil className="w-3 h-3" />
-                                <span>Sửa</span>
+                                <span>{isRevision ? 'Sửa lại' : 'Sửa'}</span>
                               </button>
                               <button
                                 type="button"
@@ -1222,21 +1355,38 @@ export function MediaApprovalView() {
                               </button>
                             </div>
                           ) : (
-                            <div className="flex items-center justify-center">
+                            <div className="flex items-center justify-center gap-1.5">
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => openRevisionModal(item)}
+                                className="px-2.5 py-1 rounded-lg text-xs font-bold text-amber-800 dark:text-amber-300 bg-amber-50/70 dark:bg-amber-950/40 hover:bg-amber-100 border border-amber-300/90 dark:border-amber-800 transition shadow-2xs inline-flex items-center gap-1 cursor-pointer active:scale-95 disabled:opacity-50"
+                                title="Gửi feedback góp ý và chuyển ấn phẩm sang trạng thái Cần chỉnh sửa"
+                              >
+                                <MessageSquare className="w-3 h-3" />
+                                <span>{isRevision ? 'Sửa FB' : 'Cần sửa'}</span>
+                              </button>
+
                               {isApproved ? (
-                                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200/90 dark:border-emerald-800 text-[11px] font-bold shadow-2xs">
-                                  <Clock className="w-3 h-3" />
-                                  <span>{item.approvedAt || 'Đã duyệt'}</span>
-                                </span>
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() => void handleApproveDirect(item)}
+                                  className="px-2.5 py-1 rounded-lg text-xs font-bold text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 border border-slate-200 dark:border-slate-700 transition shadow-2xs inline-flex items-center gap-1 cursor-pointer active:scale-95 disabled:opacity-50"
+                                  title="Chuyển về trạng thái Chờ duyệt"
+                                >
+                                  <span>Hoàn duyệt</span>
+                                </button>
                               ) : (
                                 <button
                                   type="button"
                                   disabled={isBusy}
-                                  onClick={() => void handleToggleApproval(item)}
-                                  className="px-3 py-1 rounded-lg text-xs font-bold text-white bg-[#0284C7] hover:bg-[#0369A1] transition shadow-2xs inline-flex items-center gap-1 cursor-pointer active:scale-95 disabled:opacity-50"
+                                  onClick={() => void handleApproveDirect(item)}
+                                  className="px-2.5 py-1 rounded-lg text-xs font-bold text-white bg-[#0284C7] hover:bg-[#0369A1] transition shadow-2xs inline-flex items-center gap-1 cursor-pointer active:scale-95 disabled:opacity-50"
+                                  title="Phê duyệt ấn phẩm này"
                                 >
                                   <Check className="w-3.5 h-3.5" />
-                                  <span>Duyệt bài</span>
+                                  <span>{isBusy ? 'Đang lưu...' : 'Duyệt'}</span>
                                 </button>
                               )}
                             </div>
@@ -1292,6 +1442,16 @@ export function MediaApprovalView() {
                 <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-600 dark:text-rose-300 text-xs font-bold flex items-center gap-2">
                   <AlertCircle className="w-4 h-4 shrink-0" />
                   <span>{formError}</span>
+                </div>
+              )}
+
+              {editingItem?.bcnFeedback && (
+                <div className="p-3 rounded-xl bg-purple-50 dark:bg-purple-950/40 border border-purple-200 dark:border-purple-800 text-purple-900 dark:text-purple-200 text-xs space-y-1">
+                  <span className="font-bold flex items-center gap-1.5">
+                    <MessageSquare className="w-3.5 h-3.5 text-purple-600 dark:text-purple-400" />
+                    <span>Góp ý chỉnh sửa từ Ban Chủ nhiệm ({editingItem.feedbackByName || 'BCN'}):</span>
+                  </span>
+                  <p className="font-medium leading-relaxed break-words">{editingItem.bcnFeedback}</p>
                 </div>
               )}
 
@@ -1378,9 +1538,86 @@ export function MediaApprovalView() {
                 >
                   {isSubmittingForm
                     ? 'Đang gửi...'
+                    : editingItem?.status === 'needs_revision'
+                    ? 'Lưu & Gửi duyệt lại'
                     : editingItem
                     ? 'Lưu thay đổi'
                     : 'Thêm ấn phẩm'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Yêu cầu chỉnh sửa & Nhập Feedback (Dành riêng cho Ban Chủ nhiệm) */}
+      {revisionItem && canApprove && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/50 backdrop-blur-xs animate-fadeIn"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) closeRevisionModal()
+          }}
+        >
+          <div className="bg-white dark:bg-slate-900 rounded-3xl max-w-md w-full border border-slate-100 dark:border-slate-800 shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+            <div className="px-5 sm:px-6 pt-5 pb-3.5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <h3 className="text-base sm:text-lg font-black text-[#061651] dark:text-white tracking-tight truncate">
+                  Gửi Feedback • Yêu cầu chỉnh sửa
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                  Ấn phẩm: <strong>{revisionItem.title}</strong>
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={closeRevisionModal}
+                className="w-8 h-8 rounded-full border border-slate-200 dark:border-slate-700 text-slate-400 hover:text-slate-700 dark:hover:text-white flex items-center justify-center transition cursor-pointer shrink-0"
+                aria-label="Đóng"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSubmitRevision} className="p-5 sm:p-6 space-y-4">
+              {revisionError && (
+                <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-600 dark:text-rose-300 text-xs font-bold flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0" />
+                  <span>{revisionError}</span>
+                </div>
+              )}
+
+              <div>
+                <label className="block text-xs sm:text-[13px] font-bold text-[#061651] dark:text-white mb-1.5">
+                  Nội dung feedback cần chỉnh sửa <span className="text-rose-500">*</span>
+                </label>
+                <textarea
+                  rows={4}
+                  value={revisionFeedback}
+                  onChange={(e) => setRevisionFeedback(e.target.value)}
+                  placeholder="Nhập rõ điểm cần hoàn thiện (VD: Điều chỉnh bố cục chữ, kiểm tra lỗi chính tả tiêu đề, bổ sung logo VNU-IS...)"
+                  className="w-full rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:border-[#0284C7] focus:ring-2 focus:ring-[#0284C7]/20 p-3 text-sm font-medium text-[#061651] dark:text-white placeholder:text-slate-400 outline-none transition resize-y"
+                  required
+                />
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1.5">
+                  Sau khi gửi, trạng thái ấn phẩm sẽ chuyển sang <strong>Cần chỉnh sửa</strong> và báo ngay cho Core Ban Truyền thông.
+                </p>
+              </div>
+
+              <div className="flex items-center justify-end gap-2.5 pt-1">
+                <button
+                  type="button"
+                  onClick={closeRevisionModal}
+                  disabled={isSubmittingRevision}
+                  className="h-10 px-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 text-slate-700 dark:text-slate-200 text-xs sm:text-sm font-bold transition cursor-pointer"
+                >
+                  Hủy
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSubmittingRevision}
+                  className="h-10 px-4 rounded-xl bg-amber-600 hover:bg-amber-700 disabled:opacity-60 text-white text-xs sm:text-sm font-bold shadow-xs transition active:scale-95 cursor-pointer"
+                >
+                  {isSubmittingRevision ? 'Đang gửi...' : 'Gửi Feedback & Cần chỉnh sửa'}
                 </button>
               </div>
             </form>
@@ -1411,7 +1648,7 @@ export function MediaApprovalView() {
                   </>
                 ) : (
                   <>
-                    Ấn phẩm <strong>&ldquo;{confirmState.item.title}&rdquo;</strong> đang ở trạng thái Đã duyệt. Bạn muốn hoàn lại trạng thái Chờ duyệt để Core Truyền thông chỉnh sửa/kiểm tra lại?
+                    Ấn phẩm <strong>&ldquo;{confirmState.item.title}&rdquo;</strong> đang ở trạng thái Đã duyệt. Bạn muốn hoàn lại trạng thái Chờ duyệt để kiểm tra lại?
                   </>
                 )}
               </p>

@@ -1047,6 +1047,7 @@ export async function POST(request: Request) {
       bcnSurveyNotes,
       mediaPlan,
       mediaPlanId,
+      bcnFeedback,
       notificationIds,
     } = body
     const supabase = createAdminClient()
@@ -1119,6 +1120,7 @@ export async function POST(request: Request) {
         'update_media_plan',
         'delete_media_plan',
         'approve_media_plan',
+        'request_media_revision',
         'unapprove_media_plan',
         'mark_media_notification_read',
       ].includes(String(action || ''))
@@ -1218,6 +1220,7 @@ export async function POST(request: Request) {
       'update_media_plan',
       'delete_media_plan',
       'approve_media_plan',
+      'request_media_revision',
       'unapprove_media_plan',
       'mark_media_notification_read',
     ]).has(String(action || ''))
@@ -2809,9 +2812,13 @@ export async function POST(request: Request) {
             normalizedLink !== (prev.linkUrl || '') ||
             nextDeadline !== prev.deadlineAt
 
-          // Bảo toàn tính công bằng: nếu Core TT sửa nội dung/link của bài đã duyệt -> tự đưa về Chờ BCN duyệt lại
-          const resetToPending = prev.status === 'approved' && contentChanged
-          if (resetToPending) {
+          // Bảo toàn tính công bằng & hoàn thiện quy trình sửa bài:
+          // - Nếu Core TT sửa nội dung/link của bài đã duyệt -> chuyển về Chờ duyệt để BCN kiểm tra lại
+          // - Nếu Core TT sửa bài đang ở trạng thái Cần chỉnh sửa -> tự chuyển về Chờ duyệt (Chờ BCN duyệt lại)
+          const resetFromApproved = prev.status === 'approved' && contentChanged
+          const resubmitFromRevision = prev.status === 'needs_revision'
+          const nextStatus = resetFromApproved || resubmitFromRevision ? 'pending' : prev.status
+          if (resetFromApproved || resubmitFromRevision) {
             shouldClearApprovalNotifications = true
           }
 
@@ -2821,9 +2828,9 @@ export async function POST(request: Request) {
             type: nextType,
             linkUrl: normalizedLink,
             deadlineAt: nextDeadline,
-            status: resetToPending ? 'pending' : prev.status,
-            ...(resetToPending
-              ? { approvedById: undefined, approvedByName: undefined, approvedAt: undefined }
+            status: nextStatus,
+            ...(resetFromApproved
+              ? { approvedById: undefined, approvedByName: undefined, approvedAt: undefined, bcnFeedback: undefined, feedbackByName: undefined, feedbackAt: undefined }
               : {}),
             updatedAt: serverNowMs,
           }
@@ -2973,7 +2980,7 @@ export async function POST(request: Request) {
             typeof expectedUpdatedAt === 'number' &&
             expectedUpdatedAt > 0 &&
             Number(prev.updatedAt || 0) > expectedUpdatedAt &&
-            prev.status === 'pending'
+            (prev.status === 'pending' || prev.status === 'needs_revision')
           ) {
             return {
               conflict: {
@@ -2988,12 +2995,24 @@ export async function POST(request: Request) {
             return { skip: true, value: baseList }
           }
           newlyTransitionedToApproved = true
+          const cleanApproveNote = String(bcnFeedback || note || '').trim()
           const nextItem: MediaPlanItem = {
             ...prev,
             status: 'approved',
             approvedById: verifiedActor.actor?.id || 'bcn',
             approvedByName: verifiedActor.actor?.name || 'Ban Chủ nhiệm',
             approvedAt: serverFormattedTime,
+            ...(cleanApproveNote
+              ? {
+                  bcnFeedback: cleanApproveNote,
+                  feedbackByName: verifiedActor.actor?.name || 'Ban Chủ nhiệm',
+                  feedbackAt: serverFormattedTime,
+                }
+              : {
+                  bcnFeedback: undefined,
+                  feedbackByName: undefined,
+                  feedbackAt: undefined,
+                }),
             updatedAt: serverNowMs,
           }
           approvedItemForNotif = nextItem
@@ -3011,10 +3030,12 @@ export async function POST(request: Request) {
         const item = approvedItemForNotif as MediaPlanItem
         const newNotif: MediaApprovalNotification = {
           id: `mnot-${serverNowMs}-${Math.random().toString(36).slice(2, 7)}`,
+          notificationType: 'approved',
           mediaPlanId: item.id,
           mediaTitle: item.title,
           mediaType: item.type,
           ...(item.linkUrl ? { mediaLink: item.linkUrl } : {}),
+          ...(item.bcnFeedback ? { feedback: item.bcnFeedback } : {}),
           approvedBy: item.approvedByName || 'Ban Chủ nhiệm',
           approvedAt: item.approvedAt || serverFormattedTime,
           createdAtMs: serverNowMs,
@@ -3037,6 +3058,126 @@ export async function POST(request: Request) {
         })
         if (casNotif.ok && Array.isArray(casNotif.value)) {
           cachedMediaNotifications = casNotif.value
+        }
+      }
+    }
+
+    if (action === 'request_media_revision') {
+      const targetId = String(mediaPlanId || mediaPlan?.id || '').trim()
+      const cleanFeedback = String(bcnFeedback || note || '').trim()
+      if (!targetId) {
+        return NextResponse.json(
+          { success: false, rejected: true, cloudSynced: false, error: 'Thiếu mã ấn phẩm cần góp ý chỉnh sửa.' },
+          { status: 400, headers: NO_STORE_HEADERS }
+        )
+      }
+      if (!cleanFeedback) {
+        return NextResponse.json(
+          { success: false, rejected: true, cloudSynced: false, error: 'Vui lòng nhập nội dung feedback cần Core Truyền thông chỉnh sửa.' },
+          { status: 400, headers: NO_STORE_HEADERS }
+        )
+      }
+
+      const activeDelMediaSet = new Set(cachedDeletedMediaPlanIds || [])
+      let revisedItemForNotif: MediaPlanItem | null = null
+
+      const casRevisionMedia = await saveSettingWithMergeCAS<MediaPlanItem[]>({
+        key: 'issac_media_plans_cloud',
+        description: 'Cloud synchronized media plans & approval items for iSSAC Web',
+        transform: (currentDbList) => {
+          const baseList = Array.isArray(currentDbList)
+            ? currentDbList
+            : Array.isArray(cachedMediaPlans)
+              ? cachedMediaPlans
+              : []
+          if (activeDelMediaSet.has(targetId)) {
+            return {
+              conflict: {
+                status: 409,
+                error: 'Ấn phẩm này đã bị xóa trước đó.',
+              },
+            }
+          }
+          const idx = baseList.findIndex((m) => m?.id === targetId)
+          if (idx === -1) {
+            return {
+              conflict: {
+                status: 404,
+                error: 'Không tìm thấy ấn phẩm trong cơ sở dữ liệu.',
+              },
+            }
+          }
+          const prev = baseList[idx]
+          if (
+            typeof expectedUpdatedAt === 'number' &&
+            expectedUpdatedAt > 0 &&
+            Number(prev.updatedAt || 0) > expectedUpdatedAt &&
+            prev.status !== 'approved'
+          ) {
+            return {
+              conflict: {
+                status: 409,
+                error:
+                  'Ấn phẩm vừa được Core Truyền thông cập nhật bản mới. Hệ thống đã tải lại bản mới nhất để Ban Chủ nhiệm xem xét!',
+              },
+            }
+          }
+
+          const reviewerName = verifiedActor.actor?.name || 'Ban Chủ nhiệm'
+          const nextItem: MediaPlanItem = {
+            ...prev,
+            status: 'needs_revision',
+            bcnFeedback: cleanFeedback,
+            feedbackByName: reviewerName,
+            feedbackAt: serverFormattedTime,
+            approvedById: undefined,
+            approvedByName: undefined,
+            approvedAt: undefined,
+            updatedAt: serverNowMs,
+          }
+          revisedItemForNotif = nextItem
+          const nextList = [...baseList]
+          nextList[idx] = nextItem
+          return { nextValue: nextList }
+        },
+      })
+      if (casRevisionMedia.conflict) return buildConflictResponse(casRevisionMedia.conflict)
+      if (casRevisionMedia.ok && Array.isArray(casRevisionMedia.value)) {
+        cachedMediaPlans = casRevisionMedia.value
+      }
+
+      if (revisedItemForNotif) {
+        const item = revisedItemForNotif as MediaPlanItem
+        const revNotif: MediaApprovalNotification = {
+          id: `mnot-${serverNowMs}-${Math.random().toString(36).slice(2, 7)}`,
+          notificationType: 'needs_revision',
+          mediaPlanId: item.id,
+          mediaTitle: item.title,
+          mediaType: item.type,
+          ...(item.linkUrl ? { mediaLink: item.linkUrl } : {}),
+          feedback: cleanFeedback,
+          approvedBy: item.feedbackByName || 'Ban Chủ nhiệm',
+          approvedAt: item.feedbackAt || serverFormattedTime,
+          createdAtMs: serverNowMs,
+          message: `Ban Chủ nhiệm (${item.feedbackByName || 'BCN'}) yêu cầu chỉnh sửa ấn phẩm "${item.title}": ${cleanFeedback}`,
+          readByUserIds: [],
+        }
+
+        const casNotifRev = await saveSettingWithMergeCAS<MediaApprovalNotification[]>({
+          key: 'issac_media_notifications_cloud',
+          description: 'Cloud synchronized media approval notifications for iSSAC Web',
+          transform: (curNotifs) => {
+            const list = Array.isArray(curNotifs)
+              ? curNotifs
+              : Array.isArray(cachedMediaNotifications)
+                ? cachedMediaNotifications
+                : []
+            const withoutSamePlan = list.filter((n) => n?.mediaPlanId !== item.id)
+            return { nextValue: [revNotif, ...withoutSamePlan].slice(0, 50) }
+          },
+        })
+        if (casNotifRev.ok && Array.isArray(casNotifRev.value)) {
+          cachedMediaNotifications = casNotifRev.value
         }
       }
     }

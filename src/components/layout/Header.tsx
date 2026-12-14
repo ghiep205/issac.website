@@ -20,6 +20,7 @@ import {
   CheckCircle2,
   Check,
   Megaphone,
+  AlertCircle,
   ExternalLink as ExternalIcon,
 } from 'lucide-react'
 import type { MediaApprovalNotification } from '@/lib/mediaPlanData'
@@ -344,47 +345,69 @@ export function Header({
 
                   {unreadMediaList.length > 0 ? (
                     <div className="space-y-1.5 max-h-60 overflow-y-auto pr-0.5">
-                      {unreadMediaList.map((notif) => (
-                        <div
-                          key={notif.id}
-                          className="p-2.5 rounded-xl bg-emerald-50/75 dark:bg-emerald-950/35 border border-emerald-200/80 dark:border-emerald-800/70 space-y-1.5"
-                        >
-                          <div className="flex items-start gap-2">
-                            <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
-                            <div className="min-w-0 flex-1">
-                              <p className="font-bold text-[#061651] dark:text-white leading-snug">
-                                Ấn phẩm &ldquo;{notif.mediaTitle}&rdquo; đã được duyệt!
-                              </p>
-                              <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                                {notif.mediaType} • {notif.approvedBy} • {notif.approvedAt}
-                              </p>
+                      {unreadMediaList.map((notif) => {
+                        const isRevision = notif.notificationType === 'needs_revision'
+                        return (
+                          <div
+                            key={notif.id}
+                            className={`p-2.5 rounded-xl border space-y-1.5 ${
+                              isRevision
+                                ? 'bg-amber-50/85 dark:bg-amber-950/40 border-amber-200/90 dark:border-amber-800/70'
+                                : 'bg-emerald-50/75 dark:bg-emerald-950/35 border-emerald-200/80 dark:border-emerald-800/70'
+                            }`}
+                          >
+                            <div className="flex items-start gap-2">
+                              {isRevision ? (
+                                <AlertCircle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                              ) : (
+                                <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+                              )}
+                              <div className="min-w-0 flex-1">
+                                <p className="font-bold text-[#061651] dark:text-white leading-snug">
+                                  {isRevision
+                                    ? `Cần chỉnh sửa: "${notif.mediaTitle}"`
+                                    : `Ấn phẩm "${notif.mediaTitle}" đã được duyệt!`}
+                                </p>
+                                {isRevision && notif.feedback && (
+                                  <p className="text-[11px] font-semibold text-amber-800 dark:text-amber-200 mt-0.5 break-words">
+                                    FB: {notif.feedback}
+                                  </p>
+                                )}
+                                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                                  {notif.mediaType} • {notif.approvedBy} • {notif.approvedAt}
+                                </p>
+                              </div>
+                            </div>
+                            <div className="flex items-center justify-end gap-2">
+                              {notif.mediaLink && (
+                                <a
+                                  href={notif.mediaLink}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white dark:bg-slate-800 text-[#0284C7] dark:text-sky-400 font-bold border border-sky-200/70 dark:border-sky-800"
+                                >
+                                  <ExternalIcon className="w-3 h-3" />
+                                  <span>Link</span>
+                                </a>
+                              )}
+                              {onMarkMediaNotificationsRead && (
+                                <button
+                                  type="button"
+                                  onClick={() => onMarkMediaNotificationsRead([notif.id])}
+                                  className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-white font-bold cursor-pointer ${
+                                    isRevision
+                                      ? 'bg-amber-600 hover:bg-amber-700'
+                                      : 'bg-emerald-600 hover:bg-emerald-700'
+                                  }`}
+                                >
+                                  <Check className="w-3 h-3" />
+                                  <span>Đã xem</span>
+                                </button>
+                              )}
                             </div>
                           </div>
-                          <div className="flex items-center justify-end gap-2">
-                            {notif.mediaLink && (
-                              <a
-                                href={notif.mediaLink}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white dark:bg-slate-800 text-[#0284C7] dark:text-sky-400 font-bold border border-sky-200/70 dark:border-sky-800"
-                              >
-                                <ExternalIcon className="w-3 h-3" />
-                                <span>Link</span>
-                              </a>
-                            )}
-                            {onMarkMediaNotificationsRead && (
-                              <button
-                                type="button"
-                                onClick={() => onMarkMediaNotificationsRead([notif.id])}
-                                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer"
-                              >
-                                <Check className="w-3 h-3" />
-                                <span>Đã xem</span>
-                              </button>
-                            )}
-                          </div>
-                        </div>
-                      ))}
+                        )
+                      })}
                     </div>
                   ) : !isBCN || (pendingCount === 0 && pendingMediaCount === 0) ? (
                     <div className="py-4 text-center text-slate-400 dark:text-slate-500">

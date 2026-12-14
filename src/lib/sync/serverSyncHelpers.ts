@@ -468,6 +468,7 @@ const BCN_ONLY_SYNC_ACTIONS = new Set([
   'delete_survey_event',
   'save_survey_custom_questions',
   'approve_media_plan',
+  'request_media_revision',
   'unapprove_media_plan',
 ])
 

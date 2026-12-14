@@ -470,6 +470,74 @@ describe('Media Plan Approval (Duyệt kế hoạch TT): Strict RBAC, CAS Sync &
     expect(editJson.mediaPlans[0].approvedByName).toBeUndefined()
     expect(editJson.mediaNotifications).toHaveLength(0)
 
+    // 8b. BCN sends Feedback & moves status to needs_revision (Core TT blocked from calling this action)
+    const coreRevRes = await POST(
+      new Request('http://localhost/api/db/sync', {
+        method: 'POST',
+        headers: coreDuongHeaders,
+        body: JSON.stringify({
+          action: 'request_media_revision',
+          mediaPlanId: 'mp-1',
+          bcnFeedback: 'Thử tự chuyển',
+        }),
+      })
+    )
+    expect(coreRevRes.status).toBe(403)
+
+    const emptyRevRes = await POST(
+      new Request('http://localhost/api/db/sync', {
+        method: 'POST',
+        headers: bcnHiepHeaders,
+        body: JSON.stringify({
+          action: 'request_media_revision',
+          mediaPlanId: 'mp-1',
+          bcnFeedback: '   ',
+        }),
+      })
+    )
+    expect(emptyRevRes.status).toBe(400)
+
+    const revRes = await POST(
+      new Request('http://localhost/api/db/sync', {
+        method: 'POST',
+        headers: bcnHiepHeaders,
+        body: JSON.stringify({
+          action: 'request_media_revision',
+          mediaPlanId: 'mp-1',
+          bcnFeedback: 'Sửa lại font tiêu đề và thêm logo CLB',
+        }),
+      })
+    )
+    expect(revRes.status).toBe(200)
+    const revJson = await revRes.json()
+    expect(revJson.mediaPlans[0].status).toBe('needs_revision')
+    expect(revJson.mediaPlans[0].bcnFeedback).toBe('Sửa lại font tiêu đề và thêm logo CLB')
+    expect(revJson.mediaNotifications).toHaveLength(1)
+    expect(revJson.mediaNotifications[0].notificationType).toBe('needs_revision')
+    expect(revJson.mediaNotifications[0].feedback).toBe('Sửa lại font tiêu đề và thêm logo CLB')
+
+    // 8c. Core TT fixes and resubmits -> status returns to pending for BCN re-approval
+    const resubmitRes = await POST(
+      new Request('http://localhost/api/db/sync', {
+        method: 'POST',
+        headers: coreDuongHeaders,
+        body: JSON.stringify({
+          action: 'update_media_plan',
+          mediaPlanId: 'mp-1',
+          mediaPlan: {
+            id: 'mp-1',
+            title: 'Poster chương trình Mùa đông sẻ chia (Bản v3 hoàn chỉnh)',
+            type: 'Thiết kế',
+            linkUrl: 'https://canva.com/design/mua-dong-v3',
+            deadlineAt: '2026-12-14T19:00',
+          },
+        }),
+      })
+    )
+    expect(resubmitRes.status).toBe(200)
+    const resubmitJson = await resubmitRes.json()
+    expect(resubmitJson.mediaPlans[0].status).toBe('pending')
+
     // 9. BCN cannot delete Core TT's item; Core TT can delete
     const bcnDelRes = await POST(
       new Request('http://localhost/api/db/sync', {

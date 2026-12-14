@@ -312,17 +312,41 @@ export default function AppHome() {
           )}
         </main>
 
-        {/* Thông báo nổi real-time khi BCN vừa phê duyệt ấn phẩm cho Core Truyền thông */}
+        {/* Thông báo nổi real-time khi BCN vừa phê duyệt hoặc góp ý chỉnh sửa ấn phẩm cho Core Truyền thông */}
         {floatingMediaToast && isCoreTT && activeTab !== 'media-plans' && (
-          <div className="fixed bottom-4 right-4 left-4 sm:left-auto sm:w-[390px] z-50 rounded-2xl bg-white dark:bg-slate-900 border border-emerald-300 dark:border-emerald-700 shadow-2xl p-4 animate-fadeIn">
+          <div
+            className={`fixed bottom-4 right-4 left-4 sm:left-auto sm:w-[390px] z-50 rounded-2xl bg-white dark:bg-slate-900 border shadow-2xl p-4 animate-fadeIn ${
+              floatingMediaToast.notificationType === 'needs_revision'
+                ? 'border-amber-300 dark:border-amber-700'
+                : 'border-emerald-300 dark:border-emerald-700'
+            }`}
+          >
             <div className="flex items-start gap-3">
-              <div className="w-9 h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0">
-                <CheckCircle2 className="w-5 h-5" />
+              <div
+                className={`w-9 h-9 rounded-xl text-white flex items-center justify-center shrink-0 ${
+                  floatingMediaToast.notificationType === 'needs_revision'
+                    ? 'bg-amber-600'
+                    : 'bg-emerald-600'
+                }`}
+              >
+                {floatingMediaToast.notificationType === 'needs_revision' ? (
+                  <AlertCircle className="w-5 h-5" />
+                ) : (
+                  <CheckCircle2 className="w-5 h-5" />
+                )}
               </div>
               <div className="min-w-0 flex-1 space-y-1">
                 <div className="flex items-start justify-between gap-2">
-                  <p className="text-xs font-black text-emerald-700 dark:text-emerald-300 uppercase tracking-wide">
-                    BCN đã phê duyệt ấn phẩm!
+                  <p
+                    className={`text-xs font-black uppercase tracking-wide ${
+                      floatingMediaToast.notificationType === 'needs_revision'
+                        ? 'text-amber-700 dark:text-amber-300'
+                        : 'text-emerald-700 dark:text-emerald-300'
+                    }`}
+                  >
+                    {floatingMediaToast.notificationType === 'needs_revision'
+                      ? 'BCN góp ý cần chỉnh sửa!'
+                      : 'BCN đã phê duyệt ấn phẩm!'}
                   </p>
                   <button
                     type="button"
@@ -336,8 +360,14 @@ export default function AppHome() {
                 <p className="text-xs sm:text-sm font-bold text-[#061651] dark:text-white leading-snug">
                   &ldquo;{floatingMediaToast.mediaTitle}&rdquo;
                 </p>
+                {floatingMediaToast.notificationType === 'needs_revision' &&
+                  floatingMediaToast.feedback && (
+                    <p className="text-[11px] font-semibold text-amber-800 dark:text-amber-200 break-words">
+                      Feedback: {floatingMediaToast.feedback}
+                    </p>
+                  )}
                 <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                  {floatingMediaToast.mediaType} • Duyệt bởi {floatingMediaToast.approvedBy} ({floatingMediaToast.approvedAt})
+                  {floatingMediaToast.mediaType} • {floatingMediaToast.approvedBy} ({floatingMediaToast.approvedAt})
                 </p>
                 <div className="flex items-center gap-2 pt-1.5">
                   <button
@@ -357,7 +387,7 @@ export default function AppHome() {
                       setFloatingMediaToast(null)
                       void markMediaNotificationsRead([id])
                     }}
-                    className="px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 text-xs font-bold border border-emerald-200 dark:border-emerald-800 transition cursor-pointer"
+                    className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold border border-slate-200 dark:border-slate-700 transition cursor-pointer"
                   >
                     Đã xem
                   </button>

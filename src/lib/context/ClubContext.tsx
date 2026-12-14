@@ -317,7 +317,14 @@ interface ClubContextType {
     }
   ) => Promise<{ success: boolean; message: string }>
   deleteMediaPlan: (mediaPlanId: string) => Promise<{ success: boolean; message: string }>
-  approveMediaPlan: (mediaPlanId: string) => Promise<{ success: boolean; message: string }>
+  approveMediaPlan: (
+    mediaPlanId: string,
+    bcnFeedback?: string
+  ) => Promise<{ success: boolean; message: string }>
+  requestMediaRevision: (
+    mediaPlanId: string,
+    bcnFeedback: string
+  ) => Promise<{ success: boolean; message: string }>
   unapproveMediaPlan: (mediaPlanId: string) => Promise<{ success: boolean; message: string }>
   markMediaNotificationsRead: (notificationIds?: string[]) => Promise<boolean>
   refreshCloudSync: () => Promise<void>
@@ -1474,6 +1481,7 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
       'update_media_plan',
       'delete_media_plan',
       'approve_media_plan',
+      'request_media_revision',
       'unapprove_media_plan',
       'mark_media_notification_read',
     ])
@@ -4457,12 +4465,14 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
   }
 
   const approveMediaPlan = async (
-    mediaPlanId: string
+    mediaPlanId: string,
+    bcnFeedback?: string
   ): Promise<{ success: boolean; message: string }> => {
     const target = mediaPlansRef.current.find((m) => m.id === mediaPlanId)
     const outcome = await syncToCloudVerified({
       action: 'approve_media_plan',
       mediaPlanId,
+      ...(bcnFeedback?.trim() ? { bcnFeedback: bcnFeedback.trim() } : {}),
       expectedUpdatedAt: target?.updatedAt,
     })
     if (!outcome.ok) {
@@ -4474,6 +4484,29 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
     return {
       success: true,
       message: `Đã duyệt ấn phẩm "${target?.title || ''}" và gửi thông báo về Core Ban Truyền thông!`,
+    }
+  }
+
+  const requestMediaRevision = async (
+    mediaPlanId: string,
+    bcnFeedback: string
+  ): Promise<{ success: boolean; message: string }> => {
+    const target = mediaPlansRef.current.find((m) => m.id === mediaPlanId)
+    const outcome = await syncToCloudVerified({
+      action: 'request_media_revision',
+      mediaPlanId,
+      bcnFeedback: bcnFeedback.trim(),
+      expectedUpdatedAt: target?.updatedAt,
+    })
+    if (!outcome.ok) {
+      return {
+        success: false,
+        message: outcome.errorMsg || 'Không thể gửi feedback yêu cầu chỉnh sửa lên Cơ sở dữ liệu.',
+      }
+    }
+    return {
+      success: true,
+      message: `Đã chuyển ấn phẩm "${target?.title || ''}" sang trạng thái Cần chỉnh sửa và gửi feedback về Core Truyền thông!`,
     }
   }
 
@@ -4555,6 +4588,7 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
         updateMediaPlan,
         deleteMediaPlan,
         approveMediaPlan,
+        requestMediaRevision,
         unapproveMediaPlan,
         markMediaNotificationsRead,
         refreshCloudSync,

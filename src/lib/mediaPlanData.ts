@@ -15,7 +15,7 @@ export const MEDIA_PLAN_TYPES: MediaPlanType[] = [
   'Khác',
 ]
 
-export type MediaPlanStatus = 'pending' | 'approved'
+export type MediaPlanStatus = 'pending' | 'needs_revision' | 'approved'
 
 export interface MediaPlanItem {
   id: string
@@ -24,6 +24,9 @@ export interface MediaPlanItem {
   linkUrl: string
   deadlineAt: string // YYYY-MM-DDTHH:mm (giờ Việt Nam UTC+7)
   status: MediaPlanStatus
+  bcnFeedback?: string
+  feedbackByName?: string
+  feedbackAt?: string
   submittedById: string
   submittedByName: string
   submittedByCode?: string
@@ -37,10 +40,12 @@ export interface MediaPlanItem {
 
 export interface MediaApprovalNotification {
   id: string
+  notificationType?: 'approved' | 'needs_revision'
   mediaPlanId: string
   mediaTitle: string
   mediaType: MediaPlanType
   mediaLink?: string
+  feedback?: string
   approvedBy: string
   approvedAt: string
   createdAtMs: number
