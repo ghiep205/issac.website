@@ -16,9 +16,11 @@ import {
   ShieldCheck,
   User,
   Building,
+  Lock,
 } from 'lucide-react'
 import type { MeetingEvent } from '@/lib/context/ClubContext'
 import type { RosterMember } from '@/lib/clubData'
+import { getEventTicketAndCheckinStatus } from '@/lib/eventUtils'
 
 interface QrTicketPassProps {
   event: MeetingEvent
@@ -29,11 +31,16 @@ interface QrTicketPassProps {
 export function QrTicketPass({ event, member, onUnregister }: QrTicketPassProps) {
   const [qrDataUrl, setQrDataUrl] = useState<string>('')
   const [isFullScreen, setIsFullScreen] = useState(false)
+  const ticketGate = getEventTicketAndCheckinStatus(event)
 
   // Mã vé định dạng chuẩn siêu nét, tối ưu cho camera quét tức thì trên mọi loại màn hình
   const ticketToken = `TKT-${event.id.slice(-6).toUpperCase()}-${member.member_code}`
 
   useEffect(() => {
+    if (ticketGate.closed) {
+      setQrDataUrl('')
+      return
+    }
     let isMounted = true
     // Sử dụng ticketToken (20 ký tự) thay vì chuỗi JSON dài hàng trăm ký tự
     // Giúp mã QR có ma trận ô vuông to gấp 4 lần, siêu nét, chống chói và chống sọc moiré màn hình
@@ -54,7 +61,26 @@ export function QrTicketPass({ event, member, onUnregister }: QrTicketPassProps)
     return () => {
       isMounted = false
     }
-  }, [ticketToken])
+  }, [ticketToken, ticketGate.closed])
+
+  if (ticketGate.closed) {
+    return (
+      <div className="bg-slate-50/95 rounded-2xl border border-slate-200/90 p-4 space-y-2 text-xs shadow-2xs">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 font-black text-slate-700">
+            <Lock className="w-4 h-4 text-rose-500 shrink-0" />
+            <span>ĐÃ NGỪNG CẤP VÉ THAM DỰ</span>
+          </div>
+          <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200">
+            {event.isFinalized ? 'Đã chốt sổ' : 'Đã hết ngày'}
+          </span>
+        </div>
+        <p className="text-[11.5px] text-slate-600 leading-relaxed">
+          {ticketGate.message}
+        </p>
+      </div>
+    )
+  }
 
   const handleDownloadTicket = () => {
     if (!qrDataUrl) return

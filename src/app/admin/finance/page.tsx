@@ -9,6 +9,7 @@ import { useAuth } from '@/lib/auth/AuthContext'
 import { canUserViewFinance } from '@/lib/auth/permissions'
 import { useClub } from '@/lib/context/ClubContext'
 import { Lock } from 'lucide-react'
+import { isEventLiveSession } from '@/lib/eventUtils'
 
 export default function AdminFinancePage() {
   const router = useRouter()
@@ -65,7 +66,7 @@ export default function AdminFinancePage() {
           activeTab={activeTab}
           onSelectTab={handleSelectTab}
           pendingCount={pendingProposalsCount + pendingDisputesCount}
-          hasActiveEvent={Boolean(activeEvent)}
+          hasActiveEvent={Boolean(isEventLiveSession(activeEvent))}
           isOpen={isSidebarOpen}
           onToggle={() => setIsSidebarOpen(!isSidebarOpen)}
         />

@@ -24,6 +24,7 @@ import {
 import { ComparisonChart } from '@/components/dashboard/ComparisonChart'
 import { HanoiWeatherCard } from '@/components/dashboard/HanoiWeatherCard'
 import { getEventPeriodId } from '@/lib/periodData'
+import { isEventLiveSession } from '@/lib/eventUtils'
 
 interface DashboardViewProps {
   onViewAllMembers: () => void
@@ -280,11 +281,11 @@ export function DashboardView({
           >
             <span
               className={`w-2 h-2 rounded-full shrink-0 ${
-                activeEvent && !activeEvent.isFinalized && getEventPeriodId(activeEvent) === activePeriodId ? 'bg-emerald-500 animate-pulse' : 'bg-slate-400 dark:bg-slate-500'
+                isEventLiveSession(activeEvent) && getEventPeriodId(activeEvent) === activePeriodId ? 'bg-emerald-500 animate-pulse' : 'bg-slate-400 dark:bg-slate-500'
               }`}
             />
             <span className="truncate">
-              {activeEvent && !activeEvent.isFinalized && getEventPeriodId(activeEvent) === activePeriodId
+              {isEventLiveSession(activeEvent) && getEventPeriodId(activeEvent) === activePeriodId
                 ? (language === 'vi' ? 'Đang mở điểm danh' : 'Check-in Open')
                 : (language === 'vi' ? 'Cổng điểm danh' : 'Check-in Portal')}
             </span>
@@ -293,7 +294,7 @@ export function DashboardView({
       </div>
 
       {/* Banner Phiên Điểm Danh Trực Tiếp (nếu đang có sự kiện mở trong chu kỳ hiện tại) */}
-      {activeEvent && !activeEvent.isFinalized && getEventPeriodId(activeEvent) === activePeriodId && (
+      {isEventLiveSession(activeEvent) && getEventPeriodId(activeEvent) === activePeriodId && activeEvent && (
         <div className="bg-gradient-to-br from-[#0B1E48] via-[#0F3282] to-[#1351D8] rounded-2xl p-5 text-white border border-blue-900/40 shadow-sm flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
           <div className="flex items-center gap-4">
             <div className="w-12 h-12 rounded-xl bg-white/10 backdrop-blur-xs flex items-center justify-center flex-shrink-0 border border-white/20 text-[#FFCD38] shadow-inner">

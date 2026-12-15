@@ -3,6 +3,12 @@ import { createAdminClient, hasSupabaseConfig } from '@/lib/supabase/admin'
 import { parseFlexibleTimestampMs } from '@/lib/supabase/realtimeBus'
 import { formatVietnamDateTime, formatVietnamTime } from '@/lib/vietnamTime'
 import {
+  getEventRegistrationStatus,
+  getEventTicketAndCheckinStatus,
+  isEventFinalizedOrExpired,
+  isEventPastDate,
+} from '@/lib/eventUtils'
+import {
   AVAILABLE_PERIODS,
   mergePeriodsWithTombstones,
   sortPeriodsChronologically,
@@ -1067,6 +1073,7 @@ export async function POST(request: Request) {
     if (
       events !== undefined ||
       event !== undefined ||
+      Boolean(activeEventId) ||
       ['delete_event', 'create_event', 'update_event', 'update_event_attendees', 'register', 'unregister', 'checkin', 'finalize'].includes(
         String(action || '')
       )
@@ -1252,6 +1259,9 @@ export async function POST(request: Request) {
           activePeriodId: apId,
           ...(wasLoaded('issac_custom_period_scores') ? { customPeriodScores: cachedPeriodScores } : {}),
           members: isLightAction ? compactMembersForNarrowPost(reconciled) : reconciled,
+          ...(wasLoaded('issac_events_cloud')
+            ? { events: cachedEvents || [] }
+            : {}),
           ...(wasLoaded('issac_deleted_proposal_ids')
             ? { deletedProposalIds: cachedDeletedProposalIds || [] }
             : {}),
@@ -1639,9 +1649,43 @@ export async function POST(request: Request) {
               return evt
             })
           } else if (action === 'register' && eventId && memberCode) {
+            const targetEvt = updatedEvents.find((evt: any) => evt.id === eventId)
+            if (!targetEvt) {
+              cachedEvents = updatedEvents
+              return {
+                conflict: {
+                  status: 404,
+                  error: 'Không tìm thấy sự kiện trong cơ sở dữ liệu.',
+                },
+              }
+            }
+            const regStatus = getEventRegistrationStatus(targetEvt, { checkCapacity: false })
+            if (regStatus.closed) {
+              cachedEvents = updatedEvents
+              return {
+                conflict: {
+                  status: 409,
+                  error: regStatus.message,
+                },
+              }
+            }
+            const cur = Array.isArray(targetEvt.registeredMemberCodes) ? targetEvt.registeredMemberCodes : []
+            if (
+              !cur.includes(memberCode) &&
+              targetEvt.maxAttendees &&
+              targetEvt.maxAttendees > 0 &&
+              cur.length >= targetEvt.maxAttendees
+            ) {
+              cachedEvents = updatedEvents
+              return {
+                conflict: {
+                  status: 409,
+                  error: 'Sự kiện đã đạt số lượng đăng ký tối đa!',
+                },
+              }
+            }
             updatedEvents = updatedEvents.map((evt: any) => {
               if (evt.id === eventId) {
-                const cur = evt.registeredMemberCodes || []
                 return {
                   ...evt,
                   registeredMemberCodes: cur.includes(memberCode) ? cur : [...cur, memberCode],
@@ -1651,6 +1695,26 @@ export async function POST(request: Request) {
               return evt
             })
           } else if (action === 'unregister' && eventId && memberCode) {
+            const targetEvt = updatedEvents.find((evt: any) => evt.id === eventId)
+            if (!targetEvt) {
+              cachedEvents = updatedEvents
+              return {
+                conflict: {
+                  status: 404,
+                  error: 'Không tìm thấy sự kiện trong cơ sở dữ liệu.',
+                },
+              }
+            }
+            const ticketStatus = getEventTicketAndCheckinStatus(targetEvt)
+            if (ticketStatus.closed) {
+              cachedEvents = updatedEvents
+              return {
+                conflict: {
+                  status: 409,
+                  error: `Không thể hủy đăng ký: ${ticketStatus.message}`,
+                },
+              }
+            }
             updatedEvents = updatedEvents.map((evt: any) => {
               if (evt.id === eventId) {
                 return {
@@ -1662,10 +1726,43 @@ export async function POST(request: Request) {
               return evt
             })
           } else if (action === 'checkin' && eventId && memberCode) {
-            const existingEvt = updatedEvents.find((evt: any) => evt.id === eventId)
+            let existingEvt = updatedEvents.find((evt: any) => evt.id === eventId)
             if (!existingEvt && Array.isArray(events)) {
               const fallbackEvt = events.find((e: any) => e.id === eventId)
-              if (fallbackEvt) updatedEvents = [fallbackEvt, ...updatedEvents]
+              if (fallbackEvt) {
+                updatedEvents = [fallbackEvt, ...updatedEvents]
+                existingEvt = fallbackEvt
+              }
+            }
+            if (!existingEvt) {
+              cachedEvents = updatedEvents
+              return {
+                conflict: {
+                  status: 404,
+                  error: 'Không tìm thấy sự kiện điểm danh trên hệ thống.',
+                },
+              }
+            }
+            if (existingEvt.isFinalized) {
+              cachedEvents = updatedEvents
+              return {
+                conflict: {
+                  status: 409,
+                  error: `Sự kiện "${existingEvt.title || eventId}" đã kết thúc và chốt sổ điểm danh!`,
+                },
+              }
+            }
+            const isAdminManager =
+              verifiedActor.authenticated &&
+              ['bcn', 'hr'].includes(String(verifiedActor.actor?.role || ''))
+            if (!isAdminManager && isEventPastDate(existingEvt)) {
+              cachedEvents = updatedEvents
+              return {
+                conflict: {
+                  status: 409,
+                  error: `Sự kiện "${existingEvt.title || eventId}" (${existingEvt.date}) đã hết ngày tổ chức, cổng điểm danh tự động đã đóng!`,
+                },
+              }
             }
             updatedEvents = updatedEvents.map((evt: any) => {
               if (evt.id === eventId) {
@@ -2295,10 +2392,20 @@ export async function POST(request: Request) {
     }
 
     if (activeEventId !== undefined) {
-      cachedActiveEventId = String(activeEventId || '')
+      const nextActiveEvtId = String(activeEventId || '')
+      if (nextActiveEvtId && action !== 'create_event' && action !== 'delete_event') {
+        const matchedActiveEvt = (cachedEvents || []).find((evt: any) => evt?.id === nextActiveEvtId)
+        if (matchedActiveEvt && isEventFinalizedOrExpired(matchedActiveEvt)) {
+          return buildConflictResponse({
+            status: 409,
+            error: `Sự kiện "${matchedActiveEvt.title}" (${matchedActiveEvt.date}) đã hết ngày hoặc đã chốt sổ, không thể kích hoạt làm phiên Check-in đang diễn ra!`,
+          })
+        }
+      }
+      cachedActiveEventId = nextActiveEvtId
       await saveSetting(
         'issac_active_event_id',
-        String(activeEventId || ''),
+        nextActiveEvtId,
         'Cloud synchronized active event ID for iSSAC Web'
       )
     }

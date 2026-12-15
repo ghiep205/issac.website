@@ -36,6 +36,7 @@ import { useLanguage } from '@/lib/context/LanguageContext'
 import type { DepartmentCode } from '@/types/database'
 import { getMemberAvatarUrl } from '@/lib/clubData'
 import { getEventPeriodId } from '@/lib/periodData'
+import { isEventLiveSession, isEventPastDate } from '@/lib/eventUtils'
 import { AdminQrScannerModal } from '@/components/checkin/AdminQrScannerModal'
 
 export function CheckinView() {
@@ -593,7 +594,7 @@ export function CheckinView() {
                       onChange={(e) => {
                         const selectedId = e.target.value
                         const ev = events.find((item) => item.id === selectedId)
-                        if (ev && getEventPeriodId(ev) === currentActivePeriodId) {
+                        if (ev && getEventPeriodId(ev) === currentActivePeriodId && isEventLiveSession(ev)) {
                           setActiveEventId(ev.id)
                           setViewingEventId(null)
                         } else {
@@ -604,7 +605,12 @@ export function CheckinView() {
                     >
                       {events.map((e) => (
                         <option key={e.id} value={e.id} suppressHydrationWarning>
-                          {e.title} ({e.date}) {e.isFinalized ? (language === 'vi' ? '[Chốt sổ]' : '[Closed]') : (language === 'vi' ? '[Đang mở]' : '[Open]')}
+                          {e.title} ({e.date}){' '}
+                          {e.isFinalized
+                            ? (language === 'vi' ? '[Chốt sổ]' : '[Closed]')
+                            : isEventPastDate(e)
+                              ? (language === 'vi' ? '[Hết ngày]' : '[Past Date]')
+                              : (language === 'vi' ? '[Đang mở]' : '[Open]')}
                         </option>
                       ))}
                     </select>
@@ -646,11 +652,19 @@ export function CheckinView() {
                 <span
                   className={`px-3 py-1 text-xs font-bold rounded-full flex items-center gap-1.5 border ${currentEvt.isFinalized
                       ? 'bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700'
-                      : 'bg-emerald-50 text-emerald-700 border-emerald-200/90 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800'
+                      : isEventPastDate(currentEvt)
+                        ? 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800'
+                        : 'bg-emerald-50 text-emerald-700 border-emerald-200/90 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800'
                     }`}
                 >
-                  <span className={`w-2 h-2 rounded-full ${currentEvt.isFinalized ? 'bg-slate-400' : 'bg-emerald-500 animate-pulse'}`} />
-                  <span>{currentEvt.isFinalized ? t('checkin.status_finalized', 'ĐÃ CHỐT SỔ ĐIỂM DANH') : t('checkin.status_live', 'PHIÊN ĐIỂM DANH ĐANG DIỄN RA')}</span>
+                  <span className={`w-2 h-2 rounded-full ${currentEvt.isFinalized ? 'bg-slate-400' : isEventPastDate(currentEvt) ? 'bg-amber-500' : 'bg-emerald-500 animate-pulse'}`} />
+                  <span>
+                    {currentEvt.isFinalized
+                      ? t('checkin.status_finalized', 'ĐÃ CHỐT SỔ ĐIỂM DANH')
+                      : isEventPastDate(currentEvt)
+                        ? (language === 'vi' ? 'ĐÃ HẾT NGÀY TỔ CHỨC (CHỜ CHỐT SỔ)' : 'EVENT DATE ENDED (PENDING FINALIZATION)')
+                        : t('checkin.status_live', 'PHIÊN ĐIỂM DANH ĐANG DIỄN RA')}
+                  </span>
                 </span>
                 <span className="px-2.5 py-1 text-xs font-bold rounded-full bg-[#F0F9FF] text-[#0284C7] border border-sky-200/90 dark:bg-sky-950/40 dark:text-sky-300 dark:border-sky-800">
                   {currentEvt.category === 'workshop'
@@ -727,10 +741,17 @@ export function CheckinView() {
                         <span className="text-[10px] font-bold text-amber-300 uppercase tracking-wider">
                           {t('checkin.pin_title', 'Mã PIN máy chiếu')}
                         </span>
-                        <span className="text-[10px] font-bold text-emerald-300 flex items-center gap-1">
-                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-300 animate-pulse" />
-                          Kiosk Live
-                        </span>
+                        {isEventLiveSession(currentEvt) ? (
+                          <span className="text-[10px] font-bold text-emerald-300 flex items-center gap-1">
+                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-300 animate-pulse" />
+                            Kiosk Live
+                          </span>
+                        ) : (
+                          <span className="text-[10px] font-bold text-slate-300 flex items-center gap-1">
+                            <span className="w-1.5 h-1.5 rounded-full bg-slate-400" />
+                            {currentEvt.isFinalized ? (language === 'vi' ? 'Đã chốt sổ' : 'Closed') : (language === 'vi' ? 'Hết ngày' : 'Ended')}
+                          </span>
+                        )}
                       </div>
 
                       <div className="flex items-center gap-2 flex-wrap">

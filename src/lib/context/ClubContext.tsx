@@ -29,6 +29,12 @@ import {
   getVietnamNowTimeFormatted,
   normalizeHistoryTimestamp,
 } from '@/lib/vietnamTime'
+import {
+  getEventRegistrationStatus,
+  getEventTicketAndCheckinStatus,
+  isEventLiveSession,
+  isEventPastDate,
+} from '@/lib/eventUtils'
 import { sanitizeMemberAvatar } from '@/lib/utils/imageCompress'
 import { applyCloudSurveyData, flushPendingSurveyFeedbacks } from '@/lib/surveyData'
 import { mergeRemainingQueueOps, shouldEnqueueFailedSyncOp } from '@/lib/sync/syncQueueUtils'
@@ -565,6 +571,13 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
   const [events, setEvents] = useState<MeetingEvent[]>(INITIAL_EVENTS)
   const [activeEventId, _setActiveEventId] = useState<string>('')
   const setActiveEventId = (id: string) => {
+    if (id) {
+      const currentEvents = eventsRef.current.length > 0 ? eventsRef.current : events
+      const target = currentEvents.find((e) => e.id === id)
+      if (target && !isEventLiveSession(target)) {
+        return
+      }
+    }
     _setActiveEventId(id)
     if (typeof window !== 'undefined') {
       try {
@@ -2015,6 +2028,7 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
 
   const activeEvent =
     currentPeriodEvents.find((e) => e.id === activeEventId) ||
+    currentPeriodEvents.find((e) => isEventLiveSession(e)) ||
     currentPeriodEvents.find((e) => !e.isFinalized) ||
     currentPeriodEvents[0] ||
     null
@@ -2978,8 +2992,9 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
     const currentMembers = membersRef.current.length > 0 ? membersRef.current : members
     const evt = currentEvents.find((e) => e.id === eventId)
     if (!evt) return { success: false, message: 'Buổi họp không tồn tại!' }
-    if (evt.isFinalized) {
-      return { success: false, message: 'Buổi họp đã kết thúc và chốt sổ điểm danh!' }
+    const ticketStatus = getEventTicketAndCheckinStatus(evt)
+    if (ticketStatus.closed) {
+      return { success: false, message: ticketStatus.message }
     }
     const member = currentMembers.find((m) => m.member_code === memberCode)
     if (!member) {
@@ -4179,17 +4194,27 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
     const updated = [newEvt, ...currentEvents]
     eventsRef.current = updated
     setEvents(updated)
-    _setActiveEventId(newEvt.id)
+    const shouldActivateNewEvt = isEventLiveSession(newEvt)
+    if (shouldActivateNewEvt) {
+      _setActiveEventId(newEvt.id)
+    }
 
     if (typeof window !== 'undefined') {
       try {
         localStorage.setItem('issac_events_clean_v1', JSON.stringify(updated))
-        localStorage.setItem('issac_active_event_id', newEvt.id)
+        if (shouldActivateNewEvt) {
+          localStorage.setItem('issac_active_event_id', newEvt.id)
+        }
       } catch (e) {
         console.error('Error saving events:', e)
       }
 
-      syncToCloud({ action: 'create_event', event: newEvt, events: updated, activeEventId: newEvt.id })
+      syncToCloud({
+        action: 'create_event',
+        event: newEvt,
+        events: updated,
+        ...(shouldActivateNewEvt ? { activeEventId: newEvt.id } : {}),
+      })
     }
 
     return {
@@ -4205,6 +4230,11 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
     const currentMembers = membersRef.current.length > 0 ? membersRef.current : members
     const target = currentEvents.find((e) => e.id === eventId)
     if (!target) return { success: false, message: 'Không tìm thấy sự kiện!' }
+
+    const regStatus = getEventRegistrationStatus(target, { checkCapacity: false })
+    if (regStatus.closed) {
+      return { success: false, message: regStatus.message }
+    }
 
     const registered = target.registeredMemberCodes || []
     if (registered.includes(memberCode)) {
@@ -4250,6 +4280,11 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
     const currentEvents = eventsRef.current.length > 0 ? eventsRef.current : events
     const target = currentEvents.find((e) => e.id === eventId)
     if (!target) return { success: false, message: 'Không tìm thấy sự kiện!' }
+
+    const ticketStatus = getEventTicketAndCheckinStatus(target)
+    if (ticketStatus.closed) {
+      return { success: false, message: `Không thể hủy đăng ký: ${ticketStatus.message}` }
+    }
 
     const nowTs = Date.now()
     const updated = currentEvents.map((e) => {
@@ -4346,7 +4381,10 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
     const updated = currentEvents.filter((e) => e.id !== eventId)
     eventsRef.current = updated
     setEvents(updated)
-    const nextActiveId = activeEventId === eventId ? (updated.length > 0 ? updated[0].id : '') : activeEventId
+    const nextActiveId =
+      activeEventId === eventId
+        ? updated.find((e) => isEventLiveSession(e))?.id || ''
+        : activeEventId
     if (activeEventId === eventId) {
       _setActiveEventId(nextActiveId)
     }

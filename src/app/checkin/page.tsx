@@ -41,6 +41,14 @@ import {
 } from 'lucide-react'
 import { QrTicketPass } from '@/components/checkin/QrTicketPass'
 import { type RosterMember, getMemberAvatarUrl } from '@/lib/clubData'
+import {
+  getEventRegistrationStatus,
+  getEventTicketAndCheckinStatus,
+  isEventFinalizedOrExpired,
+  isEventLiveSession,
+  isEventPastDate,
+  sortEventsByLifecycle,
+} from '@/lib/eventUtils'
 
 function CheckinContent() {
   const router = useRouter()
@@ -245,12 +253,25 @@ function CheckinContent() {
     }
   }, [members, verifiedRegMember])
 
-  // Đồng bộ URL params nếu có
+  const sortedEvents = sortEventsByLifecycle(events)
+  const openRegistrationEvents = sortedEvents.filter((e) => !isEventFinalizedOrExpired(e))
+  const endedEvents = sortedEvents.filter((e) => isEventFinalizedOrExpired(e))
+  const linkedExpiredEvent = urlEventId
+    ? endedEvents.find((e) => e.id === urlEventId) || null
+    : null
+  const fallbackOpenEvent =
+    (activeEvent && isEventLiveSession(activeEvent) ? activeEvent : null) ||
+    openRegistrationEvents[0] ||
+    null
+
+  // Đồng bộ URL params nếu có (hoặc chọn phiên đang mở mặc định)
   useEffect(() => {
     if (urlEventId && events.some((e) => e.id === urlEventId)) {
       setSelectedEventId(urlEventId)
+    } else if (!urlEventId && !selectedEventId && fallbackOpenEvent) {
+      setSelectedEventId(fallbackOpenEvent.id)
     }
-  }, [urlEventId, events])
+  }, [urlEventId, events, selectedEventId, fallbackOpenEvent])
 
   // Tuyệt đối không đọc PIN từ URL và tự động xóa param 'pin' nếu người dùng truy cập từ link cũ
   useEffect(() => {
@@ -263,7 +284,12 @@ function CheckinContent() {
     }
   }, [])
 
-  const currentEvent = events.find((e) => e.id === selectedEventId) || activeEvent || null
+  const currentEvent =
+    (selectedEventId ? events.find((e) => e.id === selectedEventId) : null) ||
+    fallbackOpenEvent ||
+    activeEvent ||
+    null
+  const currentEventTicketStatus = getEventTicketAndCheckinStatus(currentEvent)
   const currentCheckinMember = members.find((m) => m.member_code === checkinMemberCode)
   const currentLookupMember =
     (selectedLookupMember ? members.find((m) => m.member_code === selectedLookupMember) : null) ||
@@ -291,6 +317,16 @@ function CheckinContent() {
     e.preventDefault()
     if (!currentEvent) {
       alert('Không tìm thấy sự kiện điểm danh!')
+      return
+    }
+
+    const liveTicketGate = getEventTicketAndCheckinStatus(currentEvent)
+    if (liveTicketGate.closed) {
+      setCheckinResult({
+        success: false,
+        message: liveTicketGate.message,
+        event: currentEvent,
+      })
       return
     }
 
@@ -745,21 +781,45 @@ function CheckinContent() {
                 </div>
               )}
 
+              {/* Cảnh báo rõ ràng nếu truy cập link Zalo cũ của sự kiện đã hết ngày / chốt sổ */}
+              {linkedExpiredEvent && (
+                <div className="p-4 rounded-2xl bg-rose-50/90 border border-rose-200 flex items-start gap-3 text-xs text-rose-900 shadow-2xs">
+                  <Lock className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
+                  <div className="space-y-1">
+                    <p className="font-extrabold text-rose-950">
+                      Sự kiện &quot;{linkedExpiredEvent.title}&quot; ({linkedExpiredEvent.date}) đã hết hạn
+                    </p>
+                    <p className="text-[11.5px] leading-relaxed text-rose-800">
+                      {linkedExpiredEvent.isFinalized
+                        ? 'Sự kiện này đã chốt sổ điểm danh. Không cần phải đăng ký nữa và hệ thống đã ngừng cấp vé tham dự.'
+                        : 'Sự kiện này đã qua ngày tổ chức. Không cần phải đăng ký nữa và không thể đăng ký lấy vé QR thêm.'}
+                    </p>
+                  </div>
+                </div>
+              )}
+
               {/* Danh sách các sự kiện đang mở đăng ký */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                {events.length === 0 ? (
+                {openRegistrationEvents.length === 0 ? (
                   <div className="col-span-full py-12 text-center text-slate-400 space-y-2">
                     <Ticket className="w-10 h-10 text-slate-300 mx-auto" />
-                    <p className="font-bold text-xs text-slate-600">Hiện chưa có sự kiện hoặc workshop nào mở đăng ký</p>
-                    <p className="text-[11px] text-slate-400">Các sự kiện sắp tới sẽ hiển thị tại đây khi Ban Tổ chức công bố.</p>
+                    <p className="font-bold text-xs text-slate-600">
+                      Hiện chưa có sự kiện hoặc workshop nào đang mở đăng ký
+                    </p>
+                    <p className="text-[11px] text-slate-400">
+                      {endedEvents.length > 0
+                        ? 'Các sự kiện trước đó đã hết ngày tổ chức nên không cần đăng ký nữa và đã ngừng cấp vé.'
+                        : 'Các sự kiện sắp tới sẽ hiển thị tại đây khi Ban Tổ chức công bố.'}
+                    </p>
                   </div>
                 ) : (
-                events.map((evt) => {
+                openRegistrationEvents.map((evt) => {
                   const registeredList = evt.registeredMemberCodes || []
                   const isUserRegistered = verifiedRegMember
                     ? registeredList.includes(verifiedRegMember.member_code)
                     : false
                   const remainingSeats = Math.max(0, (evt.maxAttendees || 50) - registeredList.length)
+                  const regGate = getEventRegistrationStatus(evt, { checkCapacity: true })
 
                   return (
                     <div
@@ -783,10 +843,20 @@ function CheckinContent() {
                             className={`px-3 py-1 rounded-full text-[10px] font-bold border ${
                               isUserRegistered
                                 ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                                : regGate.code === 'registration_disabled'
+                                ? 'bg-slate-100 text-slate-600 border-slate-200'
+                                : regGate.code === 'full'
+                                ? 'bg-rose-50 text-rose-700 border-rose-200'
                                 : 'bg-amber-50 text-amber-800 border-amber-200/80'
                             }`}
                           >
-                            {isUserRegistered ? 'Đã giữ chỗ' : `Còn ${remainingSeats} chỗ`}
+                            {isUserRegistered
+                              ? 'Đã giữ chỗ'
+                              : regGate.code === 'registration_disabled'
+                              ? 'Không cần ĐK trước'
+                              : regGate.code === 'full'
+                              ? 'Đã đủ chỗ'
+                              : `Còn ${remainingSeats} chỗ`}
                           </span>
                         </div>
 
@@ -828,7 +898,12 @@ function CheckinContent() {
                             Đã đăng ký: <strong>{registeredList.length}/{evt.maxAttendees || 50}</strong>
                           </div>
 
-                          {verifiedRegMember ? (
+                          {regGate.closed ? (
+                            <span className="px-3.5 py-2 rounded-xl text-xs font-bold text-slate-500 bg-slate-100 border border-slate-200 flex items-center gap-1.5">
+                              <Lock className="w-3.5 h-3.5 text-slate-400" />
+                              <span>{regGate.code === 'full' ? 'Đã hết chỗ' : 'Đóng đăng ký'}</span>
+                            </span>
+                          ) : verifiedRegMember ? (
                             <button
                               type="button"
                               onClick={() => handleRegisterEvent(evt.id, verifiedRegMember.member_code)}
@@ -858,6 +933,60 @@ function CheckinContent() {
                   )
                 }))}
               </div>
+
+              {/* Danh sách sự kiện đã hết ngày / kết thúc (Chỉ xem, khóa đăng ký và cấp vé QR) */}
+              {endedEvents.length > 0 && (
+                <div className="pt-4 border-t border-slate-100 space-y-3">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <span className="text-xs font-bold text-slate-500 flex items-center gap-1.5">
+                      <Lock className="w-3.5 h-3.5 text-slate-400" />
+                      <span>Sự kiện đã kết thúc / Hết hạn đăng ký ({endedEvents.length})</span>
+                    </span>
+                    <span className="text-[11px] text-slate-400">
+                      Các sự kiện đã qua ngày tổ chức không thể đăng ký hay lấy vé mới
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                    {endedEvents.map((evt) => {
+                      const isHighlighted = linkedExpiredEvent?.id === evt.id
+                      return (
+                        <div
+                          key={evt.id}
+                          className={`p-4 rounded-2xl border space-y-2 text-xs ${
+                            isHighlighted
+                              ? 'bg-rose-50/50 border-rose-300 ring-1 ring-rose-200'
+                              : 'bg-slate-50/80 border-slate-200/80 opacity-85'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2 flex-wrap">
+                            <span className="font-bold text-slate-700 leading-snug">{evt.title}</span>
+                            <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200 shrink-0">
+                              {evt.isFinalized ? 'Đã chốt sổ' : 'Hết ngày • Đóng vé'}
+                            </span>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-500">
+                            <span className="flex items-center gap-1">
+                              <Calendar className="w-3 h-3 text-slate-400" />
+                              {evt.date} ({evt.startTime} - {evt.endTime})
+                            </span>
+                            <span className="flex items-center gap-1 truncate">
+                              <MapPin className="w-3 h-3 text-slate-400 shrink-0" />
+                              <span className="truncate">{evt.location}</span>
+                            </span>
+                          </div>
+                          <div className="pt-1.5 border-t border-slate-200/60 flex items-center justify-between text-[11px] text-slate-400">
+                            <span>Đã ghi nhận: {(evt.registeredMemberCodes || []).length} thành viên</span>
+                            <span className="font-semibold text-slate-500 flex items-center gap-1">
+                              <Lock className="w-3 h-3" />
+                              Ngừng ĐK &amp; cấp vé QR
+                            </span>
+                          </div>
+                        </div>
+                      )
+                    })}
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         )}
@@ -871,15 +1000,30 @@ function CheckinContent() {
             <div className="lg:col-span-5 bg-white rounded-2xl p-4 sm:p-6 border border-slate-200/90 shadow-2xs space-y-5">
               <div className="flex items-center justify-between pb-3.5 border-b border-slate-100">
                 <div className="flex items-center gap-2">
-                  <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                  <span
+                    className={`w-2 h-2 rounded-full ${
+                      currentEvent && !currentEventTicketStatus.closed
+                        ? 'bg-emerald-500 animate-pulse'
+                        : 'bg-slate-400'
+                    }`}
+                  />
                   <span className="text-xs font-black text-slate-700 uppercase tracking-wider">
-                    Phiên Điểm Danh Đang Mở
+                    {currentEvent && !currentEventTicketStatus.closed
+                      ? 'Phiên Điểm Danh Đang Mở'
+                      : 'Phiên Điểm Danh Đã Đóng'}
                   </span>
                 </div>
-                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-black bg-emerald-50 text-emerald-700 border border-emerald-200/80">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-ping" />
-                  <span>ĐANG CHIẾU</span>
-                </span>
+                {currentEvent && !currentEventTicketStatus.closed ? (
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-black bg-emerald-50 text-emerald-700 border border-emerald-200/80">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-ping" />
+                    <span>ĐANG CHIẾU</span>
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-black bg-rose-50 text-rose-700 border border-rose-200/80">
+                    <Lock className="w-3 h-3" />
+                    <span>{currentEvent?.isFinalized ? 'ĐÃ CHỐT SỔ' : 'ĐÃ HẾT NGÀY'}</span>
+                  </span>
+                )}
               </div>
 
               {/* Selector nếu có nhiều sự kiện */}
@@ -890,13 +1034,14 @@ function CheckinContent() {
                   </label>
                   <select
                     suppressHydrationWarning
-                    value={selectedEventId}
+                    value={currentEvent?.id || selectedEventId}
                     onChange={(e) => setSelectedEventId(e.target.value)}
                     className="w-full bg-slate-50/70 border border-slate-200/90 rounded-xl px-3 py-2.5 min-h-[42px] text-base sm:text-xs font-bold text-slate-800 focus:bg-white focus:outline-none focus:border-[#0284C7] transition shadow-2xs cursor-pointer"
                   >
-                    {events.map((e) => (
+                    {sortedEvents.map((e) => (
                       <option key={e.id} value={e.id} suppressHydrationWarning>
                         {e.title} ({e.date})
+                        {e.isFinalized ? ' [Đã chốt sổ]' : isEventPastDate(e) ? ' [Đã hết ngày]' : ''}
                       </option>
                     ))}
                   </select>
@@ -981,6 +1126,39 @@ function CheckinContent() {
                   <p className="text-xs text-slate-500 max-w-sm mx-auto leading-relaxed">
                     Ban Tổ chức chưa phát động phiên điểm danh nào. Hãy kết nối vào máy chiếu tại hội trường khi buổi sinh hoạt bắt đầu.
                   </p>
+                </div>
+              ) : currentEventTicketStatus.closed ? (
+                <div className="py-10 text-center space-y-4">
+                  <div className="w-14 h-14 rounded-2xl bg-rose-50 border border-rose-200 flex items-center justify-center mx-auto text-rose-500">
+                    <Lock className="w-7 h-7" />
+                  </div>
+                  <div className="space-y-1.5">
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wider bg-rose-50 text-rose-700 border border-rose-200">
+                      {currentEvent.isFinalized ? 'ĐÃ CHỐT SỔ ĐIỂM DANH' : 'ĐÃ HẾT NGÀY TỔ CHỨC'}
+                    </span>
+                    <h3 className="text-base sm:text-lg font-black text-[#061651]">
+                      Không thể lấy vé QR hoặc điểm danh mới
+                    </h3>
+                    <p className="text-xs text-slate-500 max-w-md mx-auto leading-relaxed">
+                      {currentEventTicketStatus.message}
+                    </p>
+                  </div>
+                  <div className="pt-1 flex flex-col sm:flex-row items-center justify-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('register')}
+                      className="w-full sm:w-auto px-4 py-2.5 rounded-xl text-xs font-bold bg-[#0284C7] text-white hover:bg-[#0369A1] shadow-xs transition cursor-pointer"
+                    >
+                      Xem sự kiện đang mở đăng ký
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('lookup')}
+                      className="w-full sm:w-auto px-4 py-2.5 rounded-xl text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200/70 border border-slate-200 transition cursor-pointer"
+                    >
+                      Tra cứu điểm thi đua
+                    </button>
+                  </div>
                 </div>
               ) : (
               <>

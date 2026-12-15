@@ -34,6 +34,14 @@ import {
   sortPeriodsChronologically,
   type PeriodItem,
 } from '@/lib/periodData'
+import { getVietnamNowDateFormatted } from '@/lib/vietnamTime'
+import {
+  getEventRegistrationStatus,
+  isEventFinalizedOrExpired,
+  isEventLiveSession,
+  isEventPastDate,
+  sortEventsByLifecycle,
+} from '@/lib/eventUtils'
 import type { MeetingEvent } from '@/lib/context/ClubContext'
 
 export function SettingsView() {
@@ -121,7 +129,7 @@ export function SettingsView() {
 
   // Form tạo sự kiện sắp tới & mở cổng đăng ký
   const [eventTitle, setEventTitle] = useState('Workshop Kỹ năng Đàm phán & Thuyết trình chuyên nghiệp')
-  const [eventDate, setEventDate] = useState('28/10/2026')
+  const [eventDate, setEventDate] = useState(() => getVietnamNowDateFormatted())
   const [eventStartTime, setEventStartTime] = useState('19:00')
   const [eventEndTime, setEventEndTime] = useState('21:30')
   const [eventLocation, setEventLocation] = useState('Hội trường HT1 - Cơ sở Hòa Lạc & Zoom Online')
@@ -466,7 +474,7 @@ export function SettingsView() {
   const fillPresetWorkshop = () => {
     setEventTitle(language === 'vi' ? 'Workshop Kỹ năng Đàm phán & Thuyết trình chuyên nghiệp' : 'Professional Negotiation & Presentation Skills Workshop')
     setEventCategory('workshop')
-    setEventDate('28/10/2026')
+    setEventDate(getVietnamNowDateFormatted())
     setEventStartTime('19:00')
     setEventEndTime('21:30')
     setEventLocation('Hội trường HT1 - Cơ sở Hòa Lạc & Zoom Online')
@@ -482,7 +490,7 @@ export function SettingsView() {
   const fillPresetTeambuilding = () => {
     setEventTitle(language === 'vi' ? 'Teambuilding Gen 3 & Gắn kết Thành viên mới' : 'Gen 3 Teambuilding & New Member Bonding')
     setEventCategory('teambuilding')
-    setEventDate('08/11/2026')
+    setEventDate(getVietnamNowDateFormatted())
     setEventStartTime('08:00')
     setEventEndTime('17:00')
     setEventLocation('Khu du lịch sinh thái Quốc Oai, Hà Nội')
@@ -498,7 +506,7 @@ export function SettingsView() {
   const fillPresetMeeting = () => {
     setEventTitle(language === 'vi' ? 'Sinh hoạt định kỳ Câu Lạc bộ Đại sứ sinh viên Trường Quốc tế Tháng 11/2026' : 'VNU-IS Ambassadors Club Monthly Meeting Nov 2026')
     setEventCategory('meeting')
-    setEventDate('15/11/2026')
+    setEventDate(getVietnamNowDateFormatted())
     setEventStartTime('19:30')
     setEventEndTime('21:30')
     setEventLocation('Phòng họp A3-201 & Google Meet')
@@ -666,9 +674,11 @@ export function SettingsView() {
                   {language === 'vi' ? 'Sự kiện & Workshop' : 'Events & Workshops'}
                 </span>
                 <div className="flex items-baseline gap-1.5 mt-0.5">
-                  <span className="text-xl font-black text-[#061651]">{events.length}</span>
+                  <span className="text-xl font-black text-[#061651]">
+                    {events.filter((e) => isEventLiveSession(e)).length}
+                  </span>
                   <span className="text-xs font-semibold text-[#0284C7]">
-                    {language === 'vi' ? 'phiên hoạt động' : 'active sessions'}
+                    {language === 'vi' ? `đang mở / ${events.length} tổng` : `open / ${events.length} total`}
                   </span>
                 </div>
               </div>
@@ -695,25 +705,40 @@ export function SettingsView() {
             </div>
 
             {/* Card 3: Check-in Kiosk Live */}
-            <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/90 shadow-2xs flex items-center gap-3.5">
-              <div className="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0 border border-amber-200/60 shadow-2xs">
-                <QrCode className="w-5 h-5" />
-              </div>
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-bold text-[#64748B] block">
-                    {language === 'vi' ? 'Check-in Realtime' : 'Realtime Check-in'}
-                  </span>
-                  <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+            {(() => {
+              const liveActiveEvt = events.find((e) => e.id === activeEventId && isEventLiveSession(e))
+              return (
+                <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/90 shadow-2xs flex items-center gap-3.5">
+                  <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border shadow-2xs ${
+                    liveActiveEvt ? 'bg-amber-50 text-amber-600 border-amber-200/60' : 'bg-slate-100 text-slate-400 border-slate-200/80'
+                  }`}>
+                    <QrCode className="w-5 h-5" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-bold text-[#64748B] block">
+                        {language === 'vi' ? 'Check-in Realtime' : 'Realtime Check-in'}
+                      </span>
+                      <span className={`w-2 h-2 rounded-full ${liveActiveEvt ? 'bg-emerald-500 animate-pulse' : 'bg-slate-300'}`} />
+                    </div>
+                    {liveActiveEvt ? (
+                      <div className="flex items-baseline gap-1.5 mt-0.5">
+                        <span className="text-base font-black text-[#061651] tracking-wider font-mono">
+                          PIN: {liveActiveEvt.pinCode}
+                        </span>
+                        <span className="text-[11px] font-bold text-amber-700 hidden sm:inline">Kiosk Live</span>
+                      </div>
+                    ) : (
+                      <div className="mt-0.5">
+                        <span className="text-xs font-bold text-slate-500">
+                          {language === 'vi' ? 'Chưa có phiên đang mở' : 'No Live Session'}
+                        </span>
+                      </div>
+                    )}
+                  </div>
                 </div>
-                <div className="flex items-baseline gap-1.5 mt-0.5">
-                  <span className="text-base font-black text-[#061651] tracking-wider font-mono">
-                    PIN: {events.find((e) => e.id === activeEventId)?.pinCode || '8899'}
-                  </span>
-                  <span className="text-[11px] font-bold text-amber-700 hidden sm:inline">Kiosk Live</span>
-                </div>
-              </div>
-            </div>
+              )
+            })()}
           </div>
 
           {/* Form Tạo Sự Kiện Mới - Cân đối, chuẩn nhận diện dự án */}
@@ -1032,9 +1057,12 @@ export function SettingsView() {
                   </p>
                 </div>
               ) : (
-                events.map((evt) => {
+                sortEventsByLifecycle(events).map((evt) => {
                   const registeredList = evt.registeredMemberCodes || []
-                  const isActive = activeEventId === evt.id
+                  const isExpired = isEventPastDate(evt)
+                  const isClosedEvent = isEventFinalizedOrExpired(evt)
+                  const regGate = getEventRegistrationStatus(evt, { checkCapacity: false })
+                  const isActive = activeEventId === evt.id && isEventLiveSession(evt)
                   const categoryLabel =
                     evt.category === 'workshop'
                       ? (language === 'vi' ? 'Workshop chuyên đề' : 'Thematic Workshop')
@@ -1050,13 +1078,17 @@ export function SettingsView() {
                       className={`p-4 sm:p-5 rounded-2xl border transition-all duration-200 space-y-3.5 shadow-2xs ${
                         isActive
                           ? 'bg-sky-50/30 border-[#0284C7] ring-1 ring-[#0284C7]/30 shadow-xs'
+                          : isClosedEvent
+                          ? 'bg-slate-50/80 border-slate-200/80'
                           : 'bg-white border-slate-200/90 hover:border-slate-300'
                       }`}
                     >
                       <div className="flex flex-col md:flex-row md:items-start justify-between gap-3 pb-3 border-b border-slate-100">
                         <div className="space-y-1.5 flex-1 min-w-0">
                           <div className="flex items-center gap-2 flex-wrap">
-                            <span className="font-extrabold text-base text-[#061651]">{evt.title}</span>
+                            <span className={`font-extrabold text-base ${isClosedEvent ? 'text-slate-700' : 'text-[#061651]'}`}>
+                              {evt.title}
+                            </span>
                             <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-sky-50 text-[#0284C7] border border-sky-200/80 shadow-2xs">
                               {categoryLabel}
                             </span>
@@ -1069,6 +1101,17 @@ export function SettingsView() {
                                 {language === 'vi' ? `Tự nguyện (+${evt.pointBonus || 2}đ)` : `Optional (+${evt.pointBonus || 2} pts)`}
                               </span>
                             )}
+                            {evt.isFinalized ? (
+                              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-200/80 text-slate-700 border border-slate-300 shadow-2xs flex items-center gap-1 shrink-0">
+                                <Lock className="w-3 h-3" />
+                                <span>{language === 'vi' ? 'Đã chốt sổ điểm danh' : 'Finalized'}</span>
+                              </span>
+                            ) : isExpired ? (
+                              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200 shadow-2xs flex items-center gap-1 shrink-0">
+                                <Clock className="w-3 h-3" />
+                                <span>{language === 'vi' ? 'Hết ngày • Đóng ĐK & Cấp vé' : 'Expired • Reg Closed'}</span>
+                              </span>
+                            ) : null}
                             {isActive && (
                               <span className="px-2.5 py-1 rounded-full text-[10px] font-black bg-gradient-to-r from-emerald-600 to-teal-600 text-white shadow-2xs flex items-center gap-1 shrink-0">
                                 <span className="w-1.5 h-1.5 rounded-full bg-white" />
@@ -1166,7 +1209,27 @@ export function SettingsView() {
                           )}
 
                           {/* Đặt làm sự kiện Check-in */}
-                          {!isActive ? (
+                          {isClosedEvent ? (
+                            <button
+                              type="button"
+                              disabled
+                              className="px-3.5 py-1.5 rounded-xl text-xs font-bold bg-slate-100 text-slate-400 border border-slate-200 flex items-center gap-1.5 cursor-not-allowed whitespace-nowrap"
+                              title={
+                                evt.isFinalized
+                                  ? (language === 'vi' ? 'Sự kiện đã chốt sổ điểm danh' : 'Event already finalized')
+                                  : (language === 'vi'
+                                      ? 'Sự kiện đã hết ngày tổ chức — Hãy sửa ngày mới nếu muốn kích hoạt lại'
+                                      : 'Event date has passed — edit date to reactivate')
+                              }
+                            >
+                              <Lock className="w-3.5 h-3.5" />
+                              <span>
+                                {evt.isFinalized
+                                  ? (language === 'vi' ? 'Đã chốt sổ' : 'Finalized')
+                                  : (language === 'vi' ? 'Đã hết ngày' : 'Past Date')}
+                              </span>
+                            </button>
+                          ) : !isActive ? (
                             <button
                               type="button"
                               onClick={() => {
@@ -1192,27 +1255,39 @@ export function SettingsView() {
                           )}
 
                           {/* Sao chép link đăng ký gửi vào nhóm Zalo/Messenger CLB */}
-                          <button
-                            type="button"
-                            onClick={() => {
-                              if (typeof window !== 'undefined') {
-                                const url = `${window.location.origin}/checkin?tab=register&event=${evt.id}`
-                                navigator.clipboard.writeText(url)
-                                setToast({
-                                  type: 'success',
-                                  message: language === 'vi'
-                                    ? `Đã copy link đăng ký sự kiện "${evt.title}"! Bạn có thể dán vào nhóm Zalo CLB để thành viên đăng ký.`
-                                    : `Copied registration link for "${evt.title}"! Paste to group chats for members to register.`,
-                                })
-                                setTimeout(() => setToast(null), 4000)
-                              }
-                            }}
-                            className="px-3 py-1.5 rounded-xl text-xs font-bold bg-white text-slate-700 hover:bg-slate-50 border border-slate-200/90 transition shadow-2xs flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-                            title={language === 'vi' ? 'Sao chép link đăng ký gửi vào nhóm Zalo' : 'Copy registration link'}
-                          >
-                            <Copy className="w-3.5 h-3.5 text-slate-500" />
-                            <span>{language === 'vi' ? 'Link Đăng Ký Zalo' : 'Copy Link'}</span>
-                          </button>
+                          {regGate.closed ? (
+                            <button
+                              type="button"
+                              disabled
+                              className="px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 text-slate-400 border border-slate-200 flex items-center gap-1.5 cursor-not-allowed whitespace-nowrap"
+                              title={regGate.message}
+                            >
+                              <Lock className="w-3.5 h-3.5" />
+                              <span>{language === 'vi' ? 'Đã đóng ĐK & Cấp vé' : 'Registration Closed'}</span>
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (typeof window !== 'undefined') {
+                                  const url = `${window.location.origin}/checkin?tab=register&event=${evt.id}`
+                                  navigator.clipboard.writeText(url)
+                                  setToast({
+                                    type: 'success',
+                                    message: language === 'vi'
+                                      ? `Đã copy link đăng ký sự kiện "${evt.title}"! Bạn có thể dán vào nhóm Zalo CLB để thành viên đăng ký.`
+                                      : `Copied registration link for "${evt.title}"! Paste to group chats for members to register.`,
+                                  })
+                                  setTimeout(() => setToast(null), 4000)
+                                }
+                              }}
+                              className="px-3 py-1.5 rounded-xl text-xs font-bold bg-white text-slate-700 hover:bg-slate-50 border border-slate-200/90 transition shadow-2xs flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                              title={language === 'vi' ? 'Sao chép link đăng ký gửi vào nhóm Zalo' : 'Copy registration link'}
+                            >
+                              <Copy className="w-3.5 h-3.5 text-slate-500" />
+                              <span>{language === 'vi' ? 'Link Đăng Ký Zalo' : 'Copy Link'}</span>
+                            </button>
+                          )}
 
                           {/* Xóa sự kiện nếu là BCN */}
                           {isBCN && (
@@ -1911,6 +1986,16 @@ export function SettingsView() {
 
             {/* Stats & Quick Actions */}
             <div className="py-3 shrink-0 space-y-2.5">
+              {isEventFinalizedOrExpired(managingAttendeesEvent) && (
+                <div className="p-2.5 px-3 bg-amber-50 border border-amber-200/90 rounded-xl text-[11.5px] font-semibold text-amber-900 flex items-center gap-2">
+                  <Clock className="w-4 h-4 text-amber-600 shrink-0" />
+                  <span>
+                    {language === 'vi'
+                      ? `Sự kiện đã qua ngày tổ chức (${managingAttendeesEvent.date}) hoặc đã chốt sổ — Cổng tự đăng ký & cấp vé QR cho thành viên đã đóng.`
+                      : `Event (${managingAttendeesEvent.date}) has passed or is finalized — Member registration and QR ticket issuance are closed.`}
+                  </span>
+                </div>
+              )}
               <div className="flex flex-wrap items-center justify-between gap-2 p-3 bg-sky-50/60 rounded-2xl border border-sky-200/60 text-xs">
                 <div className="flex items-center gap-2">
                   <UserCheck className="w-4 h-4 text-[#0284C7]" />

@@ -27,6 +27,7 @@ import {
   isUserCoreTruyenThong,
 } from '@/lib/auth/permissions'
 import { getUnreadMediaNotificationsForUser, type MediaApprovalNotification } from '@/lib/mediaPlanData'
+import { isEventLiveSession } from '@/lib/eventUtils'
 import type { RosterMember } from '@/lib/clubData'
 import { AlertCircle, CheckCircle2, RefreshCw, X } from 'lucide-react'
 
@@ -245,7 +246,7 @@ export default function AppHome() {
           activeTab={activeTab}
           onSelectTab={handleSelectTab}
           pendingCount={pendingCount}
-          hasActiveEvent={Boolean(activeEvent && !activeEvent.isFinalized)}
+          hasActiveEvent={Boolean(isEventLiveSession(activeEvent))}
           isOpen={isSidebarOpen}
           onToggle={() => setIsSidebarOpen(!isSidebarOpen)}
         />
