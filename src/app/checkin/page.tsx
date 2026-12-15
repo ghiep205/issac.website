@@ -961,7 +961,7 @@ function CheckinContent() {
                           <div className="flex items-center justify-between gap-2 flex-wrap">
                             <span className="font-bold text-slate-700 leading-snug">{evt.title}</span>
                             <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200 shrink-0">
-                              {evt.isFinalized ? 'Đã chốt sổ' : 'Hết ngày • Đóng vé'}
+                              {evt.isFinalized ? 'Đã chốt sổ' : 'Hết hạn đăng kí'}
                             </span>
                           </div>
                           <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-500">

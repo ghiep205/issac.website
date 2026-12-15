@@ -1109,7 +1109,7 @@ export function SettingsView() {
                             ) : isExpired ? (
                               <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200 shadow-2xs flex items-center gap-1 shrink-0">
                                 <Clock className="w-3 h-3" />
-                                <span>{language === 'vi' ? 'Hết ngày • Đóng ĐK & Cấp vé' : 'Expired • Reg Closed'}</span>
+                                <span>{language === 'vi' ? 'Hết hạn đăng kí' : 'Registration Closed'}</span>
                               </span>
                             ) : null}
                             {isActive && (
