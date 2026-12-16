@@ -22,17 +22,26 @@ export const viewport: Viewport = {
 }
 
 export const metadata: Metadata = {
-  title: 'Câu Lạc bộ Đại sứ sinh viên Trường Quốc tế - Quản Lý & Kiểm Soát Điểm Hoạt Động',
+  title: 'iSSAC.Club',
+  applicationName: 'iSSAC.Club',
   description:
-    'Hệ thống quản lý, theo dõi điểm thi đua, hồ sơ thành viên và xét duyệt hoạt động của Câu Lạc bộ Đại sứ sinh viên Trường Quốc tế - ĐHQGHN.',
+    'Hệ thống quản lý, theo dõi điểm thi đua, hồ sơ thành viên và xét duyệt hoạt động của Câu Lạc bộ Đại sứ sinh viên Trường Quốc tế - ĐHQGHN (iSSAC.Club).',
   keywords: [
     'iSSAC',
+    'iSSAC.Club',
     'Câu Lạc bộ Đại sứ sinh viên Trường Quốc tế',
     'Điểm hoạt động',
     'Trường Quốc tế ĐHQGHN',
     'Quản trị thành viên',
   ],
-  authors: [{ name: 'Câu Lạc bộ Đại sứ sinh viên Trường Quốc tế' }],
+  authors: [{ name: 'iSSAC.Club - Câu Lạc bộ Đại sứ sinh viên Trường Quốc tế' }],
+  openGraph: {
+    title: 'iSSAC.Club',
+    siteName: 'iSSAC.Club',
+    description:
+      'Hệ thống quản lý, theo dõi điểm thi đua, hồ sơ thành viên và xét duyệt hoạt động của iSSAC.Club.',
+    type: 'website',
+  },
 }
 
 export default function RootLayout({
