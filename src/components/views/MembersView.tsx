@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useState, useMemo, useEffect } from 'react'
+import React, { useState, useMemo, useEffect, useRef } from 'react'
 import { useAuth } from '@/lib/auth/AuthContext'
 import { useClub } from '@/lib/context/ClubContext'
 import { useLanguage } from '@/lib/context/LanguageContext'
@@ -80,9 +80,11 @@ export function MembersView({ onSelectMember, searchQuery: initialSearch = '' }:
     }
   }
 
-  // Trạng thái hiệu ứng bất ngờ & tương tác cho Mascot
+  // Trạng thái hiệu ứng bất ngờ & tương tác cho Mascot (Chuẩn style CheckinView)
   const [isMascotCheering, setIsMascotCheering] = useState<boolean>(false)
   const [mascotMessageIdx, setMascotMessageIdx] = useState<number>(0)
+  const [showMascotBubble, setShowMascotBubble] = useState<boolean>(false)
+  const bubbleTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const mascotMessagesVi = [
     'Chào iSSACer năng động!',
@@ -99,9 +101,21 @@ export function MembersView({ onSelectMember, searchQuery: initialSearch = '' }:
 
   const handleMascotClick = () => {
     setIsMascotCheering(true)
+    setShowMascotBubble(true)
     setMascotMessageIdx((prev) => (prev + 1) % mascotMessagesVi.length)
     setTimeout(() => setIsMascotCheering(false), 850)
+
+    if (bubbleTimeoutRef.current) clearTimeout(bubbleTimeoutRef.current)
+    bubbleTimeoutRef.current = setTimeout(() => {
+      setShowMascotBubble(false)
+    }, 2800)
   }
+
+  useEffect(() => {
+    return () => {
+      if (bubbleTimeoutRef.current) clearTimeout(bubbleTimeoutRef.current)
+    }
+  }, [])
 
   const [selectedDept, setSelectedDept] = useState<string>('all')
   const [filterDiscipline, setFilterDiscipline] = useState<
@@ -261,11 +275,11 @@ export function MembersView({ onSelectMember, searchQuery: initialSearch = '' }:
 
   return (
     <div className="space-y-6">
-      {/* 1. Header trang chuẩn nhận diện dự án CLB (Khớp 100% typography & action buttons như ảnh mẫu) */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-1">
-        <div className="flex items-center gap-3.5 sm:gap-4 min-w-0 flex-1">
-          <div className="min-w-0 flex-1">
-            <h1 className="text-xl sm:text-[28px] font-extrabold text-[#061651] dark:text-white tracking-tight leading-tight">
+      {/* 1. Header trang chuẩn nhận diện dự án CLB (Chuẩn style CheckinView) */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-1">
+        <div className="flex items-center gap-3 sm:gap-3.5 min-w-0">
+          <div className="min-w-0">
+            <h1 className="text-2xl sm:text-[28px] font-extrabold text-[#061651] dark:text-white tracking-tight leading-tight">
               {language === 'vi' ? 'Danh sách hồ sơ thành viên iSSAC' : 'iSSAC Member Roster & Profiles'}
             </h1>
             <p className="text-xs sm:text-[13px] text-[#64748B] mt-1 font-normal">
@@ -275,27 +289,28 @@ export function MembersView({ onSelectMember, searchQuery: initialSearch = '' }:
             </p>
           </div>
 
-          {/* Mascot Chibi với hiệu ứng động tương tác - Hộp thoại bên cạnh không bị che bởi header */}
+          {/* Mascot Chibi tương tác nằm ngay cạnh tiêu đề (chuẩn style CheckinView) */}
           <div
             onClick={handleMascotClick}
             className="relative group cursor-pointer inline-flex items-center shrink-0 select-none"
+            title={language === 'vi' ? 'Bấm vào tớ để xem lời nhắc nhé!' : 'Click me for a cheerful reminder!'}
           >
             {/* Ảnh Mascot thành viên nữ xinh xắn với hiệu ứng bay bổng & nhào lộn khi click */}
             <img
               src="/member-mascot.png"
               alt="iSSAC Member Mascot"
-              className={`w-12 h-14 sm:w-14 sm:h-16 object-contain drop-shadow-[0_4px_12px_rgba(2,132,199,0.22)] transition-all duration-300 ${
+              className={`w-12 h-14 sm:w-14 sm:h-16 object-contain drop-shadow-[0_4px_12px_rgba(2,132,199,0.25)] transition-all duration-300 ${
                 isMascotCheering
                   ? 'animate-mascot-pop drop-shadow-[0_8px_20px_rgba(2,132,199,0.45)]'
-                  : 'animate-mascot-fly hover:scale-120 hover:rotate-6'
+                  : 'animate-mascot-fly hover:scale-115 hover:rotate-3'
               }`}
             />
 
-            {/* Bubble tooltip động đặt bên cạnh mascot (ẩn trên điện thoại để không tràn viền) */}
+            {/* Bubble lời nhắc nhở động (ẩn trên mobile để không tràn viền) */}
             <div
-              className={`absolute left-full ml-3 top-1/2 -translate-y-1/2 px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-[#0284C7] to-[#0369A1] text-white text-[11px] font-bold shadow-lg pointer-events-none whitespace-nowrap z-40 transition-all duration-200 hidden sm:flex items-center border border-white/25 ${
-                isMascotCheering
-                  ? 'opacity-100 scale-105 translate-x-1'
+              className={`absolute left-full ml-2.5 sm:ml-3 top-1/2 -translate-y-1/2 px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-[#0284C7] to-[#0369A1] text-white text-[11px] font-bold shadow-md whitespace-nowrap z-40 transition-all duration-200 hidden sm:flex items-center border border-white/25 pointer-events-none ${
+                isMascotCheering || showMascotBubble
+                  ? 'opacity-100 scale-105 translate-x-1 pointer-events-auto'
                   : 'opacity-0 group-hover:opacity-100 group-hover:translate-x-0.5'
               }`}
             >
@@ -309,7 +324,7 @@ export function MembersView({ onSelectMember, searchQuery: initialSearch = '' }:
         </div>
 
         {/* Thanh công cụ hành động phía trên */}
-        <div className="flex items-center flex-wrap gap-2 sm:gap-2.5 flex-shrink-0 self-start md:self-center">
+        <div className="flex items-center flex-wrap gap-2 sm:gap-2.5 flex-shrink-0 self-start lg:self-center">
           {/* Nút Xuất file CSV */}
           <button
             type="button"
