@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import {
   AlertCircle,
   AlertTriangle,
@@ -118,9 +118,11 @@ export function MediaApprovalView() {
   const [deadlineSort, setDeadlineSort] = useState<DeadlineSortOrder>('asc')
   const [showNotifHistory, setShowNotifHistory] = useState(false)
 
-  // Mascot interaction matching MembersView / project header style
+  // Mascot tương tác chuẩn style CheckinView (ảnh 3)
   const [isMascotCheering, setIsMascotCheering] = useState(false)
   const [mascotMessageIdx, setMascotMessageIdx] = useState(0)
+  const [showMascotBubble, setShowMascotBubble] = useState(false)
+  const bubbleTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const mascotMessages = [
     'Truyền thông iSSAC bùng nổ!',
     'Đúng deadline, chuẩn nhận diện!',
@@ -129,9 +131,21 @@ export function MediaApprovalView() {
   ]
   const handleMascotClick = () => {
     setIsMascotCheering(true)
+    setShowMascotBubble(true)
     setMascotMessageIdx((prev) => (prev + 1) % mascotMessages.length)
     setTimeout(() => setIsMascotCheering(false), 850)
+
+    if (bubbleTimeoutRef.current) clearTimeout(bubbleTimeoutRef.current)
+    bubbleTimeoutRef.current = setTimeout(() => {
+      setShowMascotBubble(false)
+    }, 2800)
   }
+
+  useEffect(() => {
+    return () => {
+      if (bubbleTimeoutRef.current) clearTimeout(bubbleTimeoutRef.current)
+    }
+  }, [])
 
   // Modal Add / Edit (Core Truyền thông)
   const [isModalOpen, setIsModalOpen] = useState(false)
@@ -421,11 +435,11 @@ export function MediaApprovalView() {
 
   return (
     <div className="space-y-6">
-      {/* 1. HEADER TRANG CHUẨN NHẬN DIỆN DỰ ÁN CLB (Khớp 100% MembersView) */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-1">
-        <div className="flex items-center gap-3.5 sm:gap-4 min-w-0 flex-1">
-          <div className="min-w-0 flex-1">
-            <h1 className="text-xl sm:text-[28px] font-extrabold text-[#061651] dark:text-white tracking-tight leading-tight">
+      {/* 1. HEADER TRANG CHUẨN NHẬN DIỆN DỰ ÁN CLB (Chuẩn style CheckinView) */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-1">
+        <div className="flex items-center gap-3 sm:gap-3.5 min-w-0">
+          <div className="min-w-0">
+            <h1 className="text-2xl sm:text-[28px] font-extrabold text-[#061651] dark:text-white tracking-tight leading-tight">
               Duyệt ấn phẩm &amp; kế hoạch truyền thông
             </h1>
             <p className="text-xs sm:text-[13px] text-[#64748B] dark:text-slate-400 mt-1 font-normal">
@@ -435,24 +449,25 @@ export function MediaApprovalView() {
             </p>
           </div>
 
-          {/* Mascot Chibi tương tác */}
+          {/* Mascot tương tác kèm lời nhắc ngay cạnh tiêu đề */}
           <div
             onClick={handleMascotClick}
             className="relative group cursor-pointer inline-flex items-center shrink-0 select-none"
+            title="Bấm vào tớ để xem lời nhắc nhé!"
           >
             <img
-              src="/issac-mascot.png"
+              src="/media-mascot.png"
               alt="iSSAC Media Mascot"
-              className={`w-12 h-14 sm:w-14 sm:h-16 object-contain drop-shadow-[0_4px_12px_rgba(2,132,199,0.22)] transition-all duration-300 ${
+              className={`w-12 h-14 sm:w-14 sm:h-16 object-contain drop-shadow-[0_4px_12px_rgba(2,132,199,0.25)] transition-all duration-300 ${
                 isMascotCheering
                   ? 'animate-mascot-pop drop-shadow-[0_8px_20px_rgba(2,132,199,0.45)]'
-                  : 'animate-mascot-fly hover:scale-120 hover:rotate-6'
+                  : 'animate-mascot-fly hover:scale-115 hover:rotate-3'
               }`}
             />
             <div
-              className={`absolute left-full ml-3 top-1/2 -translate-y-1/2 px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-[#0284C7] to-[#0369A1] text-white text-[11px] font-bold shadow-lg pointer-events-none whitespace-nowrap z-40 transition-all duration-200 hidden sm:flex items-center border border-white/25 ${
-                isMascotCheering
-                  ? 'opacity-100 scale-105 translate-x-1'
+              className={`absolute left-full ml-2.5 sm:ml-3 top-1/2 -translate-y-1/2 px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-[#0284C7] to-[#0369A1] text-white text-[11px] font-bold shadow-md whitespace-nowrap z-40 transition-all duration-200 hidden sm:flex items-center border border-white/25 pointer-events-none ${
+                isMascotCheering || showMascotBubble
+                  ? 'opacity-100 scale-105 translate-x-1 pointer-events-auto'
                   : 'opacity-0 group-hover:opacity-100 group-hover:translate-x-0.5'
               }`}
             >
@@ -464,9 +479,9 @@ export function MediaApprovalView() {
           </div>
         </div>
 
-        {/* Cụm nút hành động góc phải (Sạch gọn, bỏ pill nhãn BCN thừa) */}
+        {/* Cụm nút hành động góc phải */}
         {(mediaNotifications.length > 0 || canSubmit) && (
-          <div className="flex items-center flex-wrap gap-2 sm:gap-2.5 flex-shrink-0 self-start md:self-center">
+          <div className="flex items-center flex-wrap gap-2 sm:gap-2.5 flex-shrink-0 self-start lg:self-center">
             {mediaNotifications.length > 0 && (
               <button
                 type="button"
