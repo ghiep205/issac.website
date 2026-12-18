@@ -34,7 +34,6 @@ import {
   Copy,
   Trash2,
   Clock,
-  RotateCcw,
   X,
   XCircle,
 } from 'lucide-react'
@@ -178,7 +177,6 @@ export default function FinanceView() {
   const [showExpenseModal, setShowExpenseModal] = useState(false)
   const [showAuditModal, setShowAuditModal] = useState(false)
   const [showAdjustModal, setShowAdjustModal] = useState(false)
-  const [showResetModal, setShowResetModal] = useState(false)
   const [reconcilingIntent, setReconcilingIntent] = useState<PaymentIntentSummary | null>(null)
   const [reconcilingUnmatched, setReconcilingUnmatched] = useState<UnmatchedSePayTransaction | null>(null)
   const [auditResult, setAuditResult] = useState<any>(null)
@@ -752,51 +750,6 @@ export default function FinanceView() {
     }
   }
 
-  // Full Reset to 0đ clean slate (BCN only)
-  const handleResetFinanceData = async () => {
-    if (isSubmittingAction || !canManageFinance) return
-    setIsSubmittingAction(true)
-    try {
-      const res = await fetch('/api/finance/reset', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...getFinanceAuthHeaders() },
-        cache: 'no-store',
-        body: JSON.stringify({
-          confirm: true,
-          actor: currentUser?.name
-            ? `${currentUser.name} (${currentUser.roleTitle || 'Ban Chủ nhiệm'})`
-            : 'Ban Chủ nhiệm',
-          actorRole: currentUser?.role || '',
-          actorDepartmentCode: currentUser?.departmentCode || '',
-          actorRoleTitle: currentUser?.roleTitle || '',
-          actorIsCore: Boolean(currentUser?.isCore),
-        }),
-      })
-      const json = await res.json()
-      if (res.ok && json.success) {
-        knownLedgerIdsRef.current = new Set()
-        knownDisputedIdsRef.current = new Set()
-        knownUnmatchedIdsRef.current = new Set()
-        expiredSyncTriggeredRef.current = new Set()
-        setPaidCampaignFilter('all')
-        setFilterType('all')
-        setSearchTerm('')
-        setTrackingPage(1)
-        setShowResetModal(false)
-        setActionMessage(
-          'Đã reset toàn bộ dữ liệu tài chính về 0đ. Hãy bấm "Điều chỉnh sổ cái" để nhập số dư quỹ CLB hiện tại.'
-        )
-        await fetchData()
-      } else {
-        alert(json.error || 'Lỗi khi reset dữ liệu tài chính')
-      }
-    } catch (err: any) {
-      alert(err?.message || 'Lỗi khi reset dữ liệu tài chính')
-    } finally {
-      setIsSubmittingAction(false)
-    }
-  }
-
   // Suggest matching club member & campaign from raw SePay bank transfer memo
   const findSuggestedMemberForTransfer = (content: string) => {
     const normContent = normalizeMemberText(content)
@@ -1262,17 +1215,6 @@ export default function FinanceView() {
 
         {/* Action Triggers */}
         <div className="flex flex-wrap items-center gap-2.5 flex-shrink-0 self-start md:self-center">
-          {canManageFinance && (
-            <button
-              type="button"
-              onClick={() => setShowResetModal(true)}
-              className="px-3.5 py-2.5 rounded-xl bg-white hover:bg-rose-50 text-rose-600 border border-rose-200 hover:border-rose-300 font-bold text-xs sm:text-[13px] transition shadow-2xs hover:shadow-xs flex items-center gap-1.5 whitespace-nowrap active:scale-95 cursor-pointer"
-            >
-              <RotateCcw className="w-4 h-4 flex-shrink-0" />
-              <span>Reset dữ liệu</span>
-            </button>
-          )}
-
           {canManageFinance && (
             <button
               type="button"
@@ -3717,53 +3659,6 @@ export default function FinanceView() {
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
-
-      {/* ======================================================== */}
-      {/* MODAL: RESET ALL FINANCE DATA TO 0đ                      */}
-      {/* ======================================================== */}
-      {showResetModal && (
-        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-2.5 sm:p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full max-h-[92dvh] overflow-y-auto overscroll-contain p-4 sm:p-6 shadow-xl border border-rose-200">
-            <div className="flex items-start gap-3 mb-3">
-              <div className="w-10 h-10 rounded-full bg-rose-50 border border-rose-200 text-rose-600 flex items-center justify-center shrink-0">
-                <AlertTriangle className="w-5 h-5" />
-              </div>
-              <div>
-                <h3 className="text-lg font-bold text-[#0B1B55] leading-snug">
-                  Reset toàn bộ dữ liệu tài chính về 0đ?
-                </h3>
-                <p className="text-xs text-slate-500 mt-1 leading-relaxed">
-                  Thao tác này sẽ xóa toàn bộ chiến dịch thu quỹ, mã QR chờ thanh toán, bút toán sổ cái, khoản chi và nhật ký SePay cũ để bạn bắt đầu vận hành quỹ CLB thực tế từ đầu.
-                </p>
-              </div>
-            </div>
-
-            <div className="p-3 rounded-xl bg-amber-50/80 border border-amber-200 text-[11px] text-amber-800 leading-relaxed mb-4">
-              Sau khi reset về <strong>0đ</strong>, bạn chỉ cần bấm <strong>Điều chỉnh sổ cái</strong> để nhập số tiền quỹ CLB đang có, sau đó bấm <strong>+ Tạo chiến dịch</strong> để chạy đối soát SePay real-time mới (các giao dịch SePay cũ trước đó sẽ không tự động cộng lại).
-            </div>
-
-            <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center sm:justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setShowResetModal(false)}
-                disabled={isSubmittingAction}
-                className="w-full sm:w-auto px-4 py-2.5 min-h-[44px] rounded-xl border border-slate-200 text-slate-600 font-bold text-xs cursor-pointer"
-              >
-                Hủy
-              </button>
-              <button
-                type="button"
-                onClick={handleResetFinanceData}
-                disabled={isSubmittingAction}
-                className="w-full sm:w-auto px-4 py-2.5 min-h-[44px] rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs disabled:opacity-50 inline-flex items-center justify-center gap-1.5 cursor-pointer"
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-                <span>{isSubmittingAction ? 'Đang reset...' : 'Xác nhận Reset về 0đ'}</span>
-              </button>
-            </div>
           </div>
         </div>
       )}

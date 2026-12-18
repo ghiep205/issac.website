@@ -10,6 +10,16 @@ const NO_STORE_HEADERS = {
 
 export async function POST(request: Request) {
   try {
+    if (process.env.NODE_ENV === 'production') {
+      return NextResponse.json(
+        {
+          success: false,
+          error: 'Tính năng reset dữ liệu tài chính đã bị tắt khi hệ thống vận hành chính thức.',
+        },
+        { status: 403, headers: NO_STORE_HEADERS }
+      )
+    }
+
     const body = await request.json().catch(() => null)
     if (!body || body.confirm !== true) {
       return NextResponse.json(
