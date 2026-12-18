@@ -443,9 +443,7 @@ export function MediaApprovalView() {
               Duyệt ấn phẩm &amp; kế hoạch truyền thông
             </h1>
             <p className="text-xs sm:text-[13px] text-[#64748B] dark:text-slate-400 mt-1 font-normal">
-              {canSubmit
-                ? 'Core Ban Truyền thông gửi ấn phẩm, nhận feedback cần chỉnh sửa hoặc thông báo phê duyệt từ Ban Chủ nhiệm.'
-                : 'Ban Chủ nhiệm kiểm tra liên kết, gửi feedback cần chỉnh sửa hoặc phê duyệt ấn phẩm từ Core Ban Truyền thông.'}
+              COM gửi duyệt trước 1 ngày và set lịch để BCN duyệt đúng mốc thời gian.
             </p>
           </div>
 
